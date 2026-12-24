@@ -1,0 +1,42 @@
+/// Compares with json_comments. `tools/recorder/crates/src/jsonc.rs` wrote the texts.
+/// Run from the project's root: blood test pkg/jsonc
+namespace jsonc
+
+/// `stripped` is None where the crate reports an error.
+@derive(std.Json)
+priv struct Case {
+    priv text: str
+    priv stripped: Option<str>
+}
+
+test "comments disappear as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let ran: u64 = 0
+        for line in std.sys.Fs.read_text("pkg/jsonc/fixtures/texts.jsonl")?.lines() {
+            let case = std.json.decode<Case>(line)?
+            let stripped: Option<str> = if (try strip_comments(case.text)) is .Ok(text) { .Some(text) } else { .None }
+            if stripped != case.stripped { differences.push("${case.text}\n  became $stripped\n  not ${case.stripped}") }
+            ran += 1
+        }
+        assert ran == 1532
+        assert std.text.join(differences.slice(0, std.num.min(differences.len(), 5)), "\n") == ""
+    }
+}
+
+test "theme colors keep the hash inside the string" {
+    let text = jsonc.strip_comments(r##"{"color":/*bg*/"#123"}"##)?
+    assert text == r##"{"color":      "#123"}"##
+}
+
+test "line comments keep LF and block comments blank every byte" {
+    assert strip_comments("")? == ""
+    assert strip_comments("//é\r\n世/*\n**/#")? == "     \n世       "
+}
+
+test "malformed input points to the unexpected byte or end of text" {
+    assert (try strip_comments("é/x")).err() == .Some(std.Malformed { at: 3 })
+    assert (try strip_comments("/")).err() == .Some(std.Malformed { at: 1 })
+    assert (try strip_comments("/*/")).err() == .Some(std.Malformed { at: 3 })
+    assert (try strip_comments("\"é\\")).err() == .Some(std.Malformed { at: 4 })
+}

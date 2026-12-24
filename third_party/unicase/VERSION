@@ -1,0 +1,1 @@
+unicase 2.9.0, the version that red's Cargo.lock names, only its Unicode part. pulldown-cmark compares link labels with it. Only for reference and for our tables.

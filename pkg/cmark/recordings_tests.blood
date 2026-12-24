@@ -1,0 +1,133 @@
+// Shared row comparisons for tools/recorder/cmark/record.rs. Run from the workspace root.
+namespace cmark
+
+@derive(std.Json)
+priv struct Recording {
+    priv text: str
+    priv extensions: str
+    priv blocks: Vec<std.json.Value>
+    priv definitions: Vec<std.json.Value>
+    priv events: Vec<std.json.Value>
+    priv broken: Vec<std.json.Value>
+}
+
+priv const RECORDINGS: str = "pkg/cmark/fixtures/texts.jsonl"
+// Two option sets per suite text, followed by the recorder's random cases.
+priv const RECORDING_COUNT: u64 = 5308
+priv const FIRST_DIFFERENCES: u64 = 5
+
+priv fn check_recordings(
+    topic: str,
+    compare: (Recording, Options) -> Option<str>
+) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let fixtures = std.sys.Fs.read_text(RECORDINGS)?
+    let ran: u64 = 0
+    let different: u64 = 0
+    for line in fixtures.lines_views() {
+        let recording = std.json.decode<Recording>(line)?
+        ran += 1
+        if compare(recording, recorded_options(recording.extensions)) is .Some(detail) {
+            different += 1
+            if different <= FIRST_DIFFERENCES {
+                let input = std.json.encode(recording.text)
+                std.sys.Stdio.eprintln("texts.jsonl:$ran [${recording.extensions}] $input\n$detail")
+            }
+        }
+    }
+    std.sys.Stdio.eprintln("$topic compared $ran texts, $different differed")
+    assert ran == RECORDING_COUNT
+    assert different == 0
+}
+
+priv fn recorded_options(names: str) -> Options {
+    let options = Options {}
+    if names.is_empty() { return options }
+    for name in names.split(" ") {
+        match name {
+            "tables" => options.tables = true,
+            "strikethrough" => options.strikethrough = true,
+            "tasks" => options.tasks = true,
+            "alerts" => options.alerts = true,
+            "math" => options.math = true,
+            _ => { assert false },
+        }
+    }
+    options
+}
+
+priv fn row_difference(
+    field: str,
+    expected: Vec<std.json.Value>,
+    actual: Vec<std.json.Value>
+) -> Option<str> {
+    for i in 0..std.num.max(expected.len(), actual.len()) {
+        if i < expected.len() && i < actual.len() && expected[i] == actual[i] { continue }
+        let want = if i < expected.len() { expected[i].encode() } else { "<end>" }
+        let got = if i < actual.len() { actual[i].encode() } else { "<end>" }
+        return .Some("$field[$i] (Rust ${expected.len()} rows, Blood ${actual.len()} rows)\n  Rust  $want\n  Blood $got")
+    }
+    .None
+}
+
+priv fn row(move fields: Vec<std.json.Value>) -> std.json.Value {
+    let values = std.buf.new<std.json.Value>()
+    for field in move fields { values.push(move field) }
+    .List(values)
+}
+
+priv fn number(n: u64) -> std.json.Value {
+    std.json.Value.from_u64(n)
+}
+
+priv fn rendered(text: Text, source: str) -> std.json.Value {
+    .Str(text.as_str(source).to_owned())
+}
+
+priv fn quote_name(kind: Option<BlockQuoteKind>) -> std.json.Value {
+    let .Some(alert) = kind else { return .Null }
+    match alert {
+        .Note => .Str("Note"),
+        .Tip => .Str("Tip"),
+        .Important => .Str("Important"),
+        .Warning => .Str("Warning"),
+        .Caution => .Str("Caution"),
+    }
+}
+
+priv fn alignment_text(columns: Vec<Alignment>) -> std.json.Value {
+    let text = ""
+    for column in columns {
+        text.push(match column {
+            .None => "-",
+            .Left => "l",
+            .Center => "c",
+            .Right => "r",
+        })
+    }
+    .Str(text)
+}
+
+priv fn definition_rows(definitions: [LinkDef], source: str) -> Vec<std.json.Value> {
+    let rows: Vec<std.json.Value> = []
+    for definition in definitions {
+        let title: std.json.Value = match definition.title {
+            .None => .Null,
+            .Some(value) => rendered(value, source),
+        }
+        rows.push(row([
+            number(definition.span.start), number(definition.span.end),
+            rendered(definition.name, source), rendered(definition.dest, source), title,
+        ]))
+    }
+    rows
+}
+
+test "recording comparison distinguishes missing rows, null and empty text" {
+    let absent: Vec<std.json.Value> = []
+    let missing: Vec<std.json.Value> = [row([.Null])]
+    let empty: Vec<std.json.Value> = [row([.Str("")])]
+    assert row_difference("definitions", missing, empty).is_some()
+    assert row_difference("blocks", absent, missing).is_some()
+    assert row_difference("events", empty, absent).is_some()
+    assert row_difference("broken", empty, empty).is_none()
+}

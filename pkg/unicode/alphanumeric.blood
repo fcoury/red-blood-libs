@@ -1,0 +1,24 @@
+// Letters and digits, as in Rust's char::is_alphanumeric.
+namespace unicode
+
+/// Whether Rust counts the character as a letter or a digit. Blood's own answer comes from a newer Unicode version.
+pub fn is_alphanumeric(c: std.text.Char) -> bool {
+    if !std.text.is_alphanumeric(c) { return false }
+    let ranges: [(u32, u32)] = NEW_ALPHANUMERIC_RANGES
+    if c < ranges[0].0 { return true }
+    let index = ranges.partition_point { pair => pair.1 < c }
+    index == ranges.len() || c < ranges[index].0
+}
+
+// Inclusive ranges added in Blood's Unicode 18 compared with Rust's Unicode 17.
+// Derived by comparing both is_alphanumeric predicates on every Unicode scalar.
+priv const NEW_ALPHANUMERIC_RANGES: [(u32, u32); 32] = [
+    (0x558, 0x558), (0x58b, 0x58c), (0x5c8, 0x5c9), (0x208f, 0x208f),
+    (0x209d, 0x209f), (0xa7dd, 0xa7dd), (0xa7e2, 0xa7e2), (0xab6c, 0xab6d),
+    (0x107bb, 0x107bf), (0x10ecb, 0x10ecd), (0x10ed9, 0x10eee), (0x10ef3, 0x10ef3),
+    (0x10ef5, 0x10ef5), (0x10ef7, 0x10ef8), (0x11b0a, 0x11b0a), (0x11df0, 0x11df1),
+    (0x1246f, 0x1246f), (0x12475, 0x1247f), (0x12550, 0x12686), (0x18cd6, 0x18cda),
+    (0x18d1f, 0x18d20), (0x18e00, 0x19191), (0x191a0, 0x191d2), (0x1b123, 0x1b128),
+    (0x1b168, 0x1b168), (0x1d6a6, 0x1d6a6), (0x1df1f, 0x1df24), (0x1df2b, 0x1df81),
+    (0x1df90, 0x1df96), (0x1dfcd, 0x1dfff), (0x2b81e, 0x2b81e), (0x3d000, 0x3fc3f)
+]

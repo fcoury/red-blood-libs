@@ -1,0 +1,28 @@
+// Monocypher replaces the crypto module used by third_party/minisign-verify/lib.rs.
+// Ordinary slices supply both pointer and size_t from the same buffer. The two
+// pointer-only inputs come exclusively from arrays of the C header's sizes.
+namespace minisign
+
+/// Provide this service to verify release signatures with the vendored C code.
+pub shareable extern service Monocypher {
+    priv fn blake2b(mut digest: [u8], message: [u8]) = "crypto_blake2b"
+    priv fn check(
+        @ptr signature: [u8],
+        @ptr public_key: [u8],
+        message: [u8]
+    ) -> i32 = "crypto_ed25519_check"
+}
+
+priv fn blake2b(message: [u8]) -> [u8; 64] needs { Monocypher } {
+    let digest: [u8; 64] = [0; 64]
+    Monocypher.blake2b(mut digest, message)
+    digest
+}
+
+priv fn check_ed25519(
+    signature: [u8; 64],
+    public_key: [u8; 32],
+    message: [u8]
+) needs { Monocypher } fails { Error } {
+    if Monocypher.check(signature, public_key, message) != 0 { fail .InvalidSignature }
+}

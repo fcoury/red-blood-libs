@@ -1,0 +1,68 @@
+// Non-yielding functions from red/src/plugin/lua/mod.rs.
+// C calls named exports with borrowed slices of C buffers. A reply only copies
+// bytes. Lua allocation, execution and error raising wait for Blood to return.
+namespace lua
+
+// Operation and response tags from bridge.h.
+priv const DECODE: u32 = 1
+priv const JSON_TEXT: u32 = 0
+priv const JSON_DATA: u32 = 1
+priv const EXTERNAL_ERROR: u32 = 2
+
+/// Install red.array and red.json.{null,encode,decode} on an existing table.
+/// Array runs in C to preserve identity. JSON uses the synchronous Blood codec.
+pub fn State.install_data(mut state: State, red: Handle) needs { Vm } fails { Error } {
+    run(mut state, RED_INSTALL_DATA, red.id)?
+}
+
+// A direct Blood call with sink zero in State.open keeps the export
+// reachable in native links. Zero never denotes a live callback.
+@export("red_lua_json")
+priv fn json_callback(sink: u64, operation: u32, input: [u8]) -> i32 needs { Vm } {
+    if sink == 0 { return 0 }
+    if operation == DECODE {
+        let packet = parse_json(input) catch {
+            Error { message } => { return Vm.respond(sink, EXTERNAL_ERROR, message) },
+        }
+        return Vm.respond(sink, JSON_DATA, packet)
+    }
+    if input[0].to_i32() == RED_REFUSED {
+        let refusal = read_refusal(input[1..])
+        // The dense-array error belongs inside the path added by from_lua.
+        if refusal.runtime {
+            refusal.reason = "runtime error: ${refusal.reason}"
+        }
+        return Vm.respond(sink, EXTERNAL_ERROR, refusal.message())
+    }
+    let at: u64 = 1
+    let data = read_data(input, mut at)
+    let writer = std.json.Writer.new()
+    encode_json(mut writer, data)
+    Vm.respond(sink, JSON_TEXT, writer.finish())
+}
+
+priv fn encode_json(mut writer: std.json.Writer, data: Data) {
+    match data {
+        .Nil | .Null => writer.null(),
+        .Bool(flag) => writer.bool(flag),
+        .Int(integer) => writer.i64(integer),
+        .Float(real) => {
+            assert real.is_finite()
+            writer.f64(real)
+        },
+        .String(text) => writer.str(text),
+        .Array(items) => {
+            writer.begin_array()
+            for item in items { encode_json(mut writer, item) }
+            writer.end_array()
+        },
+        .Object(fields) => {
+            writer.begin_object()
+            for field in fields {
+                writer.key(field.name)
+                encode_json(mut writer, field.value)
+            }
+            writer.end_object()
+        },
+    }
+}

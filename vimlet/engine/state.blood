@@ -1,0 +1,196 @@
+// Modes and pending commands for one editing surface.
+// From vimlet/src/engine/mod.rs.
+namespace vimlet
+
+/// A macro binding interpreted for a host that dispatches its own recorded keys.
+@derive(Copy, Eq, Show)
+pub enum MacroBinding {
+    /// A prefix was consumed and the next key names the register.
+    AwaitingRegister
+    /// Start recording into this register. Uppercase appends.
+    Record(std.text.Char)
+    /// Dispatch the named register the requested number of times.
+    Play {
+        /// The typed name, including `@` for the last played register.
+        register: std.text.Char
+        /// Repetition count, at least one.
+        count: u64
+    }
+    /// Escape or an invalid suffix ended the pending binding.
+    Cancelled
+}
+
+/// Modal state and pending commands for one editing surface.
+///
+/// Keep the same state until the host acknowledges any outstanding operation.
+pub struct EditingState {
+    priv mode: Mode
+    priv capabilities: Capabilities
+    priv pending: Option<Pending>
+    priv count: Option<u64>
+    priv awaiting: Option<Awaiting>
+    priv last_character: Option<(CharacterMotion, std.text.Char)>
+    priv preferred_column: Option<u64>
+    priv previous_visual: Option<Selection>
+    priv active: Option<ActiveChange>
+    priv replay_tail: Option<std.VecDeque<InsertEdit>>
+    priv replace_recovery: Vec<ReplaceRecovery>
+    priv block_insert: Vec<BlockInsertion>
+    priv block_origin: Option<ByteOffset>
+    priv document: Option<u64>
+    priv macro_transaction: bool
+}
+
+impl Default for EditingState {
+    fn default() -> EditingState {
+        EditingState.new(.Normal, Capabilities.default())
+    }
+}
+
+/// Create a surface in the requested mode, falling back to Normal if it lacks that capability.
+pub fn EditingState.new(mode: Mode, capabilities: Capabilities) -> EditingState {
+    let unsupported = (mode == .Replace && !capabilities.replace)
+        || (mode.is_visual() && !capabilities.visual)
+        || (mode == .VisualBlock && !capabilities.visual_block)
+    EditingState {
+        mode: if unsupported { .Normal } else { mode },
+        capabilities,
+        pending: .None,
+        count: .None,
+        awaiting: .None,
+        last_character: .None,
+        preferred_column: .None,
+        previous_visual: .None,
+        active: .None,
+        replay_tail: .None,
+        replace_recovery: [],
+        block_insert: [],
+        block_origin: .None,
+        document: .None,
+        macro_transaction: false,
+    }
+}
+
+/// Return the current mode, including transitions acknowledged by the host.
+pub fn EditingState.mode(state: EditingState) -> Mode {
+    state.mode
+}
+
+/// Report whether a prefix, count or host acknowledgement is outstanding.
+pub fn EditingState.has_pending_input(state: EditingState) -> bool {
+    state.pending.is_some() || state.count.is_some() || state.awaiting.is_some()
+}
+
+/// Supply a count already consumed by a host keymap. Zero clears the count.
+pub fn EditingState.set_count(mut state: EditingState, count: u64) {
+    state.count = if count > 0 { .Some(std.num.min(count, MAX_COUNT)) } else { .None }
+}
+
+/// Start a mapped operator and wait for its motion or text object.
+///
+/// Zero denotes an omitted count. Further count digits multiply a supplied count.
+/// Call on an idle Normal surface.
+pub fn EditingState.begin_operator(mut state: EditingState, operator: Operator, count: u64) {
+    state.count = .None
+    state.pending = .Some(.Operator { op: operator, count: std.num.min(count, MAX_COUNT) })
+}
+
+/// Report whether the next key names a macro recording or playback register.
+pub fn EditingState.awaiting_macro_register(state: EditingState) -> bool {
+    state.pending is .Some(.Record) | .Some(.Play { .. })
+}
+
+/// Interpret a Normal-mode macro key for an external playback dispatcher.
+///
+/// Supply any mapped count with the prefix. Unrelated input leaves the surface untouched.
+pub fn EditingState.macro_binding(
+    mut state: EditingState, key: Key, count: u64
+) -> Option<MacroBinding> {
+    if !state.awaiting_macro_register() {
+        if state.mode != .Normal || state.has_pending_input() || !(key is .Char('q') | .Char('@')) {
+            return .None
+        }
+        state.set_count(count)
+    }
+    match parse(mut state, key) {
+        .Pending => .Some(.AwaitingRegister),
+        .Record(name) => .Some(.Record(name)),
+        .Play(register, repetitions) => .Some(.Play { register, count: repetitions }),
+        _ => .Some(.Cancelled),
+    }
+}
+
+/// Report whether an operator or its motion has a count that changes a percentage target.
+pub fn EditingState.has_motion_count(state: EditingState) -> bool {
+    if state.count.is_some() { return true }
+    state.pending is .Some(.Operator { count, .. }) && count > 0
+}
+
+/// Return the prefix for a host-defined motion or text-object suffix.
+pub fn EditingState.target_prefix(state: EditingState) -> Option<std.text.Char> {
+    match state.pending {
+        .Some(.Object { scope: .Inner, .. }) => .Some('i'),
+        .Some(.Object { .. }) => .Some('a'),
+        .Some(.Bracket { prefix, .. }) => .Some(prefix),
+        .Some(.G { .. }) => .Some('g'),
+        _ => .None,
+    }
+}
+
+/// Return the semantic command behind the outstanding host edit, including dot playback.
+///
+/// Hosts can use the action to apply language-specific indentation when opening or pasting lines.
+/// Blood cannot lend the nested enum payload. The command contains no heap data.
+pub fn EditingState.pending_edit_command(state: EditingState) -> Option<Command> {
+    let .Some(awaiting) = state.awaiting else { return .None }
+    if awaiting.effect is .Command { command, .. } { return .Some(command.clone()) }
+    .None
+}
+
+/// Return the last character search for host commands that share `;` and `,` history.
+pub fn EditingState.last_character_motion(
+    state: EditingState
+) -> Option<(CharacterMotion, std.text.Char)> {
+    state.last_character
+}
+
+/// Synchronize a host-initiated mode change on the same document.
+///
+/// Discard transient input and keep the document's character search and Visual selection.
+/// Finish any pending edit or undo group before switching modes.
+pub fn EditingState.sync_mode(mut state: EditingState, mode: Mode) {
+    if state.mode == mode { return }
+    let next = EditingState.new(mode, state.capabilities)
+    next.document = state.document
+    next.last_character = state.last_character
+    next.previous_visual = state.previous_visual
+    state = move next
+}
+
+/// Return the character motion awaiting a literal target, if any.
+pub fn EditingState.pending_character_motion(state: EditingState) -> Option<CharacterMotion> {
+    if state.pending is .Some(.Character { kind, .. }) { return .Some(kind) }
+    .None
+}
+
+/// Tell the host whether Escape belongs to this editing surface.
+pub fn EditingState.owns_escape(state: EditingState) -> bool {
+    state.mode != .Normal || state.has_pending_input()
+}
+
+/// Select the keymap context for the next key, including literal suffixes.
+pub fn EditingState.binding_context(state: EditingState) -> BindingContext {
+    if state.awaiting.is_some() { return .AwaitingHost }
+    if state.pending is .Some(pending) {
+        return match pending {
+            .Character { .. } | .Replace(_) | .Record | .Play(_) | .Object { .. } | .Mark { .. } => .Literal,
+            .Operator { .. } | .Bracket { .. } | .G { .. } => .OperatorPending,
+        }
+    }
+    match state.mode {
+        .Normal => .Normal,
+        .Insert => .Insert,
+        .Replace => .Replace,
+        .Visual | .VisualLine | .VisualBlock => .Visual,
+    }
+}

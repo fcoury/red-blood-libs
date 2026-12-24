@@ -1,0 +1,205 @@
+// HTML and code blocks from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+/// Keep lines of HTML up to and including the line containing end_tag.
+priv fn parse_html_block_type_1_to_5(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    end_tag: str,
+    remaining: u64,
+    indent: u64
+) -> u64 {
+    parse_html_lines(mut pass, source, start, .Some(end_tag), std.num.max(remaining, indent))
+}
+
+/// Keep lines of HTML until a blank line or the end of the container.
+priv fn parse_html_block_type_6_or_7(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    remaining: u64,
+    indent: u64
+) -> u64 {
+    parse_html_lines(mut pass, source, start, .None, std.num.max(remaining, indent))
+}
+
+priv fn parse_indented_code_block(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    remaining: u64
+) -> u64 {
+    push_block(mut pass.tree, start, .IndentCodeBlock)
+    let bytes: [u8] = source
+    let last_child: u64 = 0
+    let end: u64 = 0
+    pass.last_line_blank = false
+    let spaces = remaining
+    let index = start
+    loop {
+        let first = index
+        index += scan_nextline(bytes[index..])
+        append_code_text(mut pass, source, spaces, first, index)
+        if !pass.last_line_blank {
+            last_child = pass.tree.cur
+            end = index
+        }
+
+        let line = LineStart.default()
+        let suffix = bytes[index..]
+        let depth = scan_containers(mut pass.tree, suffix, mut line, false)
+        if depth < pass.tree.spine.len()
+            || !(scan_space(mut line, suffix, CODE_INDENT) || is_at_eol(line, suffix)) { break }
+        if index + line.ix == bytes.len() { break }
+        index += line.ix
+        spaces = line.spaces_remaining
+        pass.last_line_blank = scan_blank_line(bytes[index..]).is_some()
+    }
+    // Trailing blank lines were consumed but are outside the code block.
+    if last_child != 0 {
+        pass.tree.nodes[last_child].next = 0
+        pass.tree.nodes[last_child].item.end = end
+    }
+    pop_block(mut pass, end)
+    index
+}
+
+priv fn parse_fenced_code_block(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    indent: u64,
+    fence: u8,
+    count: u64
+) -> u64 {
+    let bytes: [u8] = source
+    let first = start + count
+    first += scan_whitespace_no_nl(bytes[first..])
+    let index = first + scan_nextline(bytes[first..])
+    let end = index - scan_rev_while(bytes[first..index], is_ascii_whitespace)
+    let info = unescape(source, move .Source(Span { start: first, end }), is_in_table(pass.tree))
+    let cow = allocate_cow(mut pass.allocs, move info)
+    push_block(mut pass.tree, start, .FencedCodeBlock(cow))
+    loop {
+        let suffix = bytes[index..]
+        let line = LineStart.default()
+        let depth = scan_containers(mut pass.tree, suffix, mut line, false)
+        if depth < pass.tree.spine.len() {
+            pop_block(mut pass, index)
+            return index
+        }
+        scan_space(mut line, suffix, indent)
+        let close = line
+        if !scan_space(mut close, suffix, CODE_INDENT - indent) {
+            if scan_closing_code_fence(suffix[close.ix..], fence, count) is .Some(size) {
+                index += close.ix + size
+                pop_block(mut pass, index)
+                // The closing fence's own newline must not loosen a list.
+                return index + (scan_blank_line(bytes[index..]) ?? 0)
+            }
+        }
+        index += line.ix
+        let next = index + scan_nextline(bytes[index..])
+        append_code_text(mut pass, source, line.spaces_remaining, index, next)
+        index = next
+    }
+}
+
+priv fn append_code_text(
+    mut pass: FirstPass,
+    source: str,
+    remaining: u64,
+    start: u64,
+    end: u64
+) {
+    append_literal_indent(mut pass, remaining, start)
+    // Rust checks only the penultimate byte for CR, even on the last line without LF.
+    if source.byte(end - 2) == '\r' {
+        append_text(mut pass.tree, start, end - 2, false)
+        append_text(mut pass.tree, end - 1, end, false)
+    } else {
+        append_text(mut pass.tree, start, end, false)
+    }
+}
+
+priv fn append_html_line(
+    mut pass: FirstPass,
+    source: str,
+    remaining: u64,
+    start: u64,
+    end: u64
+) {
+    append_literal_indent(mut pass, remaining, start)
+    // HTML keeps separate nodes even for an empty run before CRLF.
+    if source.byte(end - 2) == '\r' {
+        tree_append(mut pass.tree, Item { start, end: end - 2, body: .Html })
+        let _ = tree_append(mut pass.tree, Item { start: end - 1, end, body: .Html })
+    } else {
+        let _ = tree_append(mut pass.tree, Item { start, end, body: .Html })
+    }
+}
+
+/// The opening angle bracket has already been consumed.
+priv fn get_html_end_tag(bytes: [u8]) -> Option<str> {
+    if html_tag_starts(bytes, "pre") { return .Some("</pre>") }
+    if html_tag_starts(bytes, "style") { return .Some("</style>") }
+    if html_tag_starts(bytes, "script") { return .Some("</script>") }
+    if html_tag_starts(bytes, "textarea") { return .Some("</textarea>") }
+    if bytes.starts_with(b"!--") { return .Some("-->") }
+    if bytes.starts_with(b"?") { return .Some("?>") }
+    if bytes.starts_with(b"![CDATA[") { return .Some("]]>") }
+    if bytes.len() > 1 && bytes[0] == '!' && is_ascii_alpha(bytes[1]) { return .Some(">") }
+    .None
+}
+
+priv fn html_tag_starts(bytes: [u8], tag: str) -> bool {
+    let line = LineStart.default()
+    scan_case_insensitive(mut line, bytes, tag)
+        && (line.ix == bytes.len() || is_ascii_whitespace(bytes[line.ix]) || bytes[line.ix] == '>')
+}
+
+// Both families scan the next line's containers before testing their terminator.
+priv fn parse_html_lines(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    end_tag: Option<view str>,
+    indent: u64
+) -> u64 {
+    push_block(mut pass.tree, start, .HtmlBlock)
+    let bytes: [u8] = source
+    let spaces = indent
+    let index = start
+    loop {
+        let first = index
+        index += scan_nextline(bytes[index..])
+        append_html_line(mut pass, source, spaces, first, index)
+
+        let line = LineStart.default()
+        let depth = scan_containers(mut pass.tree, bytes[index..], mut line, false)
+        if depth < pass.tree.spine.len() { break }
+        if end_tag is .Some(tag) {
+            let text: view str = source[first..index]
+            if text.contains(tag) { break }
+        } else if is_at_eol(line, bytes[index..]) { break }
+
+        let next = index + line.ix
+        if next == bytes.len() || (end_tag.is_none() && scan_blank_line(bytes[next..]).is_some()) {
+            // The block can include the prefix even though it will be scanned again.
+            pop_block(mut pass, next)
+            return index
+        }
+        index = next
+        spaces = line.spaces_remaining
+    }
+    pop_block(mut pass, index)
+    index
+}
+
+priv fn append_literal_indent(mut pass: FirstPass, remaining: u64, start: u64) {
+    if remaining == 0 { return }
+    let spaces: view str = "   "[..remaining]
+    let cow = allocate_cow(mut pass.allocs, move .Owned(spaces.to_owned()))
+    let _ = tree_append(mut pass.tree, Item { start, end: start, body: .SynthesizeText(cow) })
+}

@@ -1,0 +1,100 @@
+// Native text clipboard from red/src/clipboard.rs. The editor owns one connection.
+namespace clipboard
+
+/// Operating-system clipboard provider. Close it to release the macOS pasteboard.
+pub linear struct Clipboard {
+    priv backend: Backend
+}
+
+priv enum Backend {
+    Pasteboard(u64)
+    Linux(Helper)
+}
+
+/// Whether the native clipboard also supports a primary selection.
+@derive(Copy, Eq, Show)
+pub enum PrimarySelection {
+    Unavailable
+    ReadWrite
+}
+
+@derive(Eq, Show)
+pub struct Error {
+    pub message: str
+}
+
+/// Connects to the platform clipboard service.
+///
+/// Construction fails when no supported display or clipboard service is available.
+pub fn Clipboard.open() -> Clipboard needs {
+    PasteboardSys, std.sys.Env, std.sys.Fs
+} fails { Error } {
+    if std.os.target() is .MacOs {
+        return from_pasteboard(PasteboardSys.general())?
+    }
+    if std.os.target() is .Linux {
+        return Clipboard { backend: .Linux(connect_helper()?) }
+    }
+    fail Error { message: "unsupported clipboard platform" }
+}
+
+pub fn Clipboard.close(move clipboard: Clipboard) needs { PasteboardSys } {
+    let Clipboard { backend } = move clipboard
+    if std.os.target() is .MacOs {
+        if backend is .Pasteboard(handle) { PasteboardSys.close(handle) }
+    }
+}
+
+pub fn Clipboard.primary_selection(clipboard: Clipboard) -> PrimarySelection {
+    if clipboard.backend is .Linux(_) { .ReadWrite } else { .Unavailable }
+}
+
+/// Reads the current text value, returning None when no text is available.
+/// A read can wait on another application. The editor must run it outside its main loop.
+pub fn Clipboard.get_text(
+    clipboard: Clipboard
+) -> Option<str> needs { PasteboardSys, std.sys.Process } fails { Error } {
+    match clipboard.backend {
+        .Pasteboard(handle) => pasteboard_read(handle)?,
+        .Linux(helper) => helper_read(helper, .System)?,
+    }
+}
+
+/// Replaces the current text value.
+pub fn Clipboard.set_text(
+    clipboard: Clipboard,
+    text: str
+) needs { PasteboardSys, std.sys.Process } fails { Error } {
+    match clipboard.backend {
+        .Pasteboard(handle) => pasteboard_write(handle, text)?,
+        .Linux(helper) => helper_write(helper, .System, text)?,
+    }
+}
+
+/// Like get_text, read the primary selection outside the editor's main loop.
+pub fn Clipboard.read_primary(
+    clipboard: Clipboard
+) -> Option<str> needs { std.sys.Process } fails { Error } {
+    let .Linux(helper) = clipboard.backend else {
+        fail Error { message: "Primary selection clipboard is unavailable" }
+    }
+    helper_read(helper, .Primary)?
+}
+
+/// Synchronous providers write before returning.
+pub fn Clipboard.copy_primary(
+    clipboard: Clipboard,
+    text: str
+) needs { std.sys.Process } fails { Error } {
+    let .Linux(helper) = clipboard.backend else {
+        fail Error { message: "Primary selection clipboard is unavailable" }
+    }
+    helper_write(helper, .Primary, text)?
+}
+
+priv fn from_pasteboard(handle: u64) -> Clipboard fails { Error } {
+    if handle == 0 {
+        fail Error { message: "failed to initialize system clipboard (no NSPasteboard)" }
+    }
+    Clipboard { backend: .Pasteboard(handle) }
+}

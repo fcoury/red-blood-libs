@@ -1,0 +1,97 @@
+// Entities, escapes, punctuation and label folding from pulldown-cmark/scanners.rs and its tables.
+// The recorded answers come from tools/recorder/cmark/scanners.rs.
+namespace cmark
+
+test "scan_entities answers like Rust" {
+    provide { std.sys.Host } {
+        check_scanners() { recording =>
+            let text: view str = recording.text
+            let whole = Span { start: 0, end: text.len() }
+            let want = recording.words
+            let entity: std.json.Value = .Null
+            if text.starts_with("&") {
+                let (end, value) = scan_entity(text)
+                entity = row([number(end), if value is .Some(shown) { .Str(shown) } else { .Null }])
+            }
+            [
+                ("scan_entity", want.entity.clone(), entity),
+                ("unescape", want.plain.clone(), rendered(unescape(text, .Source(whole), false), text)),
+                ("unescape in a table", want.in_table.clone(), rendered(unescape(text, .Source(whole), true), text)),
+            ]
+        }?
+    }
+}
+
+test "the tables answer like Rust" {
+    provide { std.sys.Host } {
+        let tables = std.json.decode<Tables>(std.sys.Fs.read_text("pkg/cmark/fixtures/tables.json")?)?
+        assert tables.entities.len() == 2125
+        for entry in tables.entities { assert get_entity(entry.name) == .Some(entry.text.clone()) }
+        assert get_entity("AMPS").is_none() && get_entity("").is_none()
+
+        let range: u64 = 0
+        let fold: u64 = 0
+        let last: u32 = 0x10ffff
+        for code in 0..=last {
+            while range < tables.punctuation.len() && tables.punctuation[range][1] < code { range += 1 }
+            let expected = range < tables.punctuation.len() && tables.punctuation[range][0] <= code
+            assert is_punctuation(code) == expected
+            if code < 128 { assert is_ascii_punctuation(code.to_u8()) == expected }
+            if code >= 0xd800 && code <= 0xdfff { continue }
+            let c = std.text.from_scalar(code)
+            if fold < tables.folds.len() && tables.folds[fold].code == code {
+                assert fold_label(c) == tables.folds[fold].text
+                fold += 1
+            } else {
+                assert fold_label(c) == c
+            }
+        }
+        assert range == tables.punctuation.len() && fold == tables.folds.len()
+    }
+}
+
+test "punctuation uses the crate's masks" {
+    assert is_ascii_punctuation('!')
+    assert is_ascii_punctuation('@')
+    assert is_ascii_punctuation('~')
+    assert !is_ascii_punctuation(' ')
+    assert !is_ascii_punctuation('0')
+    assert !is_ascii_punctuation('A')
+    assert !is_ascii_punctuation(0xa1)
+    assert is_punctuation(0xa1)
+    assert is_punctuation(0x60c)
+    assert is_punctuation(0xff65)
+    assert is_punctuation(0x1bc9f)
+    assert !is_punctuation(0x1bca0)
+}
+
+test "entities require a semicolon and replace invalid scalars" {
+    assert scan_entity("&amp;") == (5, .Some("&"))
+    assert scan_entity("&amp") == (0, .None)
+    assert scan_entity("&#0;") == (4, .Some("�"))
+    assert scan_entity("&#xD800;") == (8, .Some("�"))
+    assert scan_entity("&#12345678;") == (0, .None)
+    assert scan_entity("&#x1234567;") == (0, .None)
+}
+
+test "unescape keeps unchanged source ranges and distinguishes pipes inside tables" {
+    let source = "a long unchanged destination with é"
+    let span = Span { start: 2, end: source.len() }
+    let plain = unescape(source, .Source(span), false)
+    assert plain is .Source(_)
+    assert plain.as_str(source) == "long unchanged destination with é"
+
+    let input = r"\\|"
+    let range = Span { start: 0, end: input.len() }
+    let normal = unescape(input, .Source(range), false)
+    let table = unescape(input, .Source(range), true)
+    assert normal.as_str(input) == r"\|"
+    assert table.as_str(input) == "|"
+
+    let owned = unescape("", .Owned("long replacement with &amp;\r\nmore"), false)
+    assert owned.as_str("") == "long replacement with &\nmore"
+}
+
+test "labels compare without case, also where that takes more letters" {
+    assert fold_label("Straße") == fold_label("STRASSE")
+}

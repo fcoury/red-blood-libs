@@ -1,0 +1,162 @@
+// Modified and extended keys from vendor/crossterm/src/event/sys/unix/parse.rs.
+// Red's xterm modifyOtherKeys patch shares Kitty's CSI-u decoder.
+namespace tty
+
+/// Decode modified arrow, navigation and function keys.
+priv fn parse_csi_modifier_key_code(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    let (_, rest) = split_parameter(csi_parameters(buffer, 2)?, ';')
+    let (field, _) = split_parameter(rest, ';')
+    let code = letter_key(buffer[buffer.len() - 1])?
+    if (try modifier_and_kind_parsed(field)) is .Ok((mask, kind)) {
+        let modifiers = parse_modifiers(mask)
+        return key_event(KeyEvent.new_with_kind(code, modifiers, parse_key_event_kind(kind)))
+    }
+
+    // Older terminals can give just one modifier digit before the final letter.
+    if buffer.len() <= 3 { return key_event(KeyEvent { code }) }
+    let digit = buffer[buffer.len() - 2]
+    if !std.text.is_ascii_digit(digit) { fail InvalidEvent {} }
+    key_event(KeyEvent.new(code, parse_modifiers(digit - '0')))
+}
+
+/// Decode a tilde-terminated key, including CSI 27 ; modifier ; codepoint ~.
+priv fn parse_csi_special_key_code(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    let (number, rest) = split_parameter(csi_parameters(buffer, 2)?, ';')
+    let first = parse_decimal(number, std.u8.MAX.to_u32())?.to_u8()
+    let (field, tail) = split_parameter(rest, ';')
+
+    // modifyOtherKeys requires exactly three fields and a nonzero modifier.
+    // Parsing the entire tail as one decimal rejects even a trailing semicolon.
+    if first == 27 {
+        let mask = parse_decimal(field, std.u8.MAX.to_u32())?.to_u8()
+        if mask == 0 { fail InvalidEvent {} }
+        let codepoint = parse_decimal(tail, std.u32.MAX)?
+        return encoded_key(codepoint, mask, 1, b"")?
+    }
+
+    let code: KeyCode = match first {
+        1 | 7 => .Home,
+        2 => .Insert,
+        3 => .Delete,
+        4 | 8 => .End,
+        5 => .PageUp,
+        6 => .PageDown,
+        n if n >= 11 && n <= 15 => .F(n - 10),
+        n if n >= 17 && n <= 21 => .F(n - 11),
+        n if n >= 23 && n <= 26 => .F(n - 12),
+        28 | 29 => .F(first - 15),
+        n if n >= 31 && n <= 34 => .F(n - 17),
+        _ => fail InvalidEvent {},
+    }
+    let (mask, kind) = modifier_and_kind_parsed(field) ?? (1, 1)
+    key_event(extended_key(code, mask, kind))
+}
+
+/// Decode CSI-u including alternate key codes, event kind and state.
+/// Validate scalar values before constructing Char. Encoded U+000A stays a character.
+priv fn parse_csi_u_encoded_key_code(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    // Kitty extends CSI-u with alternate key codes, an event type and text.
+    let (codes, rest) = split_parameter(csi_parameters(buffer, 2)?, ';')
+    let (base, alternatives) = split_parameter(codes, ':')
+    let (shifted, _) = split_parameter(alternatives, ':')
+    let (field, _) = split_parameter(rest, ';')
+    let codepoint = parse_decimal(base, std.u32.MAX)?
+    let (mask, kind) = modifier_and_kind_parsed(field) ?? (1, 1)
+    encoded_key(codepoint, mask, kind, shifted)?
+}
+
+/// Parse modifier[:kind]. An absent or invalid kind defaults to press.
+priv fn modifier_and_kind_parsed(field: [u8]) -> (u8, u8) fails { InvalidEvent } {
+    let (mask, rest) = split_parameter(field, ':')
+    let (kind, _) = split_parameter(rest, ':')
+    let modifier = parse_decimal(mask, std.u8.MAX.to_u32())?.to_u8()
+    let phase = parse_decimal(kind, std.u8.MAX.to_u32()) ?? 1
+    (modifier, phase.to_u8())
+}
+
+/// Translate the one-based Kitty mask, swapping Alt and Control into crossterm order.
+priv fn parse_modifiers(mask: u8) -> KeyModifiers {
+    let bits = mask.checked_sub(1) ?? 0
+    let modifiers = KeyModifiers.NONE
+    modifiers.set(KeyModifiers.SHIFT, bits & 1 != 0)
+    modifiers.set(KeyModifiers.ALT, bits & 2 != 0)
+    modifiers.set(KeyModifiers.CONTROL, bits & 4 != 0)
+    modifiers.set(KeyModifiers.SUPER, bits & 8 != 0)
+    modifiers.set(KeyModifiers.HYPER, bits & 16 != 0)
+    modifiers.set(KeyModifiers.META, bits & 32 != 0)
+    modifiers
+}
+
+/// Translate the lock bits of the same one-based mask.
+priv fn parse_modifiers_to_state(mask: u8) -> KeyEventState {
+    let bits = mask.checked_sub(1) ?? 0
+    let state = KeyEventState.NONE
+    if bits & 64 != 0 { state = state.union(KeyEventState.CAPS_LOCK) }
+    if bits & 128 != 0 { state = state.union(KeyEventState.NUM_LOCK) }
+    state
+}
+
+/// Unknown event types are presses.
+priv fn parse_key_event_kind(kind: u8) -> KeyEventKind {
+    match kind {
+        2 => .Repeat,
+        3 => .Release,
+        _ => .Press,
+    }
+}
+
+priv fn extended_key(code: KeyCode, mask: u8, kind: u8) -> KeyEvent {
+    KeyEvent.new_with_kind_and_state(
+        code,
+        parse_modifiers(mask),
+        parse_key_event_kind(kind),
+        parse_modifiers_to_state(mask)
+    )
+}
+
+priv fn encoded_key(
+    codepoint: u32,
+    mask: u8,
+    kind: u8,
+    shifted: [u8]
+) -> Option<InternalEvent> fails { InvalidEvent } {
+    let .Some(c) = std.text.Char.check(codepoint) else { fail InvalidEvent {} }
+    let key = extended_key(.Char(c), mask, kind)
+    if translate_functional_key_code(codepoint) is .Some((code, state)) {
+        key.code = code
+        key.state = key.state.union(state)
+        if code is .Modifier(modifier) {
+            key.modifiers = key.modifiers.union(modifier_bit(modifier))
+        }
+    } else {
+        key.code = match c {
+            0x1b => .Esc,
+            '\r' => .Enter,
+            '\t' if key.modifiers.contains(KeyModifiers.SHIFT) => .BackTab,
+            '\t' => .Tab,
+            0x7f => .Backspace,
+            _ => .Char(c),
+        }
+    }
+
+    // A valid alternate already reflects the layout's Shift mapping.
+    if key.modifiers.contains(KeyModifiers.SHIFT)
+        && (try parse_decimal(shifted, std.u32.MAX)) is .Ok(alternate)
+        && std.text.Char.check(alternate) is .Some(character) {
+        key.code = .Char(character)
+        key.modifiers.set(KeyModifiers.SHIFT, false)
+    }
+    key_event(key)
+}
+
+priv fn modifier_bit(code: ModifierKeyCode) -> KeyModifiers {
+    match code {
+        .LeftAlt | .RightAlt => KeyModifiers.ALT,
+        .LeftControl | .RightControl => KeyModifiers.CONTROL,
+        .LeftShift | .RightShift => KeyModifiers.SHIFT,
+        .LeftSuper | .RightSuper => KeyModifiers.SUPER,
+        .LeftHyper | .RightHyper => KeyModifiers.HYPER,
+        .LeftMeta | .RightMeta => KeyModifiers.META,
+        .IsoLevel3Shift | .IsoLevel5Shift => KeyModifiers.NONE,
+    }
+}

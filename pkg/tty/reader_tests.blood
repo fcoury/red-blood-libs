@@ -1,0 +1,71 @@
+// Filtered reads and raw-mode layouts from vendor/crossterm/src/event/read.rs
+// and terminal/sys/unix.rs. Test readiness ordering and both kernel layouts on either host.
+namespace tty
+
+test "filtered read rotates skipped replies behind the remaining queue" {
+    let events: std.VecDeque<InternalEvent> = std.VecDeque.new()
+    let skipped: Vec<InternalEvent> = []
+    events.push_back(.CursorPosition(1, 2))
+    assert take_matching(mut events, mut skipped, .Event).is_none()
+    assert events.is_empty()
+
+    events.push_back(.Event(.Paste("a paste longer than inline storage")))
+    events.push_back(.PrimaryDeviceAttributes)
+    let match_result = take_matching(mut events, mut skipped, .Event)
+    assert match_result == .Some(.Event(.Paste("a paste longer than inline storage")))
+    assert skipped.is_empty()
+    assert events.pop_front() is .Some(.PrimaryDeviceAttributes)
+    assert events.pop_front() is .Some(.CursorPosition(1, 2))
+}
+
+test "device attributes stop either keyboard query but never reach the editor" {
+    assert accepts(.KeyboardEnhancementFlags, .PrimaryDeviceAttributes)
+    assert accepts(.PrimaryDeviceAttributes, .PrimaryDeviceAttributes)
+    assert !accepts(.Event, .PrimaryDeviceAttributes)
+    assert !accepts(.KeyboardEnhancementFlags, .Event(.Resize(10, 20)))
+}
+
+test "Linux raw leaves the line discipline, baud and unrelated controls intact" {
+    let mode = std.os.SockValue { bytes: [255; 128] }
+    linux_raw(mut mode)
+    assert mode.load_u32_le(0) == 0xfffffa14
+    assert mode.load_u32_le(4) == 0xfffffffe
+    assert mode.load_u32_le(8) == 0xfffffeff
+    assert mode.load_u32_le(12) == 0xffff7fb4
+    assert mode.bytes[16] == 255 && mode.bytes[21] == 255
+    assert mode.bytes[22] == 0 && mode.bytes[23] == 1 && mode.bytes[24] == 255
+}
+
+test "Darwin raw enables receiver and ignores breaks even with all flags clear" {
+    let mode = std.os.SockValue { bytes: [0; 128] }
+    darwin_raw(mut mode)
+    assert mode.load_u64_le(0) == 1
+    assert mode.load_u64_le(16) == 0xb00
+    assert mode.bytes[48] == 1 && mode.bytes[49] == 0
+}
+
+test "a simultaneous resize and wake leave level-triggered input for the next wait" {
+    let pending = false
+    assert take_ready(mut pending, RESIZE_BIT | WAKE_BIT | INPUT_BIT, true) == RESIZE_BIT
+    assert pending
+    assert take_ready(mut pending, WAKE_BIT, true) == WAKE_BIT
+    assert !pending
+    assert take_ready(mut pending, INPUT_BIT, true) == INPUT_BIT
+}
+
+test "workers that keep waking can't hold up the keys" {
+    let pending = false
+    assert take_ready(mut pending, WAKE_BIT | INPUT_BIT, true) == INPUT_BIT
+    assert pending
+    assert take_ready(mut pending, WAKE_BIT, true) == WAKE_BIT
+    assert take_ready(mut pending, WAKE_BIT | INPUT_BIT, true) == INPUT_BIT
+}
+
+test "a blocking read saves wakes for the next poll" {
+    let pending = false
+    assert take_ready(mut pending, WAKE_BIT, false) == 0
+    assert take_ready(mut pending, WAKE_BIT | INPUT_BIT, false) == INPUT_BIT
+    assert pending
+    assert take_ready(mut pending, WAKE_BIT, true) == WAKE_BIT
+    assert !pending
+}

@@ -1,0 +1,226 @@
+// Host execution, undo transactions and acknowledgement protocol.
+// From vimlet/src/engine/api.rs.
+namespace vimlet
+
+/// One UTF-8 replacement against the pre-operation document.
+@derive(Eq, Show)
+pub struct Replacement {
+    /// Half-open UTF-8 byte range in the original document revision.
+    pub range: TextRange
+    /// UTF-8 replacement text. An empty string removes the range.
+    pub text: str
+}
+
+/// Grouping instructions for host-owned undo. Begin/Continue/End encompass one
+/// Insert/Replace session or one complete macro invocation, including its count and nested calls.
+/// Atomic is a whole command. An End can have no edits. During macro playback, command-local
+/// boundaries are joined without changing mode transitions or dot-repeat recipes.
+@derive(Copy, Eq, Show)
+pub enum Transaction {
+    /// Treat this command as a complete undo group.
+    Atomic
+    /// Open a group for an Insert/Replace session or a macro invocation.
+    Begin
+    /// Add edits to the currently open group.
+    Continue
+    /// Close the current undo group while keeping an insertion-point cursor.
+    BreakInsert
+    /// Close the current group when leaving Insert/Replace or finishing a macro invocation.
+    End
+}
+
+/// Work to execute through the host mutation or service pipeline.
+@derive(Eq, Show)
+pub enum OperationKind {
+    /// Apply document changes and update the editing surface.
+    Edit {
+        /// Disjoint changes against the same original revision, applied from end to start.
+        replacements: Vec<Replacement>
+        /// Requested UTF-8 byte offset in the resulting document.
+        cursor: ByteOffset
+        /// Requested selection after the edit, or none to clear it.
+        selection: Option<Selection>
+        /// How this step participates in host undo history.
+        transaction: Transaction
+    }
+    /// Update cursor and selection without replacing text.
+    Move {
+        /// Destination UTF-8 byte offset in the current document.
+        cursor: ByteOffset
+        /// Visual endpoints to display, or none to clear the selection.
+        selection: Option<Selection>
+    }
+    /// Ask the host for a range before completing a command.
+    Resolve {
+        /// Service and target whose coordinates the host must resolve.
+        request: TargetRequest
+        /// Number of target occurrences or repetitions requested.
+        count: u64
+    }
+    /// Traverse or restore host-owned history.
+    History {
+        /// Kind of undo or redo to perform.
+        command: HistoryCommand
+        /// Number of history operations requested.
+        count: u64
+    }
+    /// Services such as formatting/indentation retain host-specific policy.
+    Transform {
+        /// Host transform to apply, such as indentation or formatting.
+        operator: Operator
+        /// Resolved ranges and register shape of the target.
+        range: ResolvedRange
+        /// Command count accompanying the transform.
+        count: u64
+    }
+    /// Execute an application-defined command through its normal dispatch path.
+    Host {
+        /// Stable identifier and repeat policy of the application command.
+        command: HostCommand
+        /// Command count to pass to the host.
+        count: u64
+    }
+}
+
+/// A single outstanding operation. Check `expected` immediately before any
+/// mutation, including after async work. Return Rejected on a stale revision.
+@derive(Eq, Show)
+pub struct HostOperation {
+    /// Token the host must echo in its acknowledgement.
+    pub id: u64
+    /// Document identity and revision required immediately before execution.
+    pub expected: DocumentVersion
+    /// Host work to perform if the document is current.
+    pub kind: OperationKind
+}
+
+/// Report actual edits, including host filtering and range expansion. Ranges
+/// are in the pre-operation document, sorted and disjoint. Removed text makes
+/// register/repeat recovery independent of a host's storage implementation.
+@derive(Eq, Show)
+pub struct AppliedEdit {
+    /// Actual half-open byte range replaced in the pre-operation document.
+    pub range: TextRange
+    /// Original UTF-8 text removed by the host, including any range expansion.
+    pub removed: str
+    /// UTF-8 text accepted by the host after filtering or normalization.
+    pub inserted: str
+}
+
+/// The outcome observed by the host when it executes an operation.
+@derive(Eq, Show)
+pub enum HostOutcome {
+    /// Acknowledge an accepted edit, cursor move or history command.
+    Applied {
+        /// Actual changes in original-document order. A move can leave this empty.
+        edits: Vec<AppliedEdit>
+        /// Whether the host changed content. A content change requires a newer revision.
+        changed: bool
+    }
+    /// Return ranges resolved against the requested document revision.
+    Target(ResolvedRange)
+    /// Remember a host-resolved search or syntax target for dot. The host
+    /// retains the query and resolves it at the new cursor when requested.
+    RememberedTarget {
+        /// Target to apply in the current revision.
+        range: ResolvedRange
+        /// Request to resolve afresh when dot repeats the command.
+        replay: TargetRequest
+    }
+    /// Decline the operation and cancel its pending replay.
+    Rejected
+}
+
+/// Acknowledgement of an operation against the supplied document revisions.
+@derive(Eq, Show)
+pub struct HostResult {
+    /// Token copied from the outstanding host operation.
+    pub operation: u64
+    /// Document identity and revision against which the request was issued.
+    pub before: DocumentVersion
+    /// Current document identity and revision after execution.
+    pub after: DocumentVersion
+    /// Actual UTF-8 byte cursor offset in the resulting document.
+    pub cursor: ByteOffset
+    /// Actual resulting Visual selection, if any.
+    pub selection: Option<Selection>
+    /// Accepted changes, a resolved target or a rejection.
+    pub outcome: HostOutcome
+}
+
+/// Result of interpreting input or acknowledging host work.
+@derive(Eq, Show)
+pub enum Step {
+    /// The input belongs to Vimlet and this step is complete.
+    Consumed
+    /// A prefix was consumed. Dispatch the next key in the updated binding context.
+    AwaitingInput
+    /// The host may route this input to its application shortcuts.
+    Unhandled
+    /// Execute this request and acknowledge it before sending another key.
+    HostOperation(HostOperation)
+    /// Route this input through the application's ordinary dispatch before
+    /// calling handle again. Obtain the next key with `next_macro_input`.
+    Replay(Input)
+    /// Interpretation or acknowledgement failed with the supplied reason.
+    Error(EngineError)
+}
+
+/// A failed input or host protocol precondition.
+@derive(Copy, Eq)
+pub enum EngineError {
+    /// A coordinate, opaque span or resolved target failed validation.
+    InvalidDocument
+    /// Another input arrived while this surface was waiting for host execution.
+    AwaitingHost
+    /// The acknowledgement token or outcome does not match the outstanding request.
+    UnexpectedResult
+    /// The document or resulting cursor and selection disagree with the acknowledgement.
+    StaleResult
+    /// The requested mode is disabled for this surface.
+    UnsupportedMode
+    /// Playback exceeded its nesting depth or dispatched-key budget.
+    PlaybackLimit
+    /// The current recording reached its configured key limit.
+    RecordingLimit
+    /// The supplied name cannot designate a macro recording register.
+    InvalidRegister
+}
+
+/// Explicit lifetime transitions. Registers and the last successful change stay
+/// session-wide while surface pending state and playback are cleared.
+@derive(Copy, Eq, Show)
+pub enum Lifecycle {
+    /// Clear prefixes, outstanding continuations and playback while retaining the mode.
+    CancelPending
+    /// End modal interaction and return the surface to Normal.
+    LeaveMode
+    /// Discard document-local editing state before focusing another document.
+    SwitchDocument
+    /// Clear transient commands when restoring host history.
+    RestoreHistory
+    /// Invalidate old draft coordinates and start the replacement in Insert.
+    ReplaceDraft
+    /// Begin a fresh draft in Insert while retaining session registers.
+    NewDraft
+}
+
+/// Check the document identity and revision immediately before applying the operation.
+pub fn HostOperation.is_current(operation: HostOperation, version: DocumentVersion) -> bool {
+    operation.expected == version
+}
+
+impl Show for EngineError {
+    fn show(error: EngineError, mut out: str) {
+        out.push(match error {
+            .InvalidDocument => "invalid document coordinates or ranges",
+            .AwaitingHost => "an operation is waiting for the host",
+            .UnexpectedResult => "host result does not match the outstanding operation",
+            .StaleResult => "document changed before the operation completed",
+            .UnsupportedMode => "editing surface does not support the requested mode",
+            .PlaybackLimit => "macro playback exceeded its step or nesting limit",
+            .RecordingLimit => "macro recording exceeded its key limit",
+            .InvalidRegister => "invalid macro register name",
+        })
+    }
+}

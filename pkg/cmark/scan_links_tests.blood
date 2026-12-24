@@ -1,0 +1,139 @@
+// Destinations, autolinks, labels and HTML from pulldown-cmark/scanners.rs and linklabel.rs.
+// The recorded answers come from tools/recorder/cmark/scanners.rs.
+namespace cmark
+
+test "scan_links and scan_labels answer like Rust" {
+    provide { std.sys.Host } {
+        check_scanners() { recording =>
+            let text: view str = recording.text
+            let want = recording.links
+            let automatic: std.json.Value = .Null
+            if text.starts_with("<") && scan_autolink(text, 1) is .Some(found) {
+                let kind = link_name(found.2)
+                automatic = row([number(found.0), rendered(found.1, text), kind])
+            }
+            [
+                ("scan_link_dest", want.destination.clone(), destination(text, LINK_MAX_NESTED_PARENS)),
+                ("scan_link_dest without nesting", want.shallow.clone(), destination(text, 0)),
+                ("scan_autolink", want.automatic.clone(), automatic),
+                ("scan_link_label_rest", want.label.clone(), label_answer(text, false, false)),
+                ("scan_link_label_rest over lines", want.long_label.clone(), label_answer(text, false, true)),
+                ("scan_link_label_rest in a table", want.table_label.clone(), label_answer(text, true, true)),
+            ]
+        }?
+    }
+}
+
+priv fn destination(text: str, limit: u64) -> std.json.Value {
+    let .Some(found) = scan_link_dest(text, 0, limit) else { return .Null }
+    row([number(found.0), rendered(.Source(found.1), text)])
+}
+
+priv fn label_answer(text: str, is_in_table: bool, skips: bool) -> std.json.Value {
+    if !text.starts_with("[") { return .Null }
+    let found = scan_link_label_rest(text, 1, is_in_table) { rest =>
+        if skips { .Some(quote_prefix(rest)) } else { .None }
+    }
+    let .Some(label) = found else { return .Null }
+    row([number(label.0), rendered(label.1, text)])
+}
+
+test "scan_html answers like Rust" {
+    provide { std.sys.Host } {
+        check_scanners() { recording =>
+            let bytes: [u8] = recording.text
+            let want = recording.html
+            let is_tag = recording.text.starts_with("<")
+            [
+                ("scan_inline_html_comment and _processing", want.guarded.clone(), guarded_answers(bytes)),
+                ("starts_html_block_type_6", want.block.clone(), .Bool(is_tag && starts_html_block_type_6(bytes[1..]))),
+                ("scan_html_type_7", want.alone.clone(), if is_tag { optional(scan_html_type_7(bytes)) } else { .Null }),
+                ("scan_html_block_inner", want.tag.clone(), tag_answer(bytes, false)),
+                ("scan_html_block_inner over lines", want.long_tag.clone(), tag_answer(bytes, true)),
+            ]
+        }?
+    }
+}
+
+// All openers of a text share one guard, whose offsets show what a later scan can skip.
+priv fn guarded_answers(bytes: [u8]) -> std.json.Value {
+    let guard = HtmlScanGuard.default()
+    let answers: Vec<std.json.Value> = []
+    for i in 1..bytes.len() {
+        if bytes[i - 1] != '<' { continue }
+        let end: Option<u64> = .None
+        if bytes[i] == '!' { end = scan_inline_html_comment(bytes, i + 1, mut guard) }
+        else if bytes[i] == '?' { end = scan_inline_html_processing(bytes, i + 1, mut guard) }
+        else { continue }
+        answers.push(row([
+            number(i - 1), optional(end),
+            number(guard.cdata), number(guard.processing), number(guard.declaration), number(guard.comment),
+        ]))
+    }
+    row(answers)
+}
+
+priv fn tag_answer(bytes: [u8], skips: bool) -> std.json.Value {
+    if bytes.is_empty() || bytes[0] != '<' { return .Null }
+    let found = scan_html_block_inner(bytes) { rest =>
+        if skips { .Some(quote_prefix(rest)) } else { .None }
+    }
+    let .Some((copy, end)) = found else { return .Null }
+    row([number(end), .Str(std.text.from_utf8_lossy(copy))])
+}
+
+// Leaves out the `> ` that a block quote has at the start of a line, as the recorder does.
+priv fn quote_prefix(rest: [u8]) -> u64 {
+    if rest.len() >= 2 && rest[0] == '>' && rest[1] == ' ' { 2 } else { 0 }
+}
+
+test "link destinations return raw absolute ranges and test depth before incrementing" {
+    let .Some((count, span)) = scan_link_dest("x<é y>", 1, 32) else { assert false; return }
+    assert count == 6
+    assert span == Span { start: 2, end: 6 }
+    assert scan_link_dest("a(b)", 0, 0).is_some()
+    assert scan_link_dest("a((b))", 0, 0).is_none()
+}
+
+test "email autolinks enforce domain component boundaries" {
+    for email in [
+        "<a@b.c>", "<a@b>", r"<a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-@example.com>",
+        "<a@sixty-three-letters-in-this-identifier-----------------------63>",
+    ] {
+        assert scan_email(email, 1).is_some()
+    }
+    for email in [
+        "<@b.c>", "<foo@-example.com>", "<foo@example-.com>", "<a@notrailingperiod.>",
+        "<a(noparens)@example.com>", "<\"noquotes\"@example.com>",
+        "<a@sixty-four-letters-in-this-identifier-------------------------64>",
+    ] {
+        assert scan_email(email, 1).is_none()
+    }
+}
+
+test "labels collapse whitespace, handle CRLF and keep unchanged ranges" {
+    let input = "«\t\tBlurry Eyes\t\t»][blurry_eyes]"
+    let normalized = scan_link_label_rest(input, 0, false) { _ => .None }
+    let .Some((_, label)) = normalized else { assert false; return }
+    assert label.as_str(input) == "« Blurry Eyes »"
+
+    let multiline = scan_link_label_rest("hello\r\nworld\r\n]", 0, false) { _ => .Some(0) }
+    assert multiline.is_some()
+    let plain = scan_link_label_rest("[abc]", 1, false) { _ => .None }
+    assert plain is .Some((4, .Source(Span { start: 1, end: 4 })))
+}
+
+test "HTML scans remember failed terminators and can strip container prefixes" {
+    let guard = HtmlScanGuard.default()
+    assert scan_inline_html_comment("<!-->", 2, mut guard) is .Some(5)
+    assert scan_inline_html_processing("<?missing", 2, mut guard) is .None
+    assert guard.processing == 2
+
+    let text = "<b\n> class='ok'>"
+    let denied = scan_html_block_inner(text) { _ => .None }
+    assert denied.is_none()
+    let accepted = scan_html_block_inner(text) { _ => .Some(2) }
+    let .Some((bytes, end)) = accepted else { assert false; return }
+    assert end == text.len()
+    assert std.text.from_utf8(bytes)? == "<b\nclass='ok'>"
+}

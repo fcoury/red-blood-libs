@@ -1,0 +1,58 @@
+// Playback timing from speed in tools/recorder/vimlet.rs. Decode all keys
+// before starting the clock and use the plain example host.
+namespace vimlet_host.time
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } { vimlet_host.speed()? }
+}
+
+namespace vimlet_host
+
+pub fn speed() needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let sequences = timed_sequences()?
+    assert sequences.len() == 393
+    let keys: u64 = 0
+    for sequence in sequences { keys += sequence.keys.len() }
+    let best = std.u64.MAX
+    let length: u64 = 0
+    for _ in 0..5 {
+        let start = std.sys.Clock.now()
+        for _ in 0..ROUNDS {
+            for sequence in sequences { length += play(sequence) }
+        }
+        best = std.num.min(best, std.sys.Clock.now() - start)
+    }
+    let count = ROUNDS * keys
+    let each = (best.to_f64() / count.to_f64()).round_ties_even().to_u64()
+    std.sys.Stdio.write_out("$keys keys, $each ns each (best of 5 runs, $length bytes seen)\n")?
+}
+
+priv const ROUNDS: u64 = 200
+
+priv struct Sequence {
+    priv text: str
+    priv cursor: u64
+    priv keys: Vec<vimlet.Key>
+}
+
+priv fn timed_sequences() -> Vec<Sequence> needs { std.sys.Fs } fails {
+    std.sys.IoError, std.Malformed, std.json.Bad
+} {
+    let sequences: Vec<Sequence> = []
+    for case in move recordings("keys.jsonl")? {
+        let keys = [recorded_key(after.key) for after in case.after]
+        sequences.push(Sequence { cursor: case.cursor, text: move case.text, keys })
+    }
+    move sequences
+}
+
+priv fn play(sequence: Sequence) -> u64 {
+    let host = StringHost.new(sequence.text)
+    host.cursor = offset(sequence.cursor)
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    for key in sequence.keys {
+        let _ = host.key(mut session, mut state, key.clone())
+    }
+    host.text.len()
+}

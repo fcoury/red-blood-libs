@@ -1,0 +1,94 @@
+// Twin detection from lib.rs and FreeDesktop restoration from freedesktop.rs.
+// Deletion and restore use the same no-replace move to protect an occupied name.
+namespace trash
+
+priv const MISSING_TRASH_FILE: str = "trash item referenced by .trashinfo is missing from trash/files"
+
+/// Restore items to their original locations. Twins stop the entire batch.
+/// A collision leaves the colliding item and all later items in the trash.
+pub fn restore_all(items: [Item]) needs { std.sys.Fs, Unix } fails { Error } {
+    let paths: std.BTreeSet<std.path.OsPath> = std.BTreeSet.new()
+    for item in items {
+        if !paths.insert(item.original_path()) {
+            fail .RestoreTwins { path: item.original_path(), items: [entry.clone() for entry in items] }
+        }
+    }
+
+    for i in 0..items.len() {
+        let original = items[i].original_path()
+        if !restore_item(items[i], original)? {
+            fail .RestoreCollision {
+                path: move original,
+                remaining_items: [item.clone() for item in items[i..]]
+            }
+        }
+    }
+}
+
+priv fn restore_item(
+    item: Item,
+    original: std.path.OsPath
+) -> bool needs { std.sys.Fs, Unix } fails { Error } {
+    let file = restorable_file(item.id)?
+    let exists = std.sys.Fs.exists_os(file) catch {
+        error => fail io_error(file, error)
+    }
+    if !exists {
+        fail .FileSystem {
+            path: move file,
+            source: "Custom { kind: NotFound, error: \"$MISSING_TRASH_FILE\" }"
+        }
+    }
+
+    let fd = std.sys.Fs.open_os(item.id, .ReadNonBlockNoFollow) catch {
+        error => fail io_error(item.id, error)
+    }
+    defer std.sys.Fs.close_quiet(move fd)
+    try {
+        std.sys.Fs.lock(fd, .Exclusive)?
+        // Another restore may have freed this name since listing or while we waited.
+        if std.sys.Fs.stat_fd(fd)? != item.info_stat || std.sys.Fs.stat_os(item.id)? != item.info_stat {
+            fail fs_error(item.id, std.os.ENOENT)
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail fs_error(item.id, io_code(kind))
+        _ => ?
+    }
+    ensure_parent(item.original_parent)?
+    if (try move_no_replace(file, original)) is .Err(error) {
+        if error.code == std.os.EEXIST { return false }
+        fail fs_error(file, error.code)
+    }
+    if (try std.sys.Fs.remove_os(item.id)) is .Err(error) { fail io_error(item.id, error) }
+    true
+}
+
+// The payload name includes the collision suffix. The original name does not.
+priv fn restorable_file(
+    id: std.path.OsPath
+) -> std.path.OsPath needs { std.sys.Fs, Unix } fails { Error } {
+    let .Some(parent) = id.parent() else { fail .CanonicalizePath(id.clone()) }
+    let info = std.path.OsPath.from_bytes(parent)
+    let .Some(root) = info.parent() else { fail .CanonicalizePath(id.clone()) }
+    let files = std.path.OsPath.from_bytes(root).join_str("files")
+    let .Some(stem) = id.file_stem() else { fail .CanonicalizePath(id.clone()) }
+    if stem.eq(".") || stem.eq("..") { fail .CanonicalizePath(id.clone()) }
+    if (try std.sys.Fs.stat_os(files)) is .Ok(stat) && stat.kind == .Symlink {
+        fail fs_error(files, std.os.ELOOP)
+    }
+    files.join(stem)
+}
+
+priv fn ensure_parent(parent: std.path.OsPath) needs { std.sys.Fs, Unix } fails { Error } {
+    // make_dir_all takes a str. Parents in a .trashinfo file can contain arbitrary bytes.
+    if (try std.sys.Fs.stat_follow_os(parent)) is .Ok(stat) && stat.kind == .Dir { return }
+    let bytes = parent.view_of()
+    for i in 1..=bytes.len() {
+        if i != bytes.len() && bytes[i] != '/' { continue }
+        let part = std.path.OsPath.from_bytes(bytes[..i])
+        if (try std.sys.Fs.create_dir_os(part)) is .Err(error) {
+            if (try std.sys.Fs.stat_follow_os(part)) is .Ok(stat) && stat.kind == .Dir { continue }
+            fail io_error(parent, error)
+        }
+    }
+}

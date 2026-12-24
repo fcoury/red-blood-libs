@@ -1,0 +1,111 @@
+// Host-facing operations from red/src/plugin/lua/mod.rs, command.rs and value.rs.
+namespace lua
+
+test "host asks and answers without exposing globals" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.base_environment()?
+        let globals = state.globals()?
+        let bind = state.load("local env = ...; env.ask = coroutine.yield", "@sdk", globals)?
+        let _ = state.call(bind, [.Table(env)])?
+        state.release(bind)?
+        state.release(globals)?
+
+        let chunk = state.load("return ask('column') + 1", "@plugin.lua", env)?
+        state.begin_turn()?
+        let first = state.start(chunk, [])?
+        let .Waiting { thread, values, .. } = first else { assert false; return }
+        assert values.len() == 1 && values[0] is .Data(.String("column"))
+        let answer = state.resume(thread, [.Data(.Int(41))])?
+        let .Finished(results) = answer else { assert false; return }
+        assert results.len() == 1 && results[0] is .Data(.Int(42))
+        state.release(chunk)?
+        state.release(env)?
+    }
+}
+
+test "function fields survive independent copies and preserve definition locations" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.base_environment()?
+        let chunk = state.load("return {\n run = function() return 7 end}", "@plugin.lua", env)?
+        let result = state.call(chunk, [])?
+        let .Table(spec) = result[0] else { assert false; return }
+        let fields = state.pairs(spec)?
+        assert fields.len() == 1 && fields[0].key is .Data(.String("run"))
+        let .Function(run) = fields[0].value else { assert false; return }
+        let copy = state.retain(run)?
+        state.release(run)?
+        state.release(spec)?
+        assert (try state.info(run)).is_err()
+        let location = state.info(copy)?
+        assert location.source == .Some("@plugin.lua")
+        assert location.line_defined == .Some(2)
+        assert state.call(copy, [])?[0] is .Data(.Int(7))
+    }
+}
+
+test "raw access bypasses metamethods and marking changes an empty record" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let globals = state.globals()?
+        let chunk = state.load("return setmetatable({}, {__index=function() return 9 end})", "@sdk", globals)?
+        let result = state.call(chunk, [])?
+        let .Table(table) = result[0] else { assert false; return }
+        let key = Value.Data(.String("x"))
+        assert state.get(table, key, .Normal)? is .Data(.Int(9))
+        assert state.get(table, key, .Raw)? is .Data(.Nil)
+        assert state.from_lua(.Table(table))? is .Object(_)
+        state.mark_array(table)?
+        assert state.from_lua(.Table(table))? is .Array(_)
+        state.set(table, .Data(.Int(1)), .Data(.Null), .Raw)?
+        assert state.raw_len(table)? == 1
+        assert state.get(table, .Data(.Int(1)), .Raw)? is .Data(.Null)
+    }
+}
+
+test "immediate replies spend the same budget and a failed resume consumes its root" {
+    provide { Vm } {
+        let state = State.open(Limits { instructions: 500, memory: 1024 * 1024 })?
+        defer State.close(move state)
+        assert state.used_memory()? > 0
+        let globals = state.globals()?
+        let source = "for i=1,600 do end; coroutine.yield(); for i=1,600 do end"
+        let chunk = state.load(source, "@budget", globals)?
+        let .Waiting { thread, .. } = state.start(chunk, [])? else { assert false; return }
+        let .Err(error) = try state.resume(thread, []) else { assert false; return }
+        assert error.message == "runtime error: Lua instruction budget exhausted"
+        assert (try state.release(thread)).is_err()
+        state.begin_turn()?
+        let .Waiting { thread: next, .. } = state.start(chunk, [])? else { assert false; return }
+        state.begin_turn()?
+        assert state.resume(next, [])? is .Finished(_)
+    }
+}
+
+test "red encodes external errors with the full path" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.base_environment()?
+        state.install_data(env)?
+        let chunk = state.load("return json.encode({a={error}})", "@plugin.lua", env)?
+        let .Err(error) = try state.start(chunk, []) else { assert false; return }
+        assert error.message.starts_with("field a: item [1]: cannot pass function as editor data\n")
+    }
+}
+
+test "json.encode keeps the dense-array runtime error inside the field path" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.base_environment()?
+        state.install_data(env)?
+        let chunk = state.load("return json.encode({a={1, x=2}})", "@plugin.lua", env)?
+        let .Err(error) = try state.start(chunk, []) else { assert false; return }
+        assert error.message.starts_with("field a: runtime error: expected a dense array\n")
+    }
+}

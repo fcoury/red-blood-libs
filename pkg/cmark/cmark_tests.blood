@@ -1,0 +1,145 @@
+// Offset events and callback invocations from pulldown-cmark/parse.rs.
+// The resolver and row shapes follow tools/recorder/cmark/record.rs.
+namespace cmark
+
+test "offset iterator matches all recorded events and broken links" {
+    provide { std.sys.Host } {
+        check_recordings("events and broken links", compare_events)?
+    }
+}
+
+priv fn compare_events(recording: Recording, options: Options) -> Option<str> {
+    let source: view str = recording.text
+    let parser = Parser.new(source, options)
+    let definitions = definition_rows(parser.reference_definitions(), source)
+    let events: Vec<std.json.Value> = []
+    let broken: Vec<std.json.Value> = []
+    while pull_recorded_event(mut parser, mut broken) is .Some(item) {
+        let fields: Vec<std.json.Value> = [number(item.span.start), number(item.span.end)]
+        fields.append_move(event_details(item.event, source))
+        events.push(row(move fields))
+    }
+
+    let event_error = row_difference("events", recording.events, events)
+    let callback_error = row_difference("broken", recording.broken, broken)
+    let definition_error = row_difference("definitions", recording.definitions, definitions)
+    if callback_error.is_some() { return callback_error }
+    if event_error.is_some() { return event_error }
+    definition_error
+}
+
+// A helper keeps the callback's mutable capture local to one pull.
+priv fn pull_recorded_event(
+    mut parser: Parser,
+    mut broken: Vec<std.json.Value>
+) -> Option<LocatedEvent> {
+    parser.next_with_broken_link_callback { link => record_broken_link(mut broken, link) }
+}
+
+priv fn record_broken_link(
+    mut rows: Vec<std.json.Value>,
+    link: BrokenLink
+) -> Option<(str, str)> {
+    let label: view str = link.reference
+    rows.push(row([
+        number(link.span.start), number(link.span.end),
+        link_name(link.link_type), .Str(label.to_owned()),
+    ]))
+    if label.starts_with("c") { .Some(("found", "a title")) } else { .None }
+}
+
+priv fn event_details(event: Event, source: str) -> Vec<std.json.Value> {
+    match event {
+        .Start(tag) => start_details(tag, source),
+        .End(tag) => [.Str(end_name(tag))],
+        .Text(text) => [.Str("Text"), rendered(text, source)],
+        .Code(text) => [.Str("Code"), rendered(text, source)],
+        .InlineMath(text) => [.Str("InlineMath"), rendered(text, source)],
+        .DisplayMath(text) => [.Str("DisplayMath"), rendered(text, source)],
+        .Html(text) => [.Str("Html"), rendered(text, source)],
+        .InlineHtml(text) => [.Str("InlineHtml"), rendered(text, source)],
+        .SoftBreak => [.Str("SoftBreak")],
+        .HardBreak => [.Str("HardBreak")],
+        .Rule => [.Str("Rule")],
+        .TaskListMarker(checked) => [.Str("TaskListMarker"), .Bool(checked)],
+    }
+}
+
+priv fn start_details(tag: Tag, source: str) -> Vec<std.json.Value> {
+    match tag {
+        .Paragraph => [.Str("+Paragraph")],
+        .Heading(level) => [.Str("+Heading"), number(level.to_u64())],
+        .BlockQuote(kind) => [.Str("+BlockQuote"), quote_name(kind)],
+        .CodeBlock(.Indented) => [.Str("+CodeBlock")],
+        .CodeBlock(.Fenced(info)) => [.Str("+CodeBlock"), rendered(info, source)],
+        .HtmlBlock => [.Str("+HtmlBlock")],
+        .List(.None) => [.Str("+List"), .Null],
+        .List(.Some(first)) => [.Str("+List"), number(first)],
+        .Item => [.Str("+Item")],
+        .Table(columns) => [.Str("+Table"), alignment_text(columns)],
+        .TableHead => [.Str("+TableHead")],
+        .TableRow => [.Str("+TableRow")],
+        .TableCell => [.Str("+TableCell")],
+        .Emphasis => [.Str("+Emphasis")],
+        .Strong => [.Str("+Strong")],
+        .Strikethrough => [.Str("+Strikethrough")],
+        .Link(link) => link_details("+Link", link, source),
+        .Image(link) => link_details("+Image", link, source),
+    }
+}
+
+priv fn link_details(move name: str, link: Link, source: str) -> Vec<std.json.Value> {
+    [
+        .Str(move name), link_name(link.link_type),
+        rendered(link.dest_url, source), rendered(link.title, source), rendered(link.id, source),
+    ]
+}
+
+priv fn link_name(kind: LinkType) -> std.json.Value {
+    match kind {
+        .Inline => .Str("Inline"),
+        .Reference => .Str("Reference"),
+        .ReferenceUnknown => .Str("ReferenceUnknown"),
+        .Collapsed => .Str("Collapsed"),
+        .CollapsedUnknown => .Str("CollapsedUnknown"),
+        .Shortcut => .Str("Shortcut"),
+        .ShortcutUnknown => .Str("ShortcutUnknown"),
+        .Autolink => .Str("Autolink"),
+        .Email => .Str("Email"),
+    }
+}
+
+// The recorder emits only the variant name for closing tags.
+priv fn end_name(tag: TagEnd) -> str {
+    match tag {
+        .Paragraph => "-Paragraph",
+        .Heading(_) => "-Heading",
+        .BlockQuote(_) => "-BlockQuote",
+        .CodeBlock => "-CodeBlock",
+        .HtmlBlock => "-HtmlBlock",
+        .List(_) => "-List",
+        .Item => "-Item",
+        .Table => "-Table",
+        .TableHead => "-TableHead",
+        .TableRow => "-TableRow",
+        .TableCell => "-TableCell",
+        .Emphasis => "-Emphasis",
+        .Strong => "-Strong",
+        .Strikethrough => "-Strikethrough",
+        .Link => "-Link",
+        .Image => "-Image",
+    }
+}
+
+test "closing tags carry heading level, alert kind and list order" {
+    let source = "## two\n\n> [!NOTE]\n> alert\n\n1. ordered\n"
+    let parser = Parser.new(source, Options { alerts: true })
+    let ends: Vec<TagEnd> = []
+    while parser.next() is .Some(item) {
+        if item.event is .End(tag) && tag is .Heading(_) | .BlockQuote(_) | .List(_) {
+            ends.push(tag)
+        }
+    }
+    let expected: Vec<TagEnd> = [.Heading(2), .BlockQuote(.Some(.Note)), .List(true)]
+    assert ends == expected
+}

@@ -1,0 +1,269 @@
+// Module recordings and host protocol for red/src/plugin/lua/source.rs.
+// Host module requests are internal to one recorded turn.
+namespace lua
+
+@derive(std.Json)
+priv struct ModuleRecording {
+    priv name: str
+    priv script: str
+    priv modules: std.json.Value
+    priv results: std.json.Value
+}
+
+priv const MODULE_SCRIPTS: u64 = 30
+priv const MODULE_RECORDINGS: str = "pkg/lua/fixtures/modules.jsonl"
+
+test "mlua modules and recovery in the same state" {
+    provide { Vm, std.sys.Host } {
+        let ran: u64 = 0
+        let differences: u64 = 0
+        for line in std.sys.Fs.read_text(MODULE_RECORDINGS)?.lines() {
+            let recording = std.json.decode<ModuleRecording>(line)?
+            check_modules(recording, mut differences) catch {
+                Error { message } => report_difference(mut differences, recording.name, message),
+                _ => ?,
+            }
+            ran += 1
+        }
+        assert ran == MODULE_SCRIPTS
+        assert differences == 0
+    }
+}
+
+priv fn check_modules(
+    recording: ModuleRecording,
+    mut differences: u64
+) needs { Vm, std.sys.Stdio } fails { Error, std.json.Bad } {
+    let state = State.open(Limits {})?
+    defer State.close(move state)
+    let (env, gate) = module_environment(mut state)?
+    state.set(env, .Data(.String("closing")), .Table(gate), .Normal)?
+    let results = try record_modules(mut state, env, recording)
+    let after = try record_turns(mut state, env, "return 'alive'", [])
+    compare_results(mut differences, recording.name, recording.results, results)?
+    let alive = std.json.Value.parse(r#"[{"values":["alive"],"finished":true}]"#)?
+    compare_results(mut differences, "${recording.name} (recovery)", alive, after)?
+}
+
+priv fn module_environment(mut state: State) -> (Handle, Handle) needs { Vm } fails { Error } {
+    let env = recording_environment(mut state)?
+    let .Table(red) = state.get(env, .Data(.String("red")), .Raw)? else {
+        fail Error { message: "missing red table" }
+    }
+    let gate = state.install_require(env, red)?
+    state.release(red)?
+    (env, gate)
+}
+
+priv fn record_modules(
+    mut state: State,
+    env: Handle,
+    recording: ModuleRecording
+) -> str needs { Vm } fails { Error } {
+    let chunk = state.load(recording.script, "@test.lua", env)?
+    state.begin_turn()?
+    let turn = try state.start(chunk, [])
+    state.release(chunk)?
+    while turn is .Ok(.Waiting { thread, module: .Some(name), values }) {
+        assert values.is_empty()
+        let .Some(source) = recording.modules.get_view(name) else {
+            fail Error { message: "unexpected request for $name" }
+        }
+        let .Some(text) = source.as_str_view() else { fail Error { message: "expected module text" } }
+        turn = if text.starts_with("!") {
+            try state.resume_module_error(thread, text[1..])
+        } else {
+            try state.resume_module(thread, text, "@git/$name.lua")
+        }
+    }
+    let writer = std.json.Writer.new()
+    writer.begin_array()
+    record_replies(mut state, mut writer, move turn, [])?
+    writer.end_array()
+    writer.finish()
+}
+
+priv fn module_request(turn: Turn, expected: str) -> Handle fails { Error } {
+    let .Waiting { thread, module: .Some(name), values } = turn else {
+        fail Error { message: "expected a request for $expected" }
+    }
+    assert name == expected
+    assert values.is_empty()
+    thread
+}
+
+priv fn check_module_value(turn: Turn, expected: i64) {
+    let .Finished(values) = turn else { assert false; return }
+    assert values.len() == 1 && values[0] is .Data(.Int(n)) && n == expected
+}
+
+test "module requests and ordinary questions accept only matching resumes" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, _) = module_environment(mut state)?
+        let chunk = state.load("return require('m')", "@plugin.lua", env)?
+        let request = module_request(state.start(chunk, [])?, "m")?
+        assert (try state.retain(request)).is_err()
+        assert (try state.resume(request, [.Data(.String("return 3"))])).is_err()
+        let turn = state.resume_module(request, "return ask('m') + 1", "@m.lua")?
+        assert (try state.release(request)).is_err()
+        let .Waiting { thread, values, module: .None } = turn else { assert false; return }
+        assert values.len() == 1 && values[0] is .Data(.String("m"))
+        assert (try state.resume_module(thread, "return 1", "@wrong")).is_err()
+        assert (try state.resume_module_error(thread, "wrong")).is_err()
+        check_module_value(state.resume(thread, [.Data(.Int(41))])?, 42)
+        check_module_value(state.start(chunk, [])?, 42)
+    }
+}
+
+priv fn nested_request(mut state: State, chunk: Handle) -> Handle needs { Vm } fails { Error } {
+    let parent = module_request(state.start(chunk, [])?, "a")?
+    module_request(state.resume_module(parent, "return require('b')", "@a.lua")?, "b")?
+}
+
+test "release and failed replies unwind all imports even at an ordinary pause" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, _) = module_environment(mut state)?
+        let chunk = state.load("return require('a')", "@plugin.lua", env)?
+        let first = nested_request(mut state, chunk)?
+        state.release(first)?
+        assert (try state.resume_module(first, "return 1", "@stale")).is_err()
+
+        let second = nested_request(mut state, chunk)?
+        let pause = state.resume_module(second, "return ask()", "@b.lua")?
+        let .Waiting { thread, module: .None, .. } = pause else { assert false; return }
+        state.release(thread)?
+
+        let invalid = nested_request(mut state, chunk)?
+        assert (try state.resume_module(invalid, "return 1", "@bad\0name")).is_err()
+        assert (try state.release(invalid)).is_err()
+        let last = nested_request(mut state, chunk)?
+        check_module_value(state.resume_module(last, "42", "@b.lua")?, 42)
+    }
+}
+
+test "closing a state abandons nested imports after their host roots are gone" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, gate) = module_environment(mut state)?
+        let chunk = state.load("return require('a')", "@plugin.lua", env)?
+        let thread = nested_request(mut state, chunk)?
+        state.release(chunk)?
+        state.release(gate)?
+        state.release(env)?
+        assert (try state.retain(thread)).is_err()
+    }
+}
+
+test "a caught module failure can be retried in the same turn" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.globals()?
+        let red = state.create_table()?
+        let _ = state.install_require(env, red)?
+        let chunk = state.load("assert(not pcall(require, 'a')); return require('a')", "@plugin.lua", env)?
+        let child = nested_request(mut state, chunk)?
+        let retry = module_request(state.resume_module_error(child, "missing")?, "a")?
+        let again = module_request(state.resume_module(retry, "return require('b')", "@a.lua")?, "b")?
+        check_module_value(state.resume_module(again, "return 7", "@b.lua")?, 7)
+    }
+}
+
+test "two environments load the same name concurrently and close independently" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (left, gate) = module_environment(mut state)?
+        let (right, _) = module_environment(mut state)?
+        let source = "return require(...)"
+        let a = state.load(source, "@left.lua", left)?
+        let b = state.load(source, "@right.lua", right)?
+        let name: Vec<Value> = [.Data(.String("m"))]
+        let first = module_request(state.start(a, name)?, "m")?
+        let second = module_request(state.start(b, name)?, "m")?
+        check_module_value(state.resume_module(first, "return 1", "@left/m.lua")?, 1)
+        state.close_module_loading(gate)?
+        state.release(gate)?
+        check_module_value(state.resume_module(second, "return 2", "@right/m.lua")?, 2)
+        assert state.call(a, name)?[0] is .Data(.Int(1))
+        assert state.call(b, name)?[0] is .Data(.Int(2))
+
+        let other: Vec<Value> = [.Data(.String("new"))]
+        let .Err(error) = try state.start(a, other) else { assert false; return }
+        assert error.message.starts_with("runtime error: require \"new\" at module load time\n")
+        let next = module_request(state.start(b, other)?, "new")?
+        state.release(next)?
+    }
+}
+
+test "a chain of 32 modules succeeds and the 33rd is refused before lookup" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, _) = module_environment(mut state)?
+        let chunk = state.load("return require('1')", "@plugin.lua", env)?
+        let last = request_chain(mut state, chunk)?
+        let .Err(error) = try state.resume_module(last, "return require('33')", "@32.lua") else {
+            assert false
+            return
+        }
+        assert error.message.starts_with("runtime error: cyclic or too deep import of \"33\"\n")
+        let retry = request_chain(mut state, chunk)?
+        check_module_value(state.resume_module(retry, "return 1", "@32.lua")?, 32)
+    }
+}
+
+// Bound generated input independently of the loader's depth check.
+priv fn request_chain(mut state: State, chunk: Handle) -> Handle needs { Vm } fails { Error } {
+    let thread = module_request(state.start(chunk, [])?, "1")?
+    for i in 1u64..32 {
+        let next = "${i + 1}"
+        let turn = state.resume_module(thread, "return require('$next') + 1", "@$i.lua")?
+        thread = module_request(turn, next)?
+    }
+    thread
+}
+
+test "non-yielding calls refuse new modules but allow cached values" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, _) = module_environment(mut state)?
+        let plain = state.load("return require('m')", "@plugin.lua", env)?
+        let sort = state.load("table.sort({2, 1}, function(a,b) return a * require('m') < b end)", "@sort", env)?
+        let sub = state.load("string.gsub('x', 'x', function() return require('m') end)", "@sub", env)?
+        let message = "runtime error: require \"m\" can't load a module here\n"
+        let .Err(call_error) = try state.call(plain, []) else { assert false; return }
+        assert call_error.message.starts_with(message)
+        for chunk in [sort, sub] {
+            let .Err(error) = try state.start(chunk, []) else { assert false; return }
+            assert error.message.starts_with(message)
+        }
+        let thread = module_request(state.start(plain, [])?, "m")?
+        check_module_value(state.resume_module(thread, "return 1", "@m.lua")?, 1)
+        assert state.call(plain, [])?[0] is .Data(.Int(1))
+        assert state.start(sort, [])? is .Finished(_)
+        assert state.start(sub, [])? is .Finished(_)
+    }
+}
+
+test "module names preserve bytes and use Rust Debug escapes in diagnostics" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let (env, gate) = module_environment(mut state)?
+        let chunk = state.load("return require(...)", "@plugin.lua", env)?
+        let name = "é\0\"\\\t"
+        std.text.push_char(mut name, std.text.Char(0x301))
+        let thread = module_request(state.start(chunk, [.Data(.String(name.clone()))])?, name)?
+        state.release(thread)?
+        state.close_module_loading(gate)?
+        let .Err(error) = try state.start(chunk, [.Data(.String(name))]) else { assert false; return }
+        assert error.message.starts_with(r#"runtime error: require "é\0\"\\\t\u{301}" at module load time"#)
+    }
+}

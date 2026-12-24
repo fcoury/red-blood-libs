@@ -1,0 +1,13 @@
+// Identifier characters from third_party/unicode-ident/lib.rs (unicode-ident 1.0.26).
+namespace unicode
+
+/// Whether the character has the Unicode property XID_Continue.
+/// This includes letters, digits, underscores and combining marks.
+pub fn is_identifier_part(c: std.text.Char) -> bool {
+    // Each page covers 512 characters in eight words. The first includes ASCII.
+    let page = c >> 9
+    if page >= XID_INDEX.len() { return false }
+    let chunk = XID_INDEX[page].to_u32()
+    let word = XID_BITS[chunk * 8 + ((c >> 6) & 7)]
+    (word >> (c & 63)) & 1 != 0
+}

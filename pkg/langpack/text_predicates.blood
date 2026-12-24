@@ -1,0 +1,105 @@
+// Text tests from tree-sitter/reference/lib.rs, QueryMatch::satisfies_text_predicates.
+namespace langpack
+
+priv fn satisfies<T: TextSource>(
+    mut scratch: Scratch,
+    data: Compiled,
+    found: QueryMatch,
+    text: view T
+) -> bool {
+    for predicate in data.tests[found.pattern_index] {
+        if !accepts(mut scratch, data, found.captures, text, predicate) { return false }
+    }
+    true
+}
+
+priv fn accepts<T: TextSource>(
+    mut scratch: Scratch,
+    data: Compiled,
+    captures: [RawCapture],
+    source: view T,
+    predicate: TextPredicate
+) -> bool {
+    match predicate {
+        .EqCapture { left, right, positive, all } =>
+            return paired(mut scratch, captures, source, left, right, positive, all),
+        // For any-eq? and any-match? Rust returns true both on success
+        // and on exhaustion. Their negative forms follow the same rule.
+        .EqString { capture, text, positive, all } => {
+            if !all { return true }
+            for c in captures {
+                if c.index != capture { continue }
+                let bytes = node_bytes(source, c.node.range, mut scratch.first)
+                if bytes.eq(text) != positive { return false }
+            }
+        },
+        .MatchString { capture, regex_index, positive, all } => {
+            if !all { return true }
+            for c in captures {
+                if c.index != capture { continue }
+                let bytes = node_bytes(source, c.node.range, mut scratch.first)
+                let result = regex.find_first_bytes(data.expressions[regex_index], mut scratch.work[regex_index], bytes, 0)
+                if result.is_some() != positive { return false }
+            }
+        },
+        .AnyString { capture, choices, positive } => {
+            for c in captures {
+                if c.index != capture { continue }
+                let bytes = node_bytes(source, c.node.range, mut scratch.first)
+                if choices.any({ s => bytes.eq(s) }) != positive { return false }
+            }
+        },
+    }
+    true
+}
+
+priv fn paired<T: TextSource>(
+    mut scratch: Scratch,
+    captures: [RawCapture],
+    source: view T,
+    left: u32,
+    right: u32,
+    positive: bool,
+    all: bool
+) -> bool {
+    let i: u64 = 0
+    let j: u64 = 0
+    loop {
+        while i < captures.len() && captures[i].index != left { i += 1 }
+        while j < captures.len() && captures[j].index != right { j += 1 }
+        if i == captures.len() || j == captures.len() { return i == j }
+        let a = node_bytes(source, captures[i].node.range, mut scratch.first)
+        let b = node_bytes(source, captures[j].node.range, mut scratch.second)
+        let passes = a.eq(b) == positive
+        if passes != all { return passes }
+        i += 1
+        j += 1
+    }
+}
+
+// Empty nodes can be at EOF, where input_chunk is undefined.
+priv fn node_bytes<T: TextSource>(
+    source: view T,
+    range: Range,
+    mut buffer: std.bytes.Bytes
+) -> [u8] from { source, buffer } {
+    let start = range.start_byte.to_u64()
+    let end = range.end_byte.to_u64()
+    if start == end { return buffer.view_of()[..0] }
+    let (chunk, base) = source.input_chunk(start)
+    let first: [u8] = chunk
+    if end - base <= first.len() { return first[start - base..end - base] }
+
+    buffer.clear()
+    buffer.push_bytes(first[start - base..])
+    let at = base + first.len()
+    while at < end {
+        let (part, offset) = source.input_chunk(at)
+        assert offset == at && !part.is_empty()
+        let bytes: [u8] = part
+        let n = std.num.min(bytes.len(), end - at)
+        buffer.push_bytes(bytes[..n])
+        at += n
+    }
+    buffer.view_of()
+}

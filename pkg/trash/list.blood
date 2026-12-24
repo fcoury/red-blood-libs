@@ -1,0 +1,64 @@
+// FreeDesktop trash discovery and listing from freedesktop.rs.
+namespace trash
+
+/// Return all items currently in the trash. Sort them if ordering matters.
+/// An unreadable folder or damaged info file does not hide the other items.
+pub fn list(
+    folders: Folders
+) -> Vec<Item> needs { std.sys.Fs, std.sys.Clock, Unix } fails { Error } {
+    let roots: std.BTreeSet<str> = std.BTreeSet.new()
+    // The configured home may itself be a link. Its spelling is part of the item ID.
+    let home = std.path.OsPath.from_str(folders.home_trash)
+    if !home.is_empty() && (try std.sys.Fs.stat_follow_os(home)) is .Ok(stat) && stat.kind == .Dir {
+        let _ = roots.insert(folders.home_trash.clone())
+    }
+    for mount in folders.mount_points {
+        if shared_trash(mount, folders.uid)? is .Some(shared) {
+            let _ = roots.insert(move shared)
+        }
+        let user = user_trash(mount, folders.uid)
+        if trash_directory(user) { let _ = roots.insert(move user) }
+    }
+
+    let items: Vec<Item> = []
+    while roots.pop_first() is .Some(folder) {
+        let top = top_directory(folder, folders)
+        list_folder(mut items, folder, top)
+    }
+    move items
+}
+
+priv fn list_folder(
+    mut items: Vec<Item>,
+    folder: str,
+    top: str
+) needs { std.sys.Fs, std.sys.Clock } {
+    let info = std.path.join(folder, "info")
+    if !trash_directory(info) { return }
+    let .Ok(listing) = try std.sys.Fs.list_lossless(info) else { return }
+    let base = std.path.OsPath.from_str(info)
+    for entry in listing.entries {
+        if entry.kind == .File && read_item(base.join_str(entry.name), top) is .Some(item) {
+            items.push(move item)
+        }
+    }
+    // The listing keeps names that are not UTF-8 in a separate vector.
+    for bytes in listing.invalid {
+        if read_item(base.join(bytes), top) is .Some(item) { items.push(move item) }
+    }
+}
+
+priv fn read_item(
+    move id: std.path.OsPath,
+    top: str
+) -> Option<Item> needs { std.sys.Fs, std.sys.Clock } {
+    let .Ok(fd) = try std.sys.Fs.open_os(id, .ReadNonBlockNoFollow) else { return .None }
+    defer std.sys.Fs.close_quiet(move fd)
+    // Do not pair an incomplete record with an unrelated, pre-existing payload.
+    if (try std.sys.Fs.lock(fd, .SharedNonBlocking)) is .Err(_) { return .None }
+    let stat = (try std.sys.Fs.stat_fd(fd)).ok()?
+    if stat.kind != .File { return .None }
+    let data = (try std.sys.Fs.read_exact_at(fd, 0, stat.len)).ok()?
+    let text = (try std.text.from_utf8(data)).ok()?
+    parse_info(move id, stat, top, text)
+}

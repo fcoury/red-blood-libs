@@ -1,0 +1,162 @@
+// Storage and subtree weights for red's Ropey replacement (ropey/src/tree).
+// Integer links replace shared nodes. Unedited leaves index one immutable str.
+namespace rope
+
+// At 512 bytes, flattening a scattered edit history exceeded the copy budget.
+// 1 KiB halves the number of separate ranges while keeping scans local.
+// Leave room for typing before splitting, and merge or redistribute sparse leaves.
+priv const TARGET_BLOCK_BYTES: u64 = 1024
+priv const MAX_BLOCK_BYTES: u64 = 2 * TARGET_BLOCK_BYTES
+priv const MIN_BLOCK_BYTES: u64 = TARGET_BLOCK_BYTES / 2
+
+// At full occupancy four levels index 10 MB even with half-full leaves.
+priv const MAX_CHILDREN: u64 = 16
+
+@derive(Copy, Eq)
+priv struct Counts {
+    priv bytes: u64
+    priv chars: u64
+    priv breaks: u64
+    priv utf16_cu: u64
+}
+
+// Original stores a byte offset. Edited stores a slot in Tree.edited.
+// Keeping strings out of the leaf table lets clone bulk-copy its metadata.
+@derive(Copy)
+priv enum Storage {
+    Original(u64)
+    Edited(u64)
+}
+
+@derive(Copy)
+priv struct Block {
+    priv storage: Storage
+    priv bytes: u64
+    priv previous: Option<u64>
+    priv next: Option<u64>
+}
+
+// The children at height one index blocks. Higher levels index branches.
+// Keeping the weights beside the links avoids loading skipped children.
+@derive(Copy)
+priv struct Child {
+    priv index: u64
+    priv counts: Counts
+}
+
+priv struct Branch {
+    priv children: [Child; 16] // MAX_CHILDREN (Blood requires a literal here).
+    priv len: u64
+}
+
+// At height zero the root is a single block, possibly empty. Blocks link
+// in text order so sequential reads need no further tree descents.
+// Recycle vacated slots and rebuild from live text after large deletions
+// so a small document and its clones don't retain the old file.
+priv struct Tree {
+    priv original: str
+    priv edited: Vec<str>
+    priv blocks: Vec<Block>
+    priv branches: Vec<Branch>
+    priv root: Child
+    priv height: u64
+    priv free_blocks: Vec<u64>
+    priv free_branches: Vec<u64>
+    priv free_strings: Vec<u64>
+    // Rebuild one edited block by swapping strings and reusing the old capacity.
+    priv spare: str
+}
+
+priv const ZERO: Counts = Counts { bytes: 0, chars: 0, breaks: 0, utf16_cu: 0 }
+priv const EMPTY_CHILD: Child = Child { index: 0, counts: ZERO }
+
+@inline
+priv fn plus(a: Counts, b: Counts) -> Counts {
+    Counts {
+        bytes: a.bytes + b.bytes, chars: a.chars + b.chars,
+        breaks: a.breaks + b.breaks, utf16_cu: a.utf16_cu + b.utf16_cu
+    }
+}
+
+@inline
+priv fn minus(a: Counts, b: Counts) -> Counts {
+    Counts {
+        bytes: a.bytes - b.bytes, chars: a.chars - b.chars,
+        breaks: a.breaks - b.breaks, utf16_cu: a.utf16_cu - b.utf16_cu
+    }
+}
+
+@inline
+priv fn contents(tree: Tree, index: u64) -> view str from { tree } {
+    match tree.blocks[index].storage {
+        .Original(at) => tree.original[at..at + tree.blocks[index].bytes],
+        .Edited(slot) => tree.edited[slot],
+    }
+}
+
+priv fn new_branch() -> Branch {
+    Branch { children: [EMPTY_CHILD; 16], len: 0 }
+}
+
+priv fn branch_child(tree: Tree, index: u64) -> Child {
+    let counts = ZERO
+    for i in 0..tree.branches[index].len {
+        counts = plus(counts, tree.branches[index].children[i].counts)
+    }
+    Child { index, counts }
+}
+
+priv fn build_tree(move original: str) -> Tree {
+    // Even a four-byte scalar can only move a cut back three bytes.
+    let capacity = original.len() / (TARGET_BLOCK_BYTES - 3) + 1
+    let tree = Tree {
+        original: move original, edited: [], blocks: Vec.with_capacity(capacity),
+        branches: [], root: EMPTY_CHILD, height: 0,
+        free_blocks: [], free_branches: [], free_strings: [], spare: ""
+    }
+    let level: Vec<Child> = Vec.with_capacity(capacity)
+    let at: u64 = 0
+    loop {
+        let end = if tree.original.len() - at < TARGET_BLOCK_BYTES + MIN_BLOCK_BYTES {
+            tree.original.len()
+        } else {
+            block_boundary(tree.original, at + TARGET_BLOCK_BYTES)
+        }
+        let index = level.len()
+        let counts = measure(tree.original[at..end])
+        tree.blocks.push(Block {
+            storage: .Original(at), bytes: end - at,
+            previous: if index == 0 { .None } else { .Some(index - 1) },
+            next: if end == tree.original.len() { .None } else { .Some(index + 1) }
+        })
+        level.push(Child { index, counts })
+        at = end
+        if end == tree.original.len() { break }
+    }
+    while level.len() > 1 {
+        build_parents(mut tree, mut level)
+        tree.height += 1
+    }
+    tree.root = level[0]
+    move tree
+}
+
+// Spread children evenly so the last branch isn't nearly empty.
+// Parent links fit back in the consumed prefix of the level.
+priv fn build_parents(mut tree: Tree, mut level: Vec<Child>) {
+    let parents = (level.len() + MAX_CHILDREN - 1) / MAX_CHILDREN
+    let start: u64 = 0
+    for p in 0..parents {
+        let branch = new_branch()
+        branch.len = (level.len() - start) / (parents - p)
+        let counts = ZERO
+        for i in 0..branch.len {
+            branch.children[i] = level[start + i]
+            counts = plus(counts, level[start + i].counts)
+        }
+        start += branch.len
+        level[p] = Child { index: tree.branches.len(), counts }
+        tree.branches.push(branch)
+    }
+    level.truncate(parents)
+}

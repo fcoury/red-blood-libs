@@ -1,0 +1,88 @@
+// Kitty's functional key table from vendor/crossterm/src/event/sys/unix/parse.rs.
+namespace tty
+
+/// Map private-use code points to key codes and keypad state.
+priv fn translate_functional_key_code(codepoint: u32) -> Option<(KeyCode, KeyEventState)> {
+    if codepoint >= 57399 && codepoint <= 57427 {
+        return .Some((keypad_code(codepoint)?, KeyEventState.KEYPAD))
+    }
+
+    let code: KeyCode = match codepoint {
+        57358 => .CapsLock,
+        57359 => .ScrollLock,
+        57360 => .NumLock,
+        57361 => .PrintScreen,
+        57362 => .Pause,
+        57363 => .Menu,
+        c if c >= 57376 && c <= 57398 => .F((c - 57376 + 13).to_u8()),
+        c if c >= 57428 && c <= 57440 => .Media(media_key_code(c)?),
+        c if c >= 57441 && c <= 57454 => .Modifier(modifier_key_code(c)?),
+        _ => return .None,
+    }
+    .Some((code, KeyEventState.NONE))
+}
+
+priv fn keypad_code(codepoint: u32) -> Option<KeyCode> {
+    .Some(match codepoint {
+        c if c >= 57399 && c <= 57408 => .Char(std.text.Char(c - 57399 + '0')),
+        57409 => .Char(std.text.Char('.')),
+        57410 => .Char(std.text.Char('/')),
+        57411 => .Char(std.text.Char('*')),
+        57412 => .Char(std.text.Char('-')),
+        57413 => .Char(std.text.Char('+')),
+        57414 => .Enter,
+        57415 => .Char(std.text.Char('=')),
+        57416 => .Char(std.text.Char(',')),
+        57417 => .Left,
+        57418 => .Right,
+        57419 => .Up,
+        57420 => .Down,
+        57421 => .PageUp,
+        57422 => .PageDown,
+        57423 => .Home,
+        57424 => .End,
+        57425 => .Insert,
+        57426 => .Delete,
+        57427 => .KeypadBegin,
+        _ => return .None,
+    })
+}
+
+priv fn media_key_code(codepoint: u32) -> Option<MediaKeyCode> {
+    .Some(match codepoint {
+        57428 => .Play,
+        57429 => .Pause,
+        57430 => .PlayPause,
+        57431 => .Reverse,
+        57432 => .Stop,
+        57433 => .FastForward,
+        57434 => .Rewind,
+        57435 => .TrackNext,
+        57436 => .TrackPrevious,
+        57437 => .Record,
+        57438 => .LowerVolume,
+        57439 => .RaiseVolume,
+        57440 => .MuteVolume,
+        _ => return .None,
+    })
+}
+
+priv fn modifier_key_code(codepoint: u32) -> Option<ModifierKeyCode> {
+    .Some(match codepoint {
+        57441 => .LeftShift,
+        57442 => .LeftControl,
+        57443 => .LeftAlt,
+        57444 => .LeftSuper,
+        57445 => .LeftHyper,
+        57446 => .LeftMeta,
+        57447 => .RightShift,
+        57448 => .RightControl,
+        57449 => .RightAlt,
+        57450 => .RightSuper,
+        57451 => .RightHyper,
+        57452 => .RightMeta,
+        57453 => .IsoLevel3Shift,
+        57454 => .IsoLevel5Shift,
+        _ => return .None,
+    })
+}

@@ -1,0 +1,245 @@
+// One-line prompts with Neovim's Command-line bindings.
+// From vimlet/src/command_line.rs. The draft is contiguous, so std.text
+// can find grapheme boundaries directly, including at either end.
+namespace vimlet
+
+/// The purpose of a command-line draft.
+@derive(Copy, Eq, Default, Show)
+pub enum PromptKind {
+    /// An Ex command opened with `:`.
+    @std.Default(default)
+    Ex
+    /// A forward search opened with `/`.
+    SearchForward
+    /// A backward search opened with `?`.
+    SearchBackward
+    /// A general input field. Backspace on an empty draft keeps it open.
+    Field
+}
+
+/// Direction of a history or completion request.
+@derive(Copy, Eq, Show)
+pub enum PromptDirection {
+    /// Older history or the previous completion.
+    Previous
+    /// Newer history or the next completion.
+    Next
+}
+
+/// The result of dispatching a key to a prompt.
+@derive(Eq, Show)
+pub enum PromptOutcome {
+    /// The text changed. Hosts can refresh dependent previews.
+    Edited
+    /// Only the insertion point changed.
+    Moved
+    /// The key was handled without changing the draft.
+    Consumed
+    /// The host should navigate its history using the current draft and caret.
+    History(PromptDirection)
+    /// The host should navigate its completion candidates.
+    Complete(PromptDirection)
+    /// The user accepted this exact draft, which may be empty.
+    Accepted(str)
+    /// The user cancelled the prompt.
+    Cancelled
+    /// The host may handle the key.
+    Unhandled
+}
+
+/// A draft or insertion point violates the single-line editor's invariants.
+@derive(Copy, Eq)
+pub struct InvalidPromptDraft {}
+
+/// An owned, single-line draft with a UTF-8 byte caret.
+///
+/// The host renders the prompt prefix separately and handles history, completion,
+/// acceptance and cancellation. Use a new instance when opening another prompt.
+@derive(Default)
+pub struct CommandLine {
+    priv kind: PromptKind
+    priv text: str
+    priv caret: u64
+    priv closed: bool
+    priv skip_operand: bool
+}
+
+impl Show for InvalidPromptDraft {
+    fn show(error: InvalidPromptDraft, mut out: str) {
+        out.push("expected one line and a caret on a UTF-8 grapheme boundary")
+    }
+}
+
+// Keep the draft text out of diagnostic output.
+impl Show for CommandLine {
+    fn show(line: CommandLine, mut out: str) {
+        out.push("CommandLine { kind: ${line.kind}, .. }")
+    }
+}
+
+/// Create an empty draft for the given prompt.
+pub fn CommandLine.empty(kind: PromptKind) -> CommandLine {
+    CommandLine { kind, ..CommandLine.default() }
+}
+
+/// Open a draft with the caret at the end.
+///
+/// # Errors
+///
+/// Returns an error if the text contains a line break.
+pub fn CommandLine.new(kind: PromptKind, move text: str) -> CommandLine fails { InvalidPromptDraft } {
+    let line = CommandLine.empty(kind)
+    let end = ByteOffset { value: text.len() }
+    line.replace(move text, end)?
+    move line
+}
+
+/// Return the editable text, excluding any prefix or label.
+pub fn CommandLine.text(line: CommandLine) -> view str from { line } {
+    line.text
+}
+
+/// Return the zero-based UTF-8 byte offset of the insertion point.
+pub fn CommandLine.caret(line: CommandLine) -> ByteOffset {
+    ByteOffset { value: line.caret }
+}
+
+/// Replace the active draft, for example after recalling history.
+///
+/// For asynchronous replies the caller should check that the same prompt,
+/// draft and caret are still active before calling this method.
+///
+/// # Errors
+///
+/// Rejects closed prompts, line breaks and caret positions inside graphemes.
+pub fn CommandLine.replace(
+    mut line: CommandLine, move text: str, caret: ByteOffset
+) fails { InvalidPromptDraft } {
+    if line.closed || text.contains("\r") || text.contains("\n")
+        || prompt_boundary_at_or_after(text, caret.value) != caret.value {
+        fail InvalidPromptDraft {}
+    }
+    line.text = move text
+    line.caret = caret.value
+    line.skip_operand = false
+}
+
+/// Dispatch one normalized key. A text batch inserts at most its first line.
+///
+/// Accept and cancel close the prompt. Further keys are unhandled.
+pub fn CommandLine.handle(mut line: CommandLine, move key: Key) -> PromptOutcome {
+    if line.closed { return .Unhandled }
+    if std.mem.take(mut line.skip_operand) { return .Consumed }
+
+    let caret = line.caret
+    let end = line.text.len()
+    let previous = std.text.prev_grapheme_bytes(line.text, caret)
+    let next = std.text.next_grapheme_bytes(line.text, caret)
+    match key {
+        .Char(c) if !prompt_is_control(c) => line.edit(caret, caret, std.text.from_scalar(c)),
+        .Text(text) => {
+            let first_line_end = text.find_byte_from(0) { b => b == '\r' || b == '\n' } ?? text.len()
+            line.edit(caret, caret, text[..first_line_end])
+        },
+        .Left => line.move_to(previous),
+        .Right => line.move_to(next),
+        .Home | .Ctrl('b') => line.move_to(0),
+        .End | .Ctrl('e') => line.move_to(end),
+        .Backspace | .Ctrl('h') if end == 0 && line.kind != .Field => line.cancel(),
+        .Backspace | .Ctrl('h') => line.edit(previous, caret, ""),
+        .Delete if caret == end => line.edit(previous, caret, ""),
+        .Delete => line.edit(caret, next, ""),
+        .Ctrl('u') => line.edit(0, caret, ""),
+        .Ctrl('w') => {
+            let start = line.previous_word()
+            line.edit(start, caret, "")
+        },
+        .Ctrl('v') | .Ctrl('q') | .Ctrl('r') => {
+            line.skip_operand = true
+            .Consumed
+        },
+        .Enter | .Ctrl('j') | .Ctrl('m') => {
+            line.closed = true
+            .Accepted(line.text.clone())
+        },
+        .Escape | .Ctrl('c') | .Ctrl('[') => line.cancel(),
+        .Up => .History(.Previous),
+        .Down => .History(.Next),
+        .Tab => .Complete(.Next),
+        .Named(name) if name == "BackTab" => .Complete(.Previous),
+        _ => .Unhandled,
+    }
+}
+
+priv fn CommandLine.cancel(mut line: CommandLine) -> PromptOutcome {
+    line.closed = true
+    line.caret = 0
+    line.text = ""
+    .Cancelled
+}
+
+priv fn CommandLine.move_to(mut line: CommandLine, caret: u64) -> PromptOutcome {
+    if line.caret == caret { return .Consumed }
+    line.caret = caret
+    .Moved
+}
+
+priv fn CommandLine.edit(
+    mut line: CommandLine, start: u64, end: u64, replacement: str
+) -> PromptOutcome {
+    if start == end && replacement.is_empty() { return .Consumed }
+
+    let inserted_end = start + replacement.len()
+    if start == line.text.len() {
+        line.text.push(replacement)
+    } else {
+        let text = std.text.with_capacity(inserted_end + (line.text.len() - end))
+        text.push(line.text[..start])
+        text.push(replacement)
+        text.push(line.text[end..])
+        line.text = move text
+    }
+    // Inserting or removing text can join clusters on either side of the edit.
+    line.caret = prompt_boundary_at_or_after(line.text, inserted_end)
+    .Edited
+}
+
+priv fn CommandLine.previous_word(line: CommandLine) -> u64 {
+    let start = line.caret
+    let class = PromptWordClass.Space
+    while start > 0 {
+        let previous = std.text.prev_grapheme(line.text, start)
+        let current = prompt_word_class(line.text.decode_char(previous).c)
+        if class != .Space && current != class { break }
+        class = current
+        start = previous
+    }
+    start
+}
+
+@derive(Copy, Eq)
+priv enum PromptWordClass {
+    Space
+    Word
+    Other
+}
+
+priv fn prompt_word_class(first: std.text.Char) -> PromptWordClass {
+    if std.text.is_whitespace(first) { return .Space }
+    if unicode.is_alphanumeric(first) || first == '_' { return .Word }
+    .Other
+}
+
+// Rust char::is_control checks the Unicode Cc category.
+priv fn prompt_is_control(c: std.text.Char) -> bool {
+    c < 0x20 || (c >= 0x7f && c <= 0x9f)
+}
+
+priv fn prompt_boundary_at_or_after(text: str, byte: u64) -> u64 {
+    if byte >= text.len() { return text.len() }
+    let at: u64 = 0
+    while at < byte {
+        at = std.text.next_grapheme(text, at)
+    }
+    at
+}

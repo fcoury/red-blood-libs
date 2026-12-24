@@ -1,0 +1,100 @@
+// Inline destinations, separators and titles from pulldown-cmark/parse.rs.
+namespace cmark
+
+/// Return the next byte index, destination and title.
+priv fn scan_inline_link(
+    mut state: InlineState,
+    block: str,
+    start: u64,
+    node: u64
+) -> Option<(u64, Text, Text)> {
+    if start >= block.len() || block.byte(start) != '(' { return .None }
+    let index = scan_link_separator(mut state.tree, block, start + 1)
+    let (length, raw) = scan_link_dest(block, index, LINK_MAX_NESTED_PARENS)?
+    let dest = unescape(block, .Source(raw), is_in_table(state.tree))
+    index = scan_link_separator(mut state.tree, block, index + length)
+
+    let title: Text = if scan_link_title(mut state, block, index, node) is .Some((size, text)) {
+        index = scan_link_separator(mut state.tree, block, index + size)
+        move text
+    } else { .Owned("") }
+    if index >= block.len() || block.byte(index) != ')' { return .None }
+    .Some((index + 1, move dest, move title))
+}
+
+priv fn scan_link_separator(mut tree: Tree, block: str, start: u64) -> u64 {
+    let bytes: [u8] = block
+    let i = start + scan_whitespace_no_nl(bytes[start..])
+    if scan_eol(bytes[i..]) is .Some(length) {
+        i += length
+        i += skip_container_prefixes(mut tree, bytes[i..])
+    }
+    i + scan_whitespace_no_nl(bytes[i..])
+}
+
+/// Return bytes scanned and a title. Keep unchanged titles as source ranges.
+priv fn scan_link_title(
+    mut state: InlineState,
+    block: str,
+    start: u64,
+    node: u64
+) -> Option<(u64, Text)> {
+    let bytes: [u8] = block
+    if start >= bytes.len() { return .None }
+    let open = bytes[start]
+    if !(open is '\'' | '"' | '(') { return .None }
+    let close: u8 = if open == '(' { ')' } else { open }
+
+    let title = ""
+    let mark = start + 1
+    let i = mark
+    // Successive line breaks can resume the node search where the last one stopped.
+    let next = node
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c == close {
+            let size = i - start + 1
+            if mark == start + 1 { return .Some((size, .Source(Span { start: mark, end: i }))) }
+            title.push(block[mark..i])
+            return .Some((size, .Owned(move title)))
+        }
+        if c == open { return .None }
+        if c == '\n' || c == '\r' {
+            next = scan_nodes_to_ix(state.tree, next, i + 1)
+            if next != 0 && state.tree.nodes[next].item.start > i {
+                title.push(block[mark..i])
+                title.push("\n")
+                i = state.tree.nodes[next].item.start
+                mark = i
+                continue
+            }
+        }
+        if c == '&' {
+            let (length, entity) = scan_entity(bytes[i..])
+            if entity is .Some(value) {
+                title.push(block[mark..i])
+                title.push(value)
+                i += length
+                mark = i
+                continue
+            }
+        }
+        if c == '\\' { skip_title_escape(state.tree, block, mut title, mut mark, mut i) }
+        i += 1
+    }
+    .None
+}
+
+// After the even-backslash table case Rust still tests the byte following the pipe.
+priv fn skip_title_escape(tree: Tree, block: str, mut title: str, mut mark: u64, mut i: u64) {
+    if is_in_table(tree) && i + 2 < block.len() && block.byte(i + 1) == '\\' && block.byte(i + 2) == '|' {
+        title.push(block[mark..i])
+        i += 2
+        mark = i
+    }
+    if i + 1 < block.len() && is_ascii_punctuation(block.byte(i + 1)) {
+        title.push(block[mark..i])
+        i += 1
+        mark = i
+    }
+}

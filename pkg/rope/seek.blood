@@ -1,0 +1,94 @@
+// Weighted descent and positions within leaves, from ropey/src/tree and rope.rs.
+namespace rope
+
+@derive(Copy)
+priv enum Unit { Byte, Char, Break, Utf16 }
+
+priv struct Found {
+    priv block: Child
+    priv before: Counts
+}
+
+@derive(Copy)
+priv struct Point {
+    priv block: u64
+    priv offset: u64
+    priv before: Counts
+}
+
+@inline
+priv fn weight(counts: Counts, unit: Unit) -> u64 {
+    match unit {
+        .Byte => counts.bytes,
+        .Char => counts.chars,
+        .Break => counts.breaks,
+        .Utf16 => counts.utf16_cu,
+    }
+}
+
+// The last child owns the end position too. Searching for break n - 1
+// finds the end of the previous line even when line n spans many blocks.
+@inline
+priv fn seek(tree: Tree, index: u64, unit: Unit) -> Found {
+    let block = tree.root
+    let before = ZERO
+    for _ in 0..tree.height {
+        let branch: view Branch = tree.branches[block.index]
+        let i: u64 = 0
+        while i + 1 < branch.len {
+            let next = plus(before, branch.children[i].counts)
+            if weight(next, unit) > index { break }
+            before = next
+            i += 1
+        }
+        block = branch.children[i]
+    }
+    Found { block, before }
+}
+
+priv fn point(found: Found, local: Counts) -> Point {
+    Point { block: found.block.index, offset: local.bytes, before: plus(found.before, local) }
+}
+
+priv fn prefix(tree: Tree, found: Found, offset: u64) -> Point {
+    if offset == found.block.counts.bytes { return point(found, found.block.counts) }
+    point(found, scan(contents(tree, found.block.index), offset, std.u64.MAX))
+}
+
+priv fn char_point(tree: Tree, index: u64) -> Point {
+    let found = seek(tree, index, .Char)
+    let chunk = contents(tree, found.block.index)
+    let offset = local_byte(chunk, found.block.counts, index - found.before.chars)
+    prefix(tree, found, offset)
+}
+
+priv fn byte_point(tree: Tree, byte: u64) -> Point {
+    let found = seek(tree, byte, .Byte)
+    let chunk = contents(tree, found.block.index)
+    prefix(tree, found, chunk.floor_char_boundary(byte - found.before.bytes))
+}
+
+priv fn line_point(tree: Tree, line: u64) -> Point {
+    if line == 0 { return point(seek(tree, 0, .Byte), ZERO) }
+    if line > tree.root.counts.breaks {
+        let last = seek(tree, tree.root.counts.bytes, .Byte)
+        return point(last, last.block.counts)
+    }
+    let found = seek(tree, line - 1, .Break)
+    let chunk = contents(tree, found.block.index)
+    point(found, scan(chunk, chunk.len(), line - found.before.breaks))
+}
+
+// A line may begin just after the last byte of a block.
+priv fn normalize(tree: Tree, at: Point) -> Point {
+    let block = tree.blocks[at.block]
+    if block.next is .Some(next) && at.offset == block.bytes {
+        return Point { block: next, offset: 0, before: at.before }
+    }
+    at
+}
+
+priv fn origin(text: Slice) -> Counts {
+    if text.start_byte == 0 { return ZERO }
+    byte_point(text.rope.tree, text.start_byte).before
+}

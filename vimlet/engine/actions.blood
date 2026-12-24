@@ -1,0 +1,217 @@
+// Semantic commands, operators and host target requests.
+// From vimlet/src/engine/api.rs.
+namespace vimlet
+
+/// Keymap context for the next input on this surface.
+@derive(Copy, Eq, Show)
+pub enum BindingContext {
+    /// Resolve keys using the Normal-mode command map.
+    Normal
+    /// Resolve keys at an insertion point.
+    Insert
+    /// Resolve keys during continuous overwrite.
+    Replace
+    /// Resolve keys while extending or operating on a selection.
+    Visual
+    /// Use the original key as a suffix, such as the character after `f`.
+    Literal
+    /// Resolve the remainder of a compound command or operator target.
+    OperatorPending
+    /// Wait for a host result before dispatching another key.
+    AwaitingHost
+}
+
+/// Action to apply to a resolved motion, text object or selection.
+@derive(Copy, Eq, Show)
+pub enum Operator {
+    /// Remove the target and write its contents to a register.
+    Delete
+    /// Remove the target and enter Insert after the host accepts the edit.
+    Change
+    /// Copy the target into the register bank.
+    Yank
+    /// Convert the selected text to lowercase.
+    Lowercase
+    /// Convert the selected text to uppercase.
+    Uppercase
+    /// Invert the case of each selected letter.
+    ToggleCase
+    /// Ask the host to increase indentation over the target.
+    Indent
+    /// Ask the host to decrease indentation over the target.
+    Outdent
+    /// Ask the host to toggle language-specific comments over the target.
+    Comment
+    /// Ask the host to format the target using its formatting policy.
+    Format
+}
+
+/// Where insertion begins and whether it overwrites existing text.
+@derive(Copy, Eq, Show)
+pub enum InsertStyle {
+    /// Insert immediately before the current grapheme (`i`).
+    Before
+    /// Insert after the current grapheme (`a`).
+    After
+    /// Insert at the first nonblank position of the line (`I`).
+    FirstNonBlank
+    /// Append at the logical line end (`A`).
+    LineEnd
+    /// Open a new logical line above the cursor (`O`).
+    OpenAbove
+    /// Open a new logical line below the cursor (`o`).
+    OpenBelow
+    /// Begin continuous overwrite at the cursor (`R`).
+    Replace
+}
+
+/// Undo operation to execute through host-owned history.
+@derive(Copy, Eq, Show)
+pub enum HistoryCommand {
+    /// Restore an earlier host undo group (`u`).
+    Undo
+    /// Reapply an undone group (Ctrl-R).
+    Redo
+    /// Undo changes to the line using Neovim's `U` semantics.
+    UndoLine
+}
+
+/// Host-defined command identifier, not an application enum or callback.
+@derive(Copy, Eq, Show)
+pub struct HostCommand {
+    /// Stable identifier interpreted by the application.
+    pub id: u64
+    /// Whether an accepted host edit can be requested again by dot.
+    /// In an active insertion, report the actual edits to retain this command in its repeat sequence.
+    pub repeatable: bool
+}
+
+/// Target whose query, geometry or syntax information belongs to the host.
+@derive(Copy, Eq, Show)
+pub enum TargetRequest {
+    /// Resolve an interactive or repeated search through the host.
+    Search {
+        /// Use the backward or reverse search direction when true.
+        backward: bool
+        /// Reuse the previous host search when true.
+        repeat: bool
+    }
+    /// Look up a host-maintained mark as an operator or movement target.
+    Mark {
+        /// Register-like name of the mark.
+        name: std.text.Char
+        /// Resolve to the marked logical line when true.
+        linewise: bool
+    }
+    /// Resolve a target using the host's view or layout.
+    Geometry {
+        /// Host-defined layout target identifier.
+        id: u64
+    }
+    /// Resolve a target using the host's syntax services.
+    Syntax {
+        /// Host-defined syntax target identifier.
+        id: u64
+    }
+    /// Project a rectangular selection onto individual logical lines.
+    Block {
+        /// Inclusive anchor and cursor of the block to project.
+        selection: Selection
+    }
+}
+
+/// Source of the ranges consumed by a Vim operator.
+@derive(Copy, Eq, Show)
+pub enum EditTarget {
+    /// Resolve a motion relative to the current cursor.
+    Motion(Motion)
+    /// Resolve the specified inner or around text object.
+    Object(TextObjectScope, TextObjectKind)
+    /// Use complete logical lines starting at the cursor's line.
+    Lines
+    /// Use the shape and endpoints of the active Visual selection.
+    Selection
+    /// Suspend interpretation while the host resolves the target.
+    Host(TargetRequest)
+}
+
+/// Semantic command retained for repeat independently of key mappings.
+@derive(Copy, Eq, Show)
+pub enum Action {
+    /// Replay the last successful change. An explicit count replaces its original count.
+    Repeat
+    /// Extend Visual selection to the entire range returned by a host text object.
+    SelectTarget(TargetRequest)
+    /// Select a text object using the requested boundaries.
+    SelectObject {
+        /// Whether to include adjacent whitespace or delimiters.
+        scope: TextObjectScope
+        /// Object family to resolve at the cursor.
+        kind: TextObjectKind
+    }
+    /// Move the cursor, extending the anchor when Visual mode is active.
+    Move(Motion)
+    /// Resolve a target and then apply an editing operator to it.
+    Operate {
+        /// Operation to perform once the target is known.
+        operator: Operator
+        /// Motion, object, selection or host service that defines the range.
+        target: EditTarget
+    }
+    /// Begin an Insert or Replace transaction at the requested position.
+    Insert(InsertStyle)
+    /// Replace selected graphemes with the supplied character (`r`).
+    ReplaceChar(std.text.Char)
+    /// Delete graphemes on the current line (`x` or `X`).
+    DeleteChars {
+        /// Delete preceding graphemes when true.
+        backward: bool
+    }
+    /// Put the unnamed register using its recorded selection shape.
+    Paste {
+        /// Insert before the cursor or line when true (`P`).
+        before: bool
+    }
+    /// Toggle case at the cursor or over the selection (`~`).
+    ToggleCase
+    /// Join logical lines, including those covered by a Visual selection.
+    Join {
+        /// Use Vim's whitespace adjustment for `J`, or preserve spacing for `gJ`.
+        spaces: bool
+    }
+    /// Enter, switch or toggle the requested Visual shape.
+    Visual(Shape)
+    /// Exchange the active cursor and selection anchor (`o`).
+    SwapVisual
+    /// Switch horizontal corners of a Visual block, keeping each endpoint on its line (`O`).
+    /// Outside block mode, exchange the cursor and anchor as `Action.SwapVisual` does.
+    SwapVisualHorizontal
+    /// Restore the previous Visual selection (`gv`).
+    Reselect
+    /// Request a change to host-owned undo history.
+    History(HistoryCommand)
+    /// Move or extend a selection to a host-resolved destination.
+    Target(TargetRequest)
+    /// Dispatch a host-defined semantic action.
+    Host(HostCommand)
+    /// Insert on the rows covered by a Visual block.
+    BlockInsert {
+        /// Append at the far edge of the block when true (`A`).
+        append: bool
+    }
+}
+
+// Command exceeds Blood's 64-byte limit for implicit struct copies.
+/// An action and its prefix count. Zero signifies an omitted count.
+@derive(Eq, Show)
+pub struct Command {
+    /// Editing intent to execute or retain for dot.
+    pub action: Action
+    /// Prefix count, with zero preserving the meaning of an omitted count.
+    pub count: u64
+}
+
+/// Combine an editing intent with its explicit or omitted prefix count.
+pub fn Command.new(action: Action, count: u64) -> Command {
+    Command { action, count }
+}

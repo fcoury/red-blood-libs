@@ -1,0 +1,139 @@
+// Containers, indentation and block delimiters from pulldown-cmark/scanners.rs.
+// The recorded answers come from tools/recorder/cmark/scanners.rs.
+namespace cmark
+
+test "scan_blocks answers like Rust" {
+    provide { std.sys.Host } {
+        check_scanners() { recording =>
+            let bytes: [u8] = recording.text
+            let want = recording.lines
+            let rule = match scan_hrule(bytes) {
+                .Ok(end) => row([.Bool(true), number(end)]),
+                .Err(end) => row([.Bool(false), number(end)]),
+            }
+            let (end, columns) = scan_table_head(bytes)
+            let names = columns.map { column => match column {
+                .None => "n",
+                .Left => "l",
+                .Center => "c",
+                .Right => "r",
+            } }
+            let (indent_end, indent) = calc_indent(bytes, 4)
+            let heading: std.json.Value = if scan_atx_heading(bytes) is .Some(level) { number(level.to_u64()) } else { .Null }
+            let underline: std.json.Value = if scan_setext_heading(bytes) is .Some(found) { row([number(found.0), number(found.1.to_u64())]) } else { .Null }
+            let fence: std.json.Value = if scan_code_fence(bytes) is .Some(found) { row([number(found.0), number(found.1.to_u64())]) } else { .Null }
+            let item: std.json.Value = if scan_listitem(bytes) is .Some(found) {
+                row([number(found.0), number(found.1.to_u64()), number(found.2), number(found.3)])
+            } else { .Null }
+            [
+                ("scan_hrule", want.rule.clone(), rule),
+                ("scan_table_head", want.table.clone(), row([number(end), .Str(std.text.join(names, ""))])),
+                ("calc_indent", want.indent.clone(), row([number(indent_end), number(indent)])),
+                ("scan_blockquote_start", want.quote.clone(), optional(scan_blockquote_start(bytes))),
+                ("scan_atx_heading", want.heading.clone(), heading),
+                ("scan_setext_heading", want.underline.clone(), underline),
+                ("scan_code_fence", want.fence.clone(), fence),
+                ("scan_closing_code_fence", want.fence_end.clone(), optional(scan_closing_code_fence(bytes, '~', 3))),
+                ("scan_listitem", want.item.clone(), item),
+            ]
+        }?
+    }
+}
+
+test "scan_start answers like Rust" {
+    provide { std.sys.Host } {
+        check_scanners() { recording =>
+            let answers: Vec<(str, std.json.Value, std.json.Value)> = []
+            for indent in [0u64, 1, 3, 4] {
+                let name = "$indent"
+                let want = recording.starts.get_cloned(name) ?? .Null
+                answers.push(("steps with $indent", want, line_steps(recording.text, indent)))
+            }
+            answers
+        }?
+    }
+}
+
+// The same calls in the same order as `starts` in the recorder.
+priv fn line_steps(bytes: [u8], indent: u64) -> std.json.Value {
+    let line = LineStart.default()
+    let steps: Vec<std.json.Value> = []
+    let upto = scan_space_upto(mut line, bytes, indent)
+    steps.push(line_step(number(upto), line))
+    for _ in 0..2 {
+        let marker: std.json.Value = if scan_list_marker_with_indent(mut line, bytes, indent) is .Some(found) {
+            row([number(found.0.to_u64()), number(found.1), number(found.2)])
+        } else { .Null }
+        steps.push(line_step(marker, line))
+    }
+    let quoted = scan_blockquote_marker(mut line, bytes)
+    steps.push(line_step(.Bool(quoted), line))
+    let alert = quote_name(scan_blockquote_tag(mut line, bytes))
+    steps.push(line_step(alert, line))
+    let task: std.json.Value = if scan_task_list_marker(mut line, bytes) is .Some(checked) { .Bool(checked) } else { .Null }
+    steps.push(line_step(task, line))
+    let spaces = scan_space(mut line, bytes, 2)
+    steps.push(line_step(.Bool(spaces), line))
+    scan_all_space(mut line, bytes)
+    steps.push(line_step(.Bool(is_at_eol(line, bytes)), line))
+    row(steps)
+}
+
+priv fn line_step(move answer: std.json.Value, line: LineStart) -> std.json.Value {
+    row([answer, number(line.ix), number(line.spaces_remaining)])
+}
+
+test "line endings distinguish EOF, CR and CRLF" {
+    assert scan_eol("") is .Some(0)
+    assert scan_eol("\rx") is .Some(1)
+    assert scan_eol("\r\n") is .Some(2)
+    assert scan_eol(" ") is .None
+    assert scan_blank_line("\t \nrest") is .Some(3)
+    assert scan_nextline("x\ry\nz") == 4
+}
+
+test "space scanning remembers a partial tab even on failure" {
+    let line = LineStart.default()
+    let text = " \tx"
+    assert scan_space(mut line, text, 2)
+    assert line.ix == 2
+    assert line.spaces_remaining == 2
+    assert !scan_space(mut line, text, 3)
+    assert line.ix == 2
+    assert line.spaces_remaining == 0
+}
+
+test "alerts and task markers backtrack on trailing text or missing space" {
+    let alert = LineStart.default()
+    assert scan_blockquote_tag(mut alert, "[!NOTE] more") is .None
+    assert alert.ix == 0
+    assert scan_blockquote_tag(mut alert, "[!nOtE]\r\n") is .Some(.Note)
+    assert alert.ix == 9
+
+    let task = LineStart.default()
+    assert scan_task_list_marker(mut task, " [x]") is .None
+    assert task.ix == 0
+    assert scan_task_list_marker(mut task, " [X] ") is .Some(true)
+    assert task.ix == 4
+}
+
+test "thematic breaks report failed progress and list numbers cannot overflow" {
+    assert scan_hrule("* * *\r\n") is .Ok(7)
+    assert scan_hrule("- - x") is .Err(4)
+    assert scan_listitem("4444444444444444444444444444444444444444444444444444444444!") is .None
+    assert scan_listitem("1844674407370955161615!") is .None
+    assert scan_atx_heading("####### title") is .None
+    assert scan_setext_heading("==\r\n") is .Some((4, 1))
+    assert scan_closing_code_fence("~~~~ \n", '~', 3) is .Some(5)
+    assert scan_closing_code_fence("~~~\t", '~', 3) is .None
+}
+
+test "table separators require pipes and report every alignment" {
+    let source = "|-|:-|:-:|-:|\r\n"
+    let (count, columns) = scan_table_head(source)
+    let expected: Vec<Alignment> = [.None, .Left, .Center, .Right]
+    assert count == source.len()
+    assert columns == expected
+    assert scan_table_head("---").0 == 0
+    assert scan_table_head("|-||-|").0 == 0
+}

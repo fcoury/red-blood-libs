@@ -1,0 +1,26 @@
+// Destination races in freedesktop.rs, exercised with an already occupied name.
+namespace trash
+
+test "exclusive rename preserves both files" {
+    provide { std.sys.Host, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let a = temp.join("a")?
+        let b = temp.join("b")?
+        std.sys.write_text(a, "first")?
+        std.sys.write_text(b, "second")?
+        let source = real_path(std.path.OsPath.from_str(a))?
+        let result = try move_no_replace(source, std.path.OsPath.from_str(b))
+        assert result is .Err(error) && error.code == std.os.EEXIST
+        assert std.sys.Fs.read_text(a)? == "first"
+        assert std.sys.Fs.read_text(b)? == "second"
+        assert os_message(std.os.ENOENT) == "No such file or directory"
+    }
+}
+
+test "file system error uses the crate's debug format" {
+    provide { Unix } {
+        let error = fs_error(std.path.OsPath.from_str("a\"\\\n"), std.os.ENOENT)
+        assert "$error" == r#"Error during a `trash` operation: FileSystem { path: "a\"\\\n", source: Os { code: 2, kind: NotFound, message: "No such file or directory" } }"#
+    }
+}

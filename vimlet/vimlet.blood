@@ -1,0 +1,21 @@
+// Headless Vim editing over borrowed UTF-8 text, from vimlet/src/lib.rs.
+// This port shares one namespace. Cross-file private methods are free functions.
+
+/// Vimlet interprets keys, resolves motions and proposes edits. The host owns
+/// the text, cursor, selection, revisions and undo history. All edit and cursor
+/// offsets count UTF-8 bytes.
+///
+/// Keep one EditingState per surface and share a Session across surfaces that
+/// share registers, macro playback and dot repeat.
+///
+/// Pass a fresh DocumentView to Session.handle with each input. For a
+/// Step.HostOperation, check the expected revision immediately before applying
+/// the request. Report the actual edits or rejection to Session.resume with
+/// the updated view. Process the returned step too. One key may issue several
+/// operations. Route Step.Replay through the host's usual key dispatch.
+///
+/// DocumentView.new borrows a string or a host TextSource. Use
+/// DocumentView.with_geometry to borrow custom display widths. Both sources
+/// must outlive the view. MotionResolver also works independently through
+/// resolve, text_object and operator_range.
+namespace vimlet

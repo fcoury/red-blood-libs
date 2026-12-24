@@ -1,0 +1,87 @@
+// C boundary replacing mlua in red/src/plugin/lua. See bridge.h for the
+// ownership, protection and byte format of each operation.
+namespace lua
+
+/// Provide this service on the thread that owns the state. Each thread has its own states, so workers may use it too.
+pub shareable extern service Vm {
+    priv fn open(memory: u64, instructions: u64) -> u64 = "red_lua_open"
+    priv fn close(id: u64) = "red_lua_close"
+    priv fn run(
+        id: u64,
+        operation: u32,
+        target: u64,
+        input: [u8],
+        mut output: [u8],
+        mut length: u64
+    ) -> i32 = "red_lua_run"
+    priv fn copy_reply(id: u64, mut output: [u8]) -> i32 = "red_lua_copy_reply"
+    priv fn respond(sink: u64, kind: u32, bytes: [u8]) -> i32 = "red_lua_respond"
+}
+
+priv const RED_ERROR: i32 = 1
+priv const RED_REFUSED: i32 = 2
+priv const RED_MEMORY: i32 = 3
+
+priv const RED_MEMORY_USED: u32 = 0
+priv const RED_RELEASE: u32 = 1
+priv const RED_RETAIN: u32 = 2
+priv const RED_GLOBALS: u32 = 3
+priv const RED_CREATE_TABLE: u32 = 4
+priv const RED_GET: u32 = 5
+priv const RED_SET: u32 = 6
+priv const RED_RAW_LEN: u32 = 7
+priv const RED_PAIRS: u32 = 8
+priv const RED_MARK_ARRAY: u32 = 9
+priv const RED_LOAD: u32 = 10
+priv const RED_INFO: u32 = 11
+priv const RED_BEGIN_TURN: u32 = 12
+priv const RED_CALL: u32 = 13
+priv const RED_START: u32 = 14
+priv const RED_RESUME: u32 = 15
+priv const RED_TO_LUA: u32 = 16
+priv const RED_FROM_LUA: u32 = 17
+priv const RED_INSTALL_DATA: u32 = 18
+priv const RED_ENVIRONMENT: u32 = 19
+priv const RED_INSTALL_REQUIRE: u32 = 20
+priv const RED_RESUME_MODULE: u32 = 21
+priv const RED_MODULE_ERROR: u32 = 22
+
+priv fn operation_error(status: i32, bytes: [u8]) -> Error {
+    let message = match status {
+        RED_ERROR => std.text.from_utf8_lossy(bytes),
+        RED_MEMORY => "memory error: not enough memory",
+        _ => "invalid Lua operation, handle or packet",
+    }
+    Error { message }
+}
+
+// A short output buffer leaves a complete, already executed reply in C.
+priv fn execute(mut state: State, operation: u32, target: u64) -> bool needs { Vm } fails { Error } {
+    let length: u64 = 0
+    let capacity = state.output.len()
+    let status = Vm.run(
+        state.id, operation, target, state.input, mut state.output.slice_mut(0, capacity), mut length
+    )
+    state.input.clear()
+    if length > capacity {
+        state.output.resize_u8(length, 0)
+        assert Vm.copy_reply(state.id, mut state.output.slice_mut(0, length)) == 0
+    }
+    state.length = length
+    if status == RED_REFUSED { return false }
+    if status != 0 { fail operation_error(status, state.output[..length]) }
+    true
+}
+
+priv fn run(mut state: State, operation: u32, target: u64) needs { Vm } fails { Error } {
+    assert execute(mut state, operation, target)?
+}
+
+priv fn handle_reply(
+    mut state: State,
+    operation: u32,
+    target: u64
+) -> Handle needs { Vm } fails { Error } {
+    run(mut state, operation, target)?
+    Handle { id: std.bytes.load_u64_le(state.output[..state.length], 0) }
+}

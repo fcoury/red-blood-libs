@@ -1,0 +1,64 @@
+// Native languages from red/src/highlighter.rs and tree-sitter/reference/lib.rs.
+// The host approves native code before loading it. Successful loads stay pinned.
+//
+// provide { langpack.Runtime } {
+//     let language = langpack.Language.load("rust.dylib", "tree_sitter_rust")?
+//     let parser = langpack.Parser.new(language)
+//     defer langpack.Parser.close(move parser)
+//     let tree = parser.parse("fn main() {}", .None, .None)?
+//     defer langpack.Tree.close(move tree)
+//     assert tree.root_node().info().kind == "source_file"
+// }
+namespace langpack
+
+/// Access to the linked tree-sitter runtime and the native library loader.
+pub bundle Runtime = { Native }
+
+/// A process-lifetime grammar. Copies refer to the same immutable language.
+@derive(Copy, Eq)
+pub struct Language {
+    priv handle: u64
+}
+
+/// Opening a library (including a missing file), resolving its entry point,
+/// and validating its tree-sitter ABI are distinct failures.
+@derive(Eq, Show)
+pub enum LoadError {
+    /// Loader diagnostic for the file or one of its dependencies.
+    Library(str)
+    /// Missing or invalid grammar entry point.
+    Symbol(str)
+    /// ABI version reported by the grammar.
+    Version(u32)
+}
+
+/// Look up a linked grammar by its C symbol in the host's grammar table.
+pub fn Language.bundled(symbol: str) -> Language needs { Runtime } fails { LoadError } {
+    load_language(1, "", symbol)?
+}
+
+/// Load an approved library and call its approved grammar function.
+/// Reject embedded NULs. Never unload a successfully validated grammar.
+pub fn Language.load(path: str, symbol: str) -> Language needs { Runtime } fails { LoadError } {
+    load_language(0, path, symbol)?
+}
+
+/// Tree-sitter ABI version used to generate this grammar.
+pub fn Language.abi_version(language: Language) -> u32 needs { Runtime } {
+    Native.abi(language.handle)
+}
+
+priv fn load_language(bundled: u32, path: str, symbol: str) -> Language
+    needs { Runtime } fails { LoadError }
+{
+    let error: u32 = 0
+    let abi: u32 = 0
+    let diagnostic: u64 = 0
+    let handle = Native.load(bundled, path, symbol, mut error, mut abi, mut diagnostic)
+    if handle != 0 { return Language { handle } }
+    if error == 3 { fail .Version(abi) }
+    defer Native.diagnostic_delete(diagnostic)
+    let message = native_text { out => Native.diagnostic_text(diagnostic, mut out) }
+    if error == 1 { fail .Library(message) }
+    fail .Symbol(message)
+}

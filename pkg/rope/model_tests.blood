@@ -1,0 +1,200 @@
+/// Compares a rope with a plain string after random edits, and checks what Ropey's recordings can't show:
+/// how the text is divided into chunks, walking in both directions, slices of slices, and copies.
+namespace rope
+
+priv fn pieces() -> Vec<str> {
+    [
+        "a", "word ", "    ", "é", "世界", "👩‍👧", "\n", "\n\n", "\r\n", "\r\n", "\r", "\u{b}", "\u{85}", "\u{2028}",
+        "fn main() {\n", "a longer line, so that blocks fill up sooner\n"
+    ]
+}
+
+/// The same numbers every time, so that a failure can be repeated.
+@derive(Copy)
+priv struct Random {
+    priv state: u64
+}
+
+priv fn Random.below(mut random: Random, most: u64) -> u64 {
+    random.state = random.state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    (random.state >> 33) % most
+}
+
+priv fn Random.text(mut random: Random, count: u64) -> str {
+    let choices = pieces()
+    let text = ""
+    for _ in 0..count { text.push(choices[random.below(choices.len())]) }
+    text
+}
+
+test "a rope stays the same as a plain string through random edits" {
+    for seed in 1u64..=24 {
+        let random = Random { state: seed * 7919 }
+        let sizes = [0u64, 20, 400, 3000]
+        let model = random.text(sizes[seed % 4])
+        let rope = Rope.from_str(model)
+        for step in 0u64..60 {
+            edit_both(mut random, mut rope, mut model)
+            if step % 6 == 0 { check_everything(mut random, rope, model) }
+        }
+        check_everything(mut random, rope, model)
+    }
+}
+
+test "a copy doesn't change with the original" {
+    let random = Random { state: 5 }
+    let model = random.text(2000)
+    let rope = Rope.from_str(model)
+    edit_both(mut random, mut rope, mut model)
+    let copy = rope.clone()
+    let before = model.clone()
+    for _ in 0..50 { edit_both(mut random, mut rope, mut model) }
+    assert copy.eq_str(before)
+    copy.insert(0, "only here")
+    assert rope.eq_str(model)
+    assert copy != rope
+}
+
+test "removing everything leaves an empty rope that still works" {
+    let rope = Rope.from_str(pieces()[15].repeat(5000))
+    rope.remove(0, rope.len_chars())
+    assert rope.len_bytes() == 0
+    assert rope.len_lines() == 1
+    assert rope.eq_str("")
+    rope.insert_char(0, std.text.Char('\r'))
+    rope.insert_char(1, std.text.Char('\n'))
+    assert rope.len_lines() == 2
+    rope.insert(1, "x")
+    assert rope.len_lines() == 2
+    rope.remove(1, 2)
+    assert rope.len_lines() == 2
+    assert rope.to_str() == "\r\n"
+}
+
+test "positions past the end are None where an Option is returned" {
+    let rope = Rope.from_str("é\n")
+    assert rope.get_char(2).is_none()
+    assert rope.get_line(1).is_some()
+    assert rope.get_line(2).is_none()
+    assert rope.try_byte_to_char(3) == .Some(2)
+    assert rope.try_byte_to_char(4) == .None
+    assert rope.try_line_to_char(2) == .Some(2)
+    assert rope.try_line_to_char(3) == .None
+    assert rope.try_utf16_cu_to_char(3) == .None
+    assert rope.get_slice(1, 3).is_none()
+    assert rope.get_slice(2, 1).is_none()
+    assert rope.get_byte_slice(1, 2).is_none()
+    assert rope.get_byte_slice(0, 2).is_some()
+}
+
+/// Mostly small edits, sometimes one that is many blocks long. Half of them happen around the last place,
+/// as when somebody types.
+priv fn edit_both(mut random: Random, mut rope: Rope, mut model: str) {
+    let len = rope.len_chars()
+    let at = random.below(len + 1)
+    if random.below(5) < 3 {
+        let counts = [1u64, 1, 2, 5, 300]
+        let inserted = random.text(counts[random.below(5)])
+        let byte = byte_of(model, at)
+        rope.insert(at, inserted)
+        model = "${model[..byte]}$inserted${model[byte..]}"
+        return
+    }
+    let most = [1u64, 3, 30, 6000]
+    let end = std.num.min(at + random.below(most[random.below(4)] + 1), len)
+    let first = byte_of(model, at)
+    let last = byte_of(model, end)
+    rope.remove(at, end)
+    model = "${model[..first]}${model[last..]}"
+}
+
+priv fn byte_of(text: str, char: u64) -> u64 {
+    let byte: u64 = 0
+    for _ in 0..char { byte += text.decode_char(byte).len }
+    byte
+}
+
+priv fn check_everything(mut random: Random, rope: Rope, model: str) {
+    assert rope.eq_str(model)
+    assert rope.to_str() == model
+    check_chunks(rope, model)
+    check_walks(mut random, rope, model)
+    check_nested_slices(mut random, rope, model)
+}
+
+/// The chunks make up the whole text, without an empty one or a `\r\n` cut in two.
+priv fn check_chunks(rope: Rope, model: str) {
+    let joined = ""
+    let cursor = rope.chunks()
+    while cursor.next() is .Some(chunk) {
+        assert !chunk.is_empty() || model.is_empty()
+        assert !(joined.ends_with("\r") && chunk.starts_with("\n"))
+        joined.push(chunk)
+    }
+    assert joined == model
+    let left = model.len()
+    while cursor.prev() is .Some(chunk) {
+        left -= chunk.len()
+        assert model[left..left + chunk.len()] == chunk
+    }
+    assert left == 0
+}
+
+/// Walks away from a random place in both directions, and turns around in between.
+priv fn check_walks(mut random: Random, rope: Rope, model: str) {
+    let at = random.below(rope.len_chars() + 1)
+    let byte = byte_of(model, at)
+    let forward = ""
+    let cursor = rope.chars_at(at)
+    while cursor.next() is .Some(c) { std.text.push_char(mut forward, c) }
+    assert forward == model[byte..]
+
+    cursor.reverse()
+    let steps: u64 = 0
+    while cursor.next() is .Some(_) { steps += 1 }
+    assert steps == rope.len_chars()
+    assert cursor.next().is_none()
+    if cursor.prev() is .Some(first) { assert first == rope.char(0) }
+
+    let joined = ""
+    let count: u64 = 0
+    let lines = rope.lines()
+    while lines.next() is .Some(line) {
+        joined.push(line.to_str())
+        count += 1
+    }
+    assert joined == model
+    assert count == rope.len_lines()
+    let line = random.below(count)
+    let backward = rope.lines_at(line + 1).reversed()
+    if backward.next() is .Some(found) { assert found == rope.line(line) } else { assert false }
+}
+
+priv fn check_nested_slices(mut random: Random, rope: Rope, model: str) {
+    let len = rope.len_chars()
+    let start = random.below(len + 1)
+    let end = start + random.below(len - start + 1)
+    let outer = rope.slice(start, end)
+    let inner_start = random.below(outer.len_chars() + 1)
+    let inner_end = inner_start + random.below(outer.len_chars() - inner_start + 1)
+    let inner = outer.slice(inner_start, inner_end)
+    let expected: view str = model[byte_of(model, start + inner_start)..byte_of(model, start + inner_end)]
+
+    assert inner.eq_str(expected)
+    let fresh = Rope.from_str(expected)
+    assert inner == fresh.slice(0, fresh.len_chars())
+    assert inner.len_lines() == fresh.len_lines()
+    assert inner.len_utf16_cu() == fresh.len_utf16_cu()
+    let line = random.below(inner.len_lines())
+    assert inner.line_to_char(line) == fresh.line_to_char(line)
+    assert inner.line(line) == fresh.line(line)
+    let byte = random.below(inner.len_bytes() + 1)
+    assert inner.byte_to_char(byte) == fresh.byte_to_char(byte)
+    assert inner.byte_to_line(byte) == fresh.byte_to_line(byte)
+    let chunk = inner.chunk_at_byte(byte)
+    let end = chunk.byte + chunk.text.len()
+    assert expected[chunk.byte..end] == chunk.text
+    assert chunk.byte <= byte && byte <= end
+    assert inner.byte_to_char(chunk.byte) == chunk.char
+    assert inner.byte_to_line(chunk.byte) == chunk.line
+}

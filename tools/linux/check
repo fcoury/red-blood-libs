@@ -1,0 +1,31 @@
+#!/bin/sh
+# Runs the checks of every finished part, also on GitHub. Goes on after a failure, and ends with a list of them.
+set -u
+cd "$(dirname "$0")/../.."
+export BLOOD_PKG_CACHE="${BLOOD_PKG_CACHE:-$PWD/third_party/blood-packages}"
+failed=
+run() {
+    name=$1; shift
+    start=$(date +%s)
+    if timeout 300 "$@" > /tmp/output 2>&1; then
+        echo "ok      $name ($(($(date +%s) - start)) s) $(tail -1 /tmp/output | cut -c1-90)"
+    else
+        failed="$failed $name"
+        echo "FAILED  $name"; tail -40 /tmp/output | cut -c1-300 | sed 's/^/        /'
+    fi
+}
+uname -sm
+run check blood check
+run lint blood lint
+unfinished=
+for package in vimlet pkg/* red/*; do
+    [ -f "$package/package.blood" ] && [ -n "$(find "$package" -name '*_tests.blood' | head -1)" ] || continue
+    if grep -rq --include='*.blood' --exclude='*_tests.blood' 'todo\.port(' "$package"; then unfinished="$unfinished $package"; continue; fi
+    run "$package" blood test "$package"
+done
+for script in pkg/lua/check-memory pkg/langpack/check-memory pkg/embed_check/check tools/check-tty; do
+    run "$script" "$script"
+done
+echo "not finished yet:${unfinished:- none}"
+echo "failed:${failed:- none}"
+[ -z "$failed" ]

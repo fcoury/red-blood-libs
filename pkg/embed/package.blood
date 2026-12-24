@@ -1,0 +1,6 @@
+// Embedded directory access for red/src/assets.rs.
+Package {
+    name: "embed"
+    caps: []
+    ffi: Ffi { symbols: ["red_embed_*"] }
+}

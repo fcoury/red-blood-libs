@@ -1,0 +1,70 @@
+// Lifetime checks for the borrowed input and shared queries in tree-sitter/reference/lib.rs.
+namespace langpack
+
+priv struct Letters { priv pieces: Vec<str> }
+
+impl TextSource for Letters {
+    fn input_length(text: view Letters) -> u64 { text.pieces.len() }
+
+    fn input_chunk(text: view Letters, byte: u64) -> (view str, u64) {
+        (text.pieces[byte], byte)
+    }
+}
+
+test "loader rejects unknown bundled symbols and embedded NULs" {
+    provide { Runtime } {
+        let symbol = "missing".repeat(20)
+        assert (try Language.bundled(symbol)) is .Err(.Symbol(name)) && name == symbol
+        assert (try Language.load("rust\0.so", "rust")) is .Err(.Library(_))
+        assert (try Language.load("rust.so", "rust\0")) is .Err(.Symbol(_))
+    }
+}
+
+test "short chunks stay borrowed and a cursor can switch shared queries" {
+    provide { std.sys.Host, Runtime } {
+        let dir = std.r#test.TempDir.new_in(std.path.resolve("pkg/langpack")?, "json")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("json.so")?
+        let build = std.sys.command("clang")
+        build.args = ["-shared", "-fPIC", "-o", path.clone(), "third_party/grammars/json/src/parser.c"]
+        build.timeout_ns = 10_000_000_000
+        let _ = std.sys.Process.run(build)?
+        let language = Language.load(path, "tree_sitter_json")?
+        let parser = Parser.new(language)
+        defer Parser.close(move parser)
+        let text = Letters { pieces: [std.text.from_scalar(c) for c in "[12,12,31]".chars()] }
+        let tree = parser.parse(text, .None, .None)?
+        let copy = tree.duplicate()
+        Tree.close(move tree)
+        defer Tree.close(move copy)
+        let root = copy.root_node()
+        assert !root.info().has_error
+        let pair = Query.new(language, "((array (number) @a . (number) @b) (#eq? @a @b))")?
+        let shared = pair.share()
+        Query.close(move pair)
+        defer Query.close(move shared)
+        let cursor = QueryCursor.new()
+        let result = cursor.matches(shared, root, text, QueryOptions {}) { found =>
+            assert found.capture_count() == 2
+            false
+        }
+        assert result.cancelled
+        check_numbers(mut cursor, language, root, text)?
+    }
+}
+
+priv fn check_numbers(
+    mut cursor: QueryCursor,
+    language: Language,
+    root: Node,
+    text: Letters
+) needs { Runtime } fails { QueryError } {
+    let query = Query.new(language, "((number) @n (#match? @n \"^12$$\"))")?
+    let count: u64 = 0
+    let status = cursor.matches(query, root, text, QueryOptions {}) { found =>
+        count += found.capture_count()
+        true
+    }
+    Query.close(move query)
+    assert !status.cancelled && count == 2
+}

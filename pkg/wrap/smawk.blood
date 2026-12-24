@@ -1,0 +1,102 @@
+// Online column minima from third_party/smawk/lib.rs, specialized for line costs.
+// Rows are line starts and columns are line ends. Only starts with a known
+// minimum can be used to compute the cost of a later break.
+namespace wrap
+
+/// Compute upper-right column minima in linear time for a totally monotone matrix.
+priv fn online_column_minima(mut points: Vec<BreakPoint>) {
+    let minima = Vec.filled(points.len(), 0u64)
+    let base: u64 = 0
+    let tentative: u64 = 0
+
+    for column in 1..points.len() {
+        let finished = column - 1
+        if column > tentative {
+            // Solve the largest square we can form from the finished rows.
+            tentative = std.num.min(finished + column - base, points.len() - 1)
+            let rows = [row for row in base..column]
+            smawk_inner(points, rows, column, tentative, 1, mut minima)
+            for end in column..=tentative {
+                let row = minima[end]
+                let cost = line_cost(points, row, end)
+                if cost < points[end].cost {
+                    points[end].previous = row
+                    points[end].cost = cost
+                }
+            }
+            continue
+        }
+
+        // A new minimum at either edge rules out earlier rows for future
+        // columns. Otherwise the tentative answers still hold.
+        let diagonal = line_cost(points, finished, column)
+        if diagonal < points[column].cost {
+            points[column].previous = finished
+            points[column].cost = diagonal
+        } else if line_cost(points, finished, tentative) >= points[tentative].cost {
+            continue
+        }
+        base = finished
+        tentative = column
+    }
+}
+
+// Each recursive level considers every other column. The odd minima bound
+// the search for their even neighbors, so the row cursor only moves forward.
+priv fn smawk_inner(
+    points: [BreakPoint],
+    rows: [u64],
+    first: u64,
+    last: u64,
+    stride: u64,
+    mut minima: Vec<u64>
+) {
+    let count = (last - first) / stride + 1
+    let stack = reduce_rows(points, rows, first, count, stride)
+    if count > 1 {
+        smawk_inner(points, stack, first + stride, last, stride * 2, mut minima)
+    }
+
+    let index: u64 = 0
+    let column = first
+    while column <= last {
+        let last_row = if column + stride > last {
+            stack[stack.len() - 1]
+        } else {
+            minima[column + stride]
+        }
+        let best = stack[index]
+        let cost = line_cost(points, best, column)
+        while stack[index] != last_row {
+            index += 1
+            let candidate = line_cost(points, stack[index], column)
+            if candidate < cost {
+                best = stack[index]
+                cost = candidate
+            }
+        }
+        minima[column] = best
+        column += 2 * stride
+    }
+}
+
+// Keep at most one candidate per column. Equal costs favor the earlier row.
+priv fn reduce_rows(
+    points: [BreakPoint],
+    rows: [u64],
+    first: u64,
+    count: u64,
+    stride: u64
+) -> Vec<u64> {
+    let stack: Vec<u64> = Vec.with_capacity(count)
+    for row in rows {
+        while !stack.is_empty() {
+            let top = stack.len() - 1
+            let column = first + top * stride
+            if line_cost(points, stack[top], column) <= line_cost(points, row, column) { break }
+            stack.truncate(top)
+        }
+        if stack.len() < count { stack.push(row) }
+    }
+    move stack
+}

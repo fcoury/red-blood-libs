@@ -1,0 +1,166 @@
+// Reference definition parsing and first-wins insertion from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+priv fn insert_definition(mut allocs: Allocations, source: str, move definition: LinkDef) {
+    let label = fold_label(definition.name.as_str(source))
+    if allocs.by_label.get_view(label).is_some() { return }
+    let index = allocs.definitions.len()
+    allocs.by_label.insert(move label, index)
+    allocs.definitions.push(move definition)
+}
+
+/// Read a label up to a block interruption. Return byte count and normalized text.
+priv fn parse_refdef_label(
+    mut pass: FirstPass,
+    source: str,
+    start: u64
+) -> Option<(u64, Text)> {
+    let in_table = is_in_table(pass.tree)
+    scan_link_label_rest(source, start, in_table) { bytes =>
+        let offset = source.len() - bytes.len()
+        let line = refdef_line_start(mut pass, source, offset, true)?
+        .Some(line.ix)
+    }
+}
+
+/// Return bytes consumed and the definition including its normalized name.
+priv fn parse_refdef_total(
+    mut pass: FirstPass,
+    source: str,
+    start: u64
+) -> Option<(u64, LinkDef)> {
+    if start == source.len() || source.byte(start) != '[' { return .None }
+    let (length, name) = parse_refdef_label(mut pass, source, start + 1)?
+    let colon = start + 1 + length
+    if colon == source.len() || source.byte(colon) != ':' { return .None }
+    let (size, definition) = scan_refdef(mut pass, source, start, colon + 1, move name)?
+    .Some((length + 2 + size, move definition))
+}
+
+/// Return the new absolute index and the number of newlines.
+priv fn scan_refdef_space(mut pass: FirstPass, source: str, index: u64) -> Option<(u64, u64)> {
+    let bytes: [u8] = source
+    let i = index
+    let newlines: u64 = 0
+    loop {
+        i += scan_whitespace_no_nl(bytes[i..])
+        let .Some(size) = scan_eol(bytes[i..]) else { return .Some((i, newlines)) }
+        i += size
+        newlines += 1
+        if newlines > 1 { return .None }
+        let line = refdef_line_start(mut pass, source, i, false)?
+        i += line.ix
+    }
+}
+
+/// Return the title length including delimiters and the title before unescaping.
+priv fn scan_refdef_title(mut pass: FirstPass, source: str, start: u64) -> Option<(u64, Text)> {
+    if start == source.len() { return .None }
+    let closing: u8 = match source.byte(start) {
+        '\'' => '\'',
+        '"' => '"',
+        '(' => ')',
+        _ => return .None,
+    }
+    let i = start + 1
+    let mark = i
+    let text = ""
+    while i < source.len() {
+        match source.byte(i) {
+            '(' if closing == ')' => return .None,
+            '\r' | '\n' => {
+                let next = continue_refdef_title(mut pass, source, i)?
+                // Keep bare LF in the original range until a prefix or CR needs removal.
+                if next != i + 1 || source.byte(i) != '\n' {
+                    let part: view str = source[mark..i]
+                    text.push(part)
+                    text.push("\n")
+                    mark = next
+                }
+                i = next
+            }
+            '\\' => {
+                i += 1
+                if i < source.len() && !(source.byte(i) is '\r' | '\n') { i += 1 }
+            }
+            c if c == closing => {
+                let size = i + 1 - start
+                if mark == start + 1 { return .Some((size, .Source(Span { start: mark, end: i }))) }
+                let tail: view str = source[mark..i]
+                text.push(tail)
+                return .Some((size, .Owned(move text)))
+            }
+            _ => i += 1,
+        }
+    }
+    .None
+}
+
+/// Start after the colon. Return bytes consumed from start and the full definition.
+priv fn scan_refdef(
+    mut pass: FirstPass,
+    source: str,
+    span_start: u64,
+    start: u64,
+    move name: Text
+) -> Option<(u64, LinkDef)> {
+    let bytes: [u8] = source
+    let (index, _) = scan_refdef_space(mut pass, source, start)?
+    let (length, raw) = scan_link_dest(source, index, LINK_MAX_NESTED_PARENS)?
+    if length == 0 { return .None }
+    let dest = unescape(source, move .Source(raw), is_in_table(pass.tree))
+    let end = index + length
+    let definition = LinkDef {
+        name: move name, dest: move dest, title: .None, span: Span { start: span_start, end }
+    }
+
+    let .Some((next, breaks)) = scan_refdef_space(mut pass, source, end) else {
+        return .Some((end - start, move definition))
+    }
+    let newlines = if end == bytes.len() { breaks + 1 } else { breaks }
+    if next == end && newlines == 0 { return .None }
+    if newlines > 1 { return .Some((end - start, move definition)) }
+
+    let title = scan_refdef_title(mut pass, source, next)
+    if move title is .Some((size, text)) {
+        let after = next + size
+        if scan_blank_line(bytes[after..]).is_some() {
+            definition.span.end = after
+            definition.title = .Some(unescape(source, move text, is_in_table(pass.tree)))
+            return .Some((after - start, move definition))
+        }
+    }
+    // A malformed title on a later line leaves a destination-only definition.
+    if newlines > 0 { .Some((end - start, move definition)) } else { .None }
+}
+
+priv fn continue_refdef_title(mut pass: FirstPass, source: str, newline: u64) -> Option<u64> {
+    let bytes: [u8] = source
+    let next = newline + scan_eol(bytes[newline..])?
+    let line = refdef_line_start(mut pass, source, next, false)?
+    scan_all_space(mut line, bytes[next..])
+    let index = next + line.ix
+    if scan_blank_line(bytes[index..]).is_some() { return .None }
+    .Some(index)
+}
+
+// Only labels allow a setext underline outside the current container.
+priv fn refdef_line_start(
+    mut pass: FirstPass,
+    source: str,
+    offset: u64,
+    label: bool
+) -> Option<LineStart> {
+    let bytes: [u8] = source
+    let line = LineStart.default()
+    let depth = scan_containers(mut pass.tree, bytes[offset..], mut line, false)
+    let current = depth == pass.tree.spine.len()
+    if !scan_space(mut line, bytes[offset..], CODE_INDENT) {
+        let index = offset + line.ix
+        if scan_paragraph_interrupt(mut pass, source, index, current)
+            || ((!label || current) && scan_setext_heading(bytes[index..]).is_some()) {
+            return .None
+        }
+    }
+    .Some(line)
+}

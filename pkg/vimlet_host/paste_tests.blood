@@ -1,0 +1,47 @@
+// Pastes whole lines from a register that lacks the last line break, and compares the result with Neovim.
+// `tools/recorder/record-vimlet pastes` wrote pastes.jsonl. Rust vimlet loses text here.
+namespace vimlet_host
+
+@derive(std.Json)
+priv struct Paste {
+    priv text: str
+    priv cursor: u64
+    priv register: str
+    priv keys: str
+    priv after: str
+    priv after_cursor: u64
+}
+
+test "whole lines are pasted as in Neovim, with or without their last line break" {
+    provide { std.sys.Host } {
+        let ran: u64 = 0
+        let differences: Vec<str> = []
+        for line in std.sys.Fs.read_text("vimlet/fixtures/pastes.jsonl")?.lines() {
+            let case = std.json.decode<Paste>(line)?
+            compare_paste(mut differences, case, case.register)
+            compare_paste(mut differences, case, "${case.register}\n")
+            ran += 1
+        }
+        if differences.len() > 0 {
+            std.sys.Stdio.eprintln("${differences.len()} differ:\n${std.text.join(differences, "\n")}")
+        }
+        assert ran == 186
+        assert differences.is_empty()
+    }
+}
+
+priv fn compare_paste(mut differences: Vec<str>, case: Paste, register: str) {
+    let host = StringHost.new(case.text)
+    host.cursor = offset(case.cursor)
+    let session = vimlet.Session.new()
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('"'), vimlet.Register.from_text(register.clone(), .Line))
+    }
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, case.keys)
+    if host.text == case.after && host.cursor.value == case.after_cursor { return }
+
+    let question = "${case.keys} of ${std.json.encode(register)} at ${case.cursor} in ${std.json.encode(case.text)}"
+    let expected = "${std.json.encode(case.after)} at ${case.after_cursor}"
+    differences.push("$question gives ${std.json.encode(host.text)} at ${host.cursor.value}, not $expected")
+}

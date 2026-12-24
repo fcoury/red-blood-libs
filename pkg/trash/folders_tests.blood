@@ -1,0 +1,118 @@
+// Mounted trash and canonical home cases from freedesktop.rs, all inside one temporary tree.
+namespace trash
+
+// Owner permissions plus S_ISVTX (01700).
+priv const STICKY_PRIVATE: u32 = 960
+
+priv fn sticky_directory(
+    path: str
+) needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError, std.os.Errno } {
+    // mkdir on Darwin can drop the sticky bit.
+    std.sys.Fs.create_dir(path)?
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.os.fchmod(fd.borrow().raw_fd(), STICKY_PRIVATE)?
+}
+
+test "longest mount uses sticky shared trash and list also finds its private trash" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, std.os.Libc, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let mount = temp.join("disk/nested")?
+        std.sys.Fs.make_dir_all(mount)?
+        let folders = Folders {
+            home_trash: temp.join("Trash")?,
+            mount_points: [temp.join("disk")?, mount.clone()],
+            uid: 42
+        }
+        let shared = std.path.join(mount, ".Trash")
+        sticky_directory(shared)?
+        assert std.sys.Fs.stat(shared)?.mode & STICKY == STICKY
+        let context = Context.Freedesktop(folders.clone())
+        // A shared trash is usable only after its user directory exists.
+        delete_all(context, [test_file(temp, "disk/nested/before", "one")?])?
+        std.sys.Fs.create_dir(std.path.join(shared, "42"))?
+        delete_all(context, [test_file(temp, "disk/nested/after", "two")?])?
+        assert std.sys.Fs.read_text(temp.join("disk/nested/.Trash-42/files/before")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("disk/nested/.Trash/42/files/after")?)? == "two"
+        assert !std.sys.Fs.exists(temp.join("disk/.Trash-42")?)?
+
+        let items = list(folders)?
+        assert items.len() == 2
+        restore_all(items)?
+        assert std.sys.Fs.read_text(temp.join("disk/nested/before")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("disk/nested/after")?)? == "two"
+    }
+}
+
+test "nonsticky and symlinked shared trash are ignored and sibling prefixes stay home" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, std.os.Libc, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = Folders {
+            home_trash: temp.join("Trash")?,
+            mount_points: [temp.join("disk")?, temp.join("second")?],
+            uid: 42
+        }
+        std.sys.Fs.make_dir_all(temp.join("disk/.Trash/42")?)?
+        std.sys.Fs.create_dir(temp.join("second")?)?
+        sticky_directory(temp.join("sticky")?)?
+        assert std.sys.Fs.stat(temp.join("sticky")?)?.mode & STICKY == STICKY
+        std.sys.Fs.create_dir(temp.join("sticky/42")?)?
+        std.sys.Fs.symlink(temp.join("sticky")?, temp.join("second/.Trash")?)?
+        let paths = [
+            test_file(temp, "disk/a", "one")?,
+            test_file(temp, "second/b", "two")?,
+            test_file(temp, "diskette", "three")?
+        ]
+        delete_all(.Freedesktop(folders.clone()), paths)?
+        assert std.sys.Fs.read_text(temp.join("disk/.Trash-42/files/a")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("second/.Trash-42/files/b")?)? == "two"
+        assert std.sys.Fs.read_text(temp.join("Trash/files/diskette")?)? == "three"
+        assert std.sys.Fs.list(temp.join("sticky/42")?)?.is_empty()
+        assert std.sys.Fs.list(temp.join("disk/.Trash/42")?)?.is_empty()
+        assert list(folders)?.len() == 3
+    }
+}
+
+test "a symlink cannot redirect a mounted user's private trash" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, std.os.Libc, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = Folders {
+            home_trash: temp.join("Trash")?,
+            mount_points: [temp.join("disk")?],
+            uid: 42
+        }
+        std.sys.Fs.create_dir(temp.join("disk")?)?
+        std.sys.Fs.create_dir(temp.join("elsewhere")?)?
+        std.sys.Fs.symlink(temp.join("elsewhere")?, temp.join("disk/.Trash-42")?)?
+        let file = test_file(temp, "disk/keep", "safe")?
+        let result = try delete_all(.Freedesktop(folders.clone()), [file])
+        assert result is .Err(.FileSystem { .. })
+        assert std.sys.Fs.read_text(temp.join("disk/keep")?)? == "safe"
+        assert std.sys.Fs.list(temp.join("elsewhere")?)?.is_empty()
+        assert list(folders)?.is_empty()
+    }
+}
+
+test "home trash resolves an existing symlink ancestor before selecting the mount" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, std.os.Libc, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let mount = temp.join("disk")?
+        std.sys.Fs.create_dir(mount)?
+        std.sys.Fs.symlink(mount, temp.join("alias")?)?
+        let folders = Folders {
+            home_trash: temp.join("alias/data/Trash")?,
+            mount_points: [move mount],
+            uid: 42
+        }
+        let source = test_file(temp, "alias/item", "test")?
+        delete_all(.Freedesktop(folders.clone()), [source])?
+        assert std.sys.Fs.read_text(temp.join("disk/data/Trash/files/item")?)? == "test"
+        let items = list(folders)?
+        assert items.len() == 1
+        assert items[0].original_path().eq_bytes(temp.join("disk/item")?)
+    }
+}

@@ -1,0 +1,71 @@
+// Picker timings from tools/recorder/crates/src/skim.rs, show_speed.
+// Each timed iteration scores 20,000 paths. Run with --samples 7 and take the minimum.
+namespace skim
+
+pub fn bench_score_ed(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "ed", false)
+}
+
+pub fn bench_score_editor(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "editor", false)
+}
+
+pub fn bench_score_zzz(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "zzz", false)
+}
+
+pub fn bench_score_src_rend(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "src rend", false)
+}
+
+pub fn bench_find_ed(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "ed", true)
+}
+
+pub fn bench_find_editor(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "editor", true)
+}
+
+pub fn bench_find_zzz(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "zzz", true)
+}
+
+pub fn bench_find_src_rend(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, "src rend", true)
+}
+
+priv fn measure(mut b: std.perf.Bencher, pattern: str, with_positions: bool) -> u64 {
+    let paths = picker_paths()
+    let matcher = Matcher.new()
+    let count: u64 = 0
+    while b.step() {
+        for _ in 0..20 {
+            for path in paths {
+                let matched = if with_positions {
+                    matcher.find(path, pattern).is_some()
+                } else {
+                    matcher.score(path, pattern).is_some()
+                }
+                if matched { count += 1 }
+            }
+        }
+    }
+    count
+}
+
+priv fn picker_paths() -> Vec<str> {
+    let rows: Vec<str> = [
+        "src/editor.rs", "src/editor/rendering.rs", "src/editor/display_layout.rs",
+        "src/ui/file_picker/search.rs", "src/ui/FilePicker.tsx", "docs/HTTPServer.md",
+        "crates/red-filetype/src/lib.rs", "Cargo.toml", "Cargo.lock", "README.md",
+        "tests/vim_text_objects.rs", "GoToDefinition", "Go to definition", "fooBarBaz",
+        "foo_bar_baz", "foo-bar.baz(qux)", "aaaaaaaaaa", "aAaAaAaAaA", "", "a", "é",
+        "Größe/straße.txt", "世界/你好.md", "x\0y", "error: cannot find value `foo` in this scope",
+        "warning[E0382]: borrow of moved value", "~/.config/red/config.toml"
+    ]
+    let paths: Vec<str> = Vec.with_capacity(1000)
+    for n in 0..1000 {
+        paths.push("src/module_${n % 37}/${rows[n % rows.len()]}")
+    }
+    move paths
+}

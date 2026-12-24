@@ -1,0 +1,41 @@
+// Host side of red/src/plugin/lua/source.rs, install_require.
+// The host resolves names while the requesting coroutine is suspended.
+namespace lua
+
+/// Bind require to this environment with red already cached. Keep the
+/// returned gate until plugin loading ends, then close it and release it.
+pub fn State.install_require(
+    mut state: State,
+    environment: Handle,
+    red: Handle
+) -> Handle needs { Vm } fails { Error } {
+    state.input.push_u64_le(red.id)
+    handle_reply(mut state, RED_INSTALL_REQUIRE, environment.id)?
+}
+
+/// Stop loading new modules. Previously loaded values remain available.
+pub fn State.close_module_loading(mut state: State, gate: Handle) needs { Vm } fails { Error } {
+    state.set(gate, .Data(.String("closed")), .Data(.Bool(true)), .Raw)?
+}
+
+/// Answer a module request with text and its chunk name, including any leading @.
+pub fn State.resume_module(
+    mut state: State,
+    thread: Handle,
+    source: str,
+    name: str
+) -> Turn needs { Vm } fails { Error } {
+    put_blob(mut state.input, source)
+    put_blob(mut state.input, name)
+    turn(mut state, RED_RESUME_MODULE, thread)?
+}
+
+/// Raise the host's diagnostic at the requesting require. Lua may catch it.
+pub fn State.resume_module_error(
+    mut state: State,
+    thread: Handle,
+    message: str
+) -> Turn needs { Vm } fails { Error } {
+    put_blob(mut state.input, message)
+    turn(mut state, RED_MODULE_ERROR, thread)?
+}

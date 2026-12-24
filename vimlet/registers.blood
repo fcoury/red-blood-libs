@@ -1,0 +1,178 @@
+// One bank for text and recorded input, including automatic Vim registers.
+// From vimlet/src/registers.rs. A visitor borrows entries in name order.
+namespace vimlet
+
+/// Text or recorded input stored with the selection shape used by put.
+@derive(Eq, Show)
+pub struct Register {
+    priv text: str
+    priv shape: Shape
+    priv keys: Option<Vec<Key>>
+}
+
+/// Vim registers shared by the editing surfaces attached to one session.
+pub struct Registers {
+    priv values: std.BTreeMap<RegisterName, Register>
+    priv unnamed: Option<std.text.Char>
+    priv unnamed_revision: u64
+}
+
+impl Default for Registers {
+    fn default() -> Registers {
+        Registers { values: std.BTreeMap.new(), unnamed: .None, unnamed_revision: 0 }
+    }
+}
+
+/// Store text with its put shape. Macro playback decodes the text as keystrokes.
+pub fn Register.from_text(move text: str, shape: Shape) -> Register {
+    Register { text: move text, shape, keys: .None }
+}
+
+/// Store the original keys so later playback preserves special keys and paste events.
+pub fn Register.from_keys(move keys: Vec<Key>) -> Register {
+    let text = ""
+    for key in keys { text.push(key_text(key)) }
+    Register { text, shape: .Character, keys: .Some(move keys) }
+}
+
+/// Text stored in the register, including line endings for linewise values.
+pub fn Register.text(register: Register) -> view str from { register } {
+    register.text
+}
+
+/// Original selection shape for a put.
+pub fn Register.shape(register: Register) -> Shape {
+    register.shape
+}
+
+/// Keep recorded special keys intact when dispatching a macro.
+pub fn Register.playback(register: Register) -> Vec<Key> {
+    if register.keys is .Some(keys) { return keys.clone() }
+    register_text_keys(register.text)
+}
+
+/// Return a change counter for clipboard synchronization, including repeated identical yanks.
+pub fn Registers.unnamed_revision(bank: Registers) -> u64 {
+    bank.unnamed_revision
+}
+
+/// Look up a register by name, following the unnamed alias and folding uppercase to lowercase.
+pub fn Registers.get(bank: Registers, name: std.text.Char) -> Option<view Register> from { bank } {
+    if name > 127 { return .None }
+    let lower = if name == '"' { bank.unnamed ?? name } else { register_lowercase(name) }
+    bank.values.get_view(RegisterName { value: lower })
+}
+
+/// Visit stored registers in name order without copying their contents.
+pub fn Registers.iter(bank: Registers, visit: (std.text.Char, Register) -> () fails E) fails E {
+    bank.values.for_each { name, value => visit(name.value, value)? }
+}
+
+/// Write a register, appending to the lowercase register for an uppercase name.
+/// Returns `false` for a name this bank cannot store.
+pub fn Registers.set(mut bank: Registers, name: std.text.Char, move value: Register) -> bool {
+    if name > 127 { return false }
+    if !std.text.is_ascii_alnum(name.to_u8()) && !(name is '"' | '-' | '+' | '*') {
+        return false
+    }
+    let lower = register_lowercase(name)
+    let slot = RegisterName { value: lower }
+    if name != lower {
+        if bank.values.remove(slot) is .Some(old) {
+            value = registers_append(move old, move value)
+        }
+    }
+    bank.values.insert(slot, move value)
+    if name == '"' { bank.unnamed = .Some(name) }
+    if bank.unnamed is .Some(alias) && alias == lower {
+        bank.unnamed_revision = bank.unnamed_revision.wrapping_add(1)
+    }
+    true
+}
+
+// A refined Char cannot satisfy BTreeMap's Ord bound directly.
+@derive(Copy, Eq, Ord, Show)
+priv struct RegisterName {
+    priv value: std.text.Char
+}
+
+priv fn registers_yank(mut bank: Registers, move value: Register) {
+    registers_store_unnamed(mut bank, std.text.Char('0'), move value)
+}
+
+priv fn registers_delete(mut bank: Registers, move value: Register, numbered: bool) {
+    if numbered || value.shape != Shape.Character || value.text.contains("\n") {
+        // Shift from the highest slot down so gaps travel with the entries.
+        let digit: u32 = '9'
+        while digit >= '2' {
+            let previous = RegisterName { value: std.text.Char(digit - 1) }
+            let next = RegisterName { value: std.text.Char(digit) }
+            match move bank.values.remove(previous) {
+                .Some(stored) => bank.values.insert(next, move stored),
+                .None => { let _ = bank.values.remove(next) },
+            }
+            digit -= 1
+        }
+        registers_store_unnamed(mut bank, std.text.Char('1'), move value)
+    } else {
+        registers_store_unnamed(mut bank, std.text.Char('-'), move value)
+    }
+}
+
+priv fn registers_store_unnamed(mut bank: Registers, name: std.text.Char, move value: Register) {
+    bank.unnamed_revision = bank.unnamed_revision.wrapping_add(1)
+    bank.values.insert(RegisterName { value: name }, move value)
+    bank.unnamed = .Some(name)
+}
+
+priv fn register_lowercase(name: std.text.Char) -> std.text.Char {
+    std.text.Char(std.text.ascii_lower(name.to_u8()).to_u32())
+}
+
+// Both entries are owned here, so appending can reuse the old text and recorded keys.
+priv fn registers_append(move old: Register, move value: Register) -> Register {
+    let keys = std.mem.take(mut old.keys) ?? register_text_keys(old.text)
+    let more = std.mem.take(mut value.keys) ?? register_text_keys(value.text)
+    keys.append_move(move more)
+    old.text.push(value.text)
+    if old.shape != Shape.Line { old.shape = value.shape }
+    old.keys = .Some(move keys)
+    move old
+}
+
+priv fn register_text_keys(text: str) -> Vec<Key> {
+    let keys: Vec<Key> = []
+    for c in text.chars() { keys.push(text_key(c)) }
+    move keys
+}
+
+priv fn text_key(c: std.text.Char) -> Key {
+    match c {
+        0x1b => .Escape,
+        '\n' | '\r' => .Enter,
+        0x08 | 0x7f => .Backspace,
+        '\t' => .Tab,
+        control if control < ' ' => .Ctrl(std.text.Char(control + 96)),
+        _ => .Char(c),
+    }
+}
+
+priv fn key_text(key: Key) -> str {
+    match key {
+        .Char(c) => std.text.from_scalar(c),
+        .Text(text) | .Named(text) => text.clone(),
+        .Escape => "\x1b",
+        .Enter => "\n",
+        .Backspace => "\x08",
+        .Tab => "\t",
+        .Ctrl(c) => std.text.from_scalar(c & 31),
+        // Non-text keys retain their exact typed representation in keys.
+        .Delete => "<Delete>",
+        .Left => "<Left>",
+        .Right => "<Right>",
+        .Up => "<Up>",
+        .Down => "<Down>",
+        .Home => "<Home>",
+        .End => "<End>",
+    }
+}

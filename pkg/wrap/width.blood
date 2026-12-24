@@ -1,0 +1,53 @@
+// Scalar widths and ANSI sequences from third_party/textwrap/core.rs.
+namespace wrap
+
+// Keep None distinct from a zero-width character until measuring a word.
+priv fn char_width(code: u32) -> Option<u64> {
+    let changes: [(u32, u32, Option<u64>)] = WIDTH_CHANGES
+    let index = changes.partition_point { range => range.1 < code }
+    if index < changes.len() && code >= changes[index].0 { return changes[index].2 }
+    unicode.char_width(code)
+}
+
+priv fn display_width(text: str) -> u64 {
+    let at: u64 = 0
+    let width: u64 = 0
+    while at < text.len() {
+        if text.byte(at) == 0x1b {
+            at = escape_end(text, at)
+        } else {
+            let ch = text.decode_char(at)
+            width += char_width(ch.c) ?? 0
+            at += ch.len
+        }
+    }
+    width
+}
+
+// Even an unknown escape consumes the character following ESC.
+priv fn escape_end(text: str, start: u64) -> u64 {
+    let at = start + 1
+    if at == text.len() { return at }
+    let next = text.decode_char(at)
+    at += next.len
+    match next.c {
+        '[' => {
+            // A CSI ends with a final byte between @ and ~.
+            while at < text.len() {
+                let byte = text.byte(at)
+                at += 1
+                if byte >= '@' && byte <= '~' { break }
+            }
+        }
+        ']' => {
+            // An OSC ends with BEL or the string terminator ESC backslash.
+            while at < text.len() {
+                let byte = text.byte(at)
+                at += 1
+                if byte == 7 || (byte == '\\' && text.byte(at - 2) == 0x1b) { break }
+            }
+        }
+        _ => {}
+    }
+    at
+}

@@ -1,0 +1,244 @@
+// Lengths, scalar reads and position conversions from ropey/src/rope.rs and slice.rs.
+// A try_* conversion returns Option because red uses only success or absence.
+namespace rope
+
+/// Length in UTF-8 bytes.
+pub fn Rope.len_bytes(text: Rope) -> u64 {
+    text.tree.root.counts.bytes
+}
+
+/// Number of Unicode scalar values.
+pub fn Rope.len_chars(text: Rope) -> u64 {
+    text.tree.root.counts.chars
+}
+
+/// Number of logical lines, including the final unterminated or empty line.
+pub fn Rope.len_lines(text: Rope) -> u64 {
+    text.tree.root.counts.breaks + 1
+}
+
+/// Number of UTF-16 code units. Supplementary scalars count twice.
+pub fn Rope.len_utf16_cu(text: Rope) -> u64 {
+    text.tree.root.counts.utf16_cu
+}
+
+/// Read the scalar at index. Trap at or beyond len_chars().
+pub fn Rope.char(text: Rope, index: u64) -> std.text.Char {
+    assert index < text.len_chars()
+    let found = seek(text.tree, index, .Char)
+    let chunk = contents(text.tree, found.block.index)
+    chunk.decode_char(local_byte(chunk, found.block.counts, index - found.before.chars)).c
+}
+
+/// Read the scalar at index, or return None at or beyond len_chars().
+pub fn Rope.get_char(text: Rope, index: u64) -> Option<std.text.Char> {
+    if index >= text.len_chars() { return .None }
+    .Some(text.char(index))
+}
+
+/// Byte position of a scalar boundary. len_chars() maps to len_bytes().
+pub fn Rope.char_to_byte(text: Rope, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    let found = seek(text.tree, index, .Char)
+    let local = index - found.before.chars
+    if found.block.counts.bytes == found.block.counts.chars { return found.before.bytes + local }
+    found.before.bytes + scalar_byte(contents(text.tree, found.block.index), local)
+}
+
+/// Index of the scalar containing byte. len_bytes() maps to len_chars().
+pub fn Rope.byte_to_char(text: Rope, byte: u64) -> u64 {
+    assert byte <= text.len_bytes()
+    let found = seek(text.tree, byte, .Byte)
+    let offset = byte - found.before.bytes
+    if found.block.counts.bytes == found.block.counts.chars { return found.before.chars + offset }
+    let chunk = contents(text.tree, found.block.index)
+    prefix(text.tree, found, chunk.floor_char_boundary(offset)).before.chars
+}
+
+/// Like byte_to_char, returning None only past len_bytes().
+pub fn Rope.try_byte_to_char(text: Rope, byte: u64) -> Option<u64> {
+    if byte > text.len_bytes() { return .None }
+    .Some(text.byte_to_char(byte))
+}
+
+/// First scalar position of a line. len_lines() maps to len_chars().
+pub fn Rope.line_to_char(text: Rope, line: u64) -> u64 {
+    assert line <= text.len_lines()
+    line_point(text.tree, line).before.chars
+}
+
+/// Like line_to_char, returning None only past len_lines().
+pub fn Rope.try_line_to_char(text: Rope, line: u64) -> Option<u64> {
+    if line > text.len_lines() { return .None }
+    .Some(text.line_to_char(line))
+}
+
+/// First byte position of a line. len_lines() maps to len_bytes().
+pub fn Rope.line_to_byte(text: Rope, line: u64) -> u64 {
+    assert line <= text.len_lines()
+    line_point(text.tree, line).before.bytes
+}
+
+/// Line containing a scalar. Both halves of CRLF belong to the same line.
+/// At len_chars() return the last line index.
+pub fn Rope.char_to_line(text: Rope, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    char_point(text.tree, index).before.breaks
+}
+
+/// Line containing a byte, even inside a scalar or CRLF.
+/// At len_bytes() return the last line index.
+pub fn Rope.byte_to_line(text: Rope, byte: u64) -> u64 {
+    assert byte <= text.len_bytes()
+    byte_point(text.tree, byte).before.breaks
+}
+
+/// UTF-16 position of a scalar boundary. len_chars() maps to len_utf16_cu().
+pub fn Rope.char_to_utf16_cu(text: Rope, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    char_point(text.tree, index).before.utf16_cu
+}
+
+/// Scalar containing a UTF-16 code unit. Both surrogates map to the same scalar.
+/// len_utf16_cu() maps to len_chars().
+pub fn Rope.utf16_cu_to_char(text: Rope, unit: u64) -> u64 {
+    assert unit <= text.len_utf16_cu()
+    let found = seek(text.tree, unit, .Utf16)
+    let local = unit - found.before.utf16_cu
+    if found.block.counts.chars == found.block.counts.utf16_cu { return found.before.chars + local }
+    let chunk = contents(text.tree, found.block.index)
+    let counts = ZERO
+    while counts.utf16_cu < local {
+        let next = plus(counts, scalar_counts(chunk, counts.bytes))
+        if next.utf16_cu > local { break }
+        counts = next
+    }
+    found.before.chars + counts.chars
+}
+
+/// Like utf16_cu_to_char, returning None only past len_utf16_cu().
+pub fn Rope.try_utf16_cu_to_char(text: Rope, unit: u64) -> Option<u64> {
+    if unit > text.len_utf16_cu() { return .None }
+    .Some(text.utf16_cu_to_char(unit))
+}
+
+/// Length in UTF-8 bytes.
+pub fn Slice.len_bytes(text: Slice) -> u64 {
+    text.counts.bytes
+}
+
+/// Number of Unicode scalar values.
+pub fn Slice.len_chars(text: Slice) -> u64 {
+    text.counts.chars
+}
+
+/// Number of logical lines, including the final unterminated or empty line.
+pub fn Slice.len_lines(text: Slice) -> u64 {
+    text.counts.breaks + 1
+}
+
+/// Number of UTF-16 code units. Supplementary scalars count twice.
+pub fn Slice.len_utf16_cu(text: Slice) -> u64 {
+    text.counts.utf16_cu
+}
+
+/// Read the scalar at index. Trap at or beyond len_chars().
+pub fn Slice.char(text: Slice, index: u64) -> std.text.Char {
+    assert index < text.len_chars()
+    text.rope.char(origin(text).chars + index)
+}
+
+/// Read the scalar at index, or return None at or beyond len_chars().
+pub fn Slice.get_char(text: Slice, index: u64) -> Option<std.text.Char> {
+    if index >= text.len_chars() { return .None }
+    .Some(text.char(index))
+}
+
+/// Byte position of a scalar boundary. len_chars() maps to len_bytes().
+pub fn Slice.char_to_byte(text: Slice, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    if index == text.len_chars() { return text.counts.bytes }
+    let start = origin(text)
+    text.rope.char_to_byte(start.chars + index) - start.bytes
+}
+
+/// Index of the scalar containing byte. len_bytes() maps to len_chars().
+pub fn Slice.byte_to_char(text: Slice, byte: u64) -> u64 {
+    assert byte <= text.len_bytes()
+    if byte == text.len_bytes() { return text.counts.chars }
+    let start = origin(text)
+    text.rope.byte_to_char(start.bytes + byte) - start.chars
+}
+
+/// Like byte_to_char, returning None only past len_bytes().
+pub fn Slice.try_byte_to_char(text: Slice, byte: u64) -> Option<u64> {
+    if byte > text.len_bytes() { return .None }
+    .Some(text.byte_to_char(byte))
+}
+
+/// First scalar position of a line. len_lines() maps to len_chars().
+pub fn Slice.line_to_char(text: Slice, line: u64) -> u64 {
+    assert line <= text.len_lines()
+    if line == text.len_lines() { return text.counts.chars }
+    if line == 0 { return 0 }
+    let start = origin(text)
+    let relative = text.rope.line_to_char(start.breaks + line) - start.chars
+    std.num.min(relative, text.counts.chars)
+}
+
+/// Like line_to_char, returning None only past len_lines().
+pub fn Slice.try_line_to_char(text: Slice, line: u64) -> Option<u64> {
+    if line > text.len_lines() { return .None }
+    .Some(text.line_to_char(line))
+}
+
+/// First byte position of a line. len_lines() maps to len_bytes().
+pub fn Slice.line_to_byte(text: Slice, line: u64) -> u64 {
+    assert line <= text.len_lines()
+    if line == text.len_lines() { return text.counts.bytes }
+    if line == 0 { return 0 }
+    let start = origin(text)
+    let relative = text.rope.line_to_byte(start.breaks + line) - start.bytes
+    std.num.min(relative, text.counts.bytes)
+}
+
+/// Line containing a scalar. Both halves of CRLF belong to the same line.
+/// At len_chars() return the last line index.
+pub fn Slice.char_to_line(text: Slice, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    if index == text.len_chars() { return text.counts.breaks }
+    let start = origin(text)
+    text.rope.char_to_line(start.chars + index) - start.breaks
+}
+
+/// Line containing a byte, even inside a scalar or CRLF.
+/// At len_bytes() return the last line index.
+pub fn Slice.byte_to_line(text: Slice, byte: u64) -> u64 {
+    assert byte <= text.len_bytes()
+    if byte == text.len_bytes() { return text.counts.breaks }
+    let start = origin(text)
+    text.rope.byte_to_line(start.bytes + byte) - start.breaks
+}
+
+/// UTF-16 position of a scalar boundary. len_chars() maps to len_utf16_cu().
+pub fn Slice.char_to_utf16_cu(text: Slice, index: u64) -> u64 {
+    assert index <= text.len_chars()
+    if index == text.len_chars() { return text.counts.utf16_cu }
+    let start = origin(text)
+    text.rope.char_to_utf16_cu(start.chars + index) - start.utf16_cu
+}
+
+/// Scalar containing a UTF-16 code unit. Both surrogates map to the same scalar.
+/// len_utf16_cu() maps to len_chars().
+pub fn Slice.utf16_cu_to_char(text: Slice, unit: u64) -> u64 {
+    assert unit <= text.len_utf16_cu()
+    if unit == text.len_utf16_cu() { return text.counts.chars }
+    let start = origin(text)
+    text.rope.utf16_cu_to_char(start.utf16_cu + unit) - start.chars
+}
+
+/// Like utf16_cu_to_char, returning None only past len_utf16_cu().
+pub fn Slice.try_utf16_cu_to_char(text: Slice, unit: u64) -> Option<u64> {
+    if unit > text.len_utf16_cu() { return .None }
+    .Some(text.utf16_cu_to_char(unit))
+}

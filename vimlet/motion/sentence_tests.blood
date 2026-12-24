@@ -1,0 +1,81 @@
+/// Compares sentences with the Rust's answers for random texts, and checks how far from the cursor they read.
+/// `tools/recorder/parts.rs` wrote sentences.jsonl.
+namespace vimlet
+
+@derive(std.Json)
+priv struct SentenceCase {
+    priv text: str
+    priv opaque: Vec<Vec<u64>>
+    priv at: Vec<u64>
+    priv answers: std.Map<str, str>
+}
+
+test "sentences in 300 random texts are the same as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<SentenceCase>("sentences.jsonl")?
+        for case in cases { compare_sentences(mut differences, case)? }
+        assert cases.len() == 300
+        assert first_differences(differences) == ""
+    }
+}
+
+priv fn compare_sentences(mut differences: Vec<str>, case: SentenceCase) fails { NotFound } {
+    let text = ChunkedText { text: case.text.clone() }
+    let opaque = opaque_spans(case.opaque)
+    for count in [1u64, 2, 5] {
+        for backward in [false, true] {
+            let motion = Motion.Sentence { backward }
+            let question = "${words_of(motion)} $count"
+            compare_answers(mut differences, "$question in ${case.text}", case.at, case.answers.get(question)?) { p =>
+                target_words(resolver_at(text, opaque, p).resolve(motion, count))
+            }
+        }
+        let scopes: Vec<TextObjectScope> = [.Inner, .Around]
+        for scope in scopes {
+            let question = "${words_of(scope)} $count"
+            compare_answers(mut differences, "$question in ${case.text}", case.at, case.answers.get(question)?) { p =>
+                range_words(resolver_at(text, opaque, p).text_object(scope, .Sentence, count))
+            }
+        }
+    }
+}
+
+/// A long text that ends the test when somebody reads outside of `start..end`. The last few bytes are allowed,
+/// because every motion asks where the cursor would stop at the end of the text.
+priv struct GuardedText {
+    priv whole: ChunkedText
+    priv start: u64
+    priv end: u64
+}
+
+impl TextSource for GuardedText {
+    fn len_bytes(source: view GuardedText) -> u64 { source.whole.len_bytes() }
+
+    fn chunk_at(source: view GuardedText, byte: u64) -> (view str, u64) {
+        let at_the_end = byte + 4 >= source.len_bytes()
+        assert at_the_end || byte >= source.start && byte < source.end
+        source.whole.chunk_at(byte)
+    }
+}
+
+priv const PARAGRAPH: str = "One here. Two (really!)  Three\ngoes on. Four?\n\n"
+
+test "sentences read only the paragraphs around the cursor" {
+    let len = PARAGRAPH.len()
+    let middle = 1000 * len
+    let text = GuardedText {
+        whole: ChunkedText { text: PARAGRAPH.repeat(2000) },
+        start: middle - 3 * len,
+        end: middle + 4 * len
+    }
+    for offset in 0..len {
+        for count in [1u64, 3] {
+            let resolver = resolver_at(text, [], middle + offset)
+            assert resolver.resolve(.Sentence { backward: false }, count).is_some()
+            assert resolver.resolve(.Sentence { backward: true }, count).is_some()
+            assert resolver.text_object(.Inner, .Sentence, count).is_some()
+            assert resolver.text_object(.Around, .Sentence, count).is_some()
+        }
+    }
+}

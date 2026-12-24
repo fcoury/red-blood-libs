@@ -1,0 +1,177 @@
+// Emphasis matching and final backslash breaks from pulldown-cmark/parse.rs.
+namespace cmark
+
+@derive(Copy)
+priv struct InlineEl {
+    priv start: u64
+    priv count: u64
+    priv run_length: u64
+    priv c: u8
+    priv both: bool
+}
+
+priv struct InlineStack {
+    priv stack: Vec<InlineEl>
+    // Failed searches bound later ones by delimiter, flanking and length modulo three.
+    priv lower_bounds: [u64; 9]
+}
+
+// Stars and underscores each have three run-length bounds and one for close-only delimiters.
+priv const UNDERSCORE_NOT_BOTH: u64 = 0
+priv const ASTERISK_NOT_BOTH: u64 = 1
+priv const ASTERISK_BASE: u64 = 2
+priv const TILDES: u64 = 5
+priv const UNDERSCORE_BASE: u64 = 6
+
+priv fn handle_emphasis_and_hard_break(mut state: InlineState, source: str) {
+    let cursor = InlineCursor { current: state.tree.cur, previous: 0 }
+    while cursor.current != 0 {
+        let node = cursor.current
+        let body = state.tree.nodes[node].item.body
+        if body is .MaybeEmphasis(_, _, _) {
+            resolve_emphasis(mut state, source, mut cursor)
+            continue
+        }
+        if body is .HardBreak(true) && state.tree.nodes[node].next == 0 {
+            state.tree.nodes[node].item.body = .SynthesizeChar('\\')
+        }
+        advance_inline(state.tree, mut cursor)
+    }
+    pop_all_emphasis(mut state.inline_stack, mut state.tree)
+}
+
+priv fn resolve_emphasis(mut state: InlineState, source: str, mut cursor: InlineCursor) {
+    let item = state.tree.nodes[cursor.current].item
+    let .MaybeEmphasis(run_length, can_open, can_close) = item.body else {
+        assert false
+        return
+    }
+    let c = source.byte(item.start)
+    let both = can_open && can_close
+    let count = run_length
+    while can_close && count > 0 {
+        let .Some(opener) = find_match(mut state.inline_stack, mut state.tree, c, run_length, both)
+            else { break }
+        let matched = std.num.min(count, opener.count)
+        wrap_emphasis_match(mut state, mut cursor, opener, matched)
+        if opener.count > matched {
+            push_emphasis(mut state.inline_stack, InlineEl { count: opener.count - matched, ..opener })
+        }
+        count -= matched
+    }
+    if count == 0 { return }
+
+    let remaining = InlineEl { start: cursor.current, count, run_length, c, both }
+    if can_open {
+        push_emphasis(mut state.inline_stack, remaining)
+    } else {
+        unmatched_emphasis(mut state.tree, remaining)
+    }
+    cursor.current += count - 1
+    advance_inline(state.tree, mut cursor)
+}
+
+priv fn pop_all_emphasis(mut stack: InlineStack, mut tree: Tree) {
+    for element in stack.stack { unmatched_emphasis(mut tree, element) }
+    stack.stack.clear()
+    stack.lower_bounds = [0; 9]
+}
+
+priv fn get_lowerbound(stack: InlineStack, c: u8, count: u64, both: bool) -> u64 {
+    if c == '~' { return stack.lower_bounds[TILDES] }
+    let (base, not_both) = emphasis_bounds(c)
+    let mod3_lower = stack.lower_bounds[base + count % 3]
+    if both { mod3_lower } else { std.num.min(mod3_lower, stack.lower_bounds[not_both]) }
+}
+
+priv fn set_lowerbound(mut stack: InlineStack, c: u8, count: u64, both: bool, bound: u64) {
+    if c == '~' {
+        stack.lower_bounds[TILDES] = bound
+        return
+    }
+    let (base, not_both) = emphasis_bounds(c)
+    stack.lower_bounds[base + count % 3] = bound
+    if !both { stack.lower_bounds[not_both] = bound }
+}
+
+priv fn truncate_emphasis(mut stack: InlineStack, bound: u64) {
+    stack.stack.truncate(bound)
+    for lower in mut stack.lower_bounds {
+        if lower > bound { lower = bound }
+    }
+}
+
+priv fn find_match(
+    mut stack: InlineStack,
+    mut tree: Tree,
+    c: u8,
+    run_length: u64,
+    both: bool
+) -> Option<InlineEl> {
+    let lower = get_lowerbound(stack, c, run_length, both)
+    let index = stack.stack.len()
+    while index > lower {
+        index -= 1
+        let element = stack.stack[index]
+        if element.c != c || (c == '~' && run_length != element.run_length) { continue }
+        if (both || element.both) && (run_length + element.run_length) % 3 == 0
+            && run_length % 3 != 0 { continue }
+
+        for skipped in index + 1..stack.stack.len() {
+            unmatched_emphasis(mut tree, stack.stack[skipped])
+        }
+        truncate_emphasis(mut stack, index)
+        return .Some(element)
+    }
+    let bound = stack.stack.len()
+    set_lowerbound(mut stack, c, run_length, both, bound)
+    .None
+}
+
+priv fn trim_lower_bound(mut stack: InlineStack, index: u64) {
+    stack.lower_bounds[index] = std.num.min(stack.lower_bounds[index], stack.stack.len())
+}
+
+priv fn push_emphasis(mut stack: InlineStack, element: InlineEl) {
+    if element.c == '~' { trim_lower_bound(mut stack, TILDES) }
+    stack.stack.push(element)
+}
+
+/// Build nested nodes from the inside out using consecutive delimiter indices.
+priv fn wrap_emphasis_match(
+    mut state: InlineState,
+    mut cursor: InlineCursor,
+    opener: InlineEl,
+    count: u64
+) {
+    if cursor.previous != 0 { state.tree.nodes[cursor.previous].next = 0 }
+    let start = opener.start + opener.count
+    let outer = start - count
+    let end = cursor.current - 1
+    while start > outer {
+        let width = std.num.min(start - outer, 2)
+        let root = start - width
+        end += width
+        state.tree.nodes[root].item.body = if opener.c == '~' {
+            if state.options.strikethrough { .Strikethrough } else { .Text(false) }
+        } else if width == 2 { .Strong } else { .Emphasis }
+        state.tree.nodes[root].item.end = state.tree.nodes[end].item.end
+        state.tree.nodes[root].child = start
+        state.tree.nodes[root].next = 0
+        start = root
+    }
+    cursor.previous = outer
+    cursor.current = state.tree.nodes[end].next
+    state.tree.nodes[outer].next = cursor.current
+}
+
+priv fn emphasis_bounds(c: u8) -> (u64, u64) {
+    if c == '_' { (UNDERSCORE_BASE, UNDERSCORE_NOT_BOTH) }
+    else { (ASTERISK_BASE, ASTERISK_NOT_BOTH) }
+}
+
+priv fn unmatched_emphasis(mut tree: Tree, element: InlineEl) {
+    for index in element.start..element.start + element.count {
+        tree.nodes[index].item.body = .Text(false)
+    }
+}

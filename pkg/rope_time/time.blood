@@ -1,0 +1,105 @@
+// Times the rope on a file, as `speed` in tools/recorder/rope.rs does with Ropey. `tools/compare-rope` runs both.
+namespace rope_time
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(std.os.args()[0])?
+        measure_edits(text)?
+        measure_lookups(text)?
+    }
+}
+
+priv const EDITS: u64 = 10_000
+priv const LOOKUPS: u64 = 100_000
+
+priv fn measure_edits(text: str) needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    report("open", 1) { => rope.Rope.from_str(text).len_chars() }?
+    let document = rope.Rope.from_str(text)
+    report("copy to a string", 1) { => document.to_str().len() }?
+    report("edit anywhere", EDITS) { => edit_anywhere(document.clone()) }?
+    report("type in one place", EDITS) { => type_in_one_place(document.clone()) }?
+    // Ropey shares memory between copies, so there's nothing to compare this one with.
+    report("copy (no limit)", 1) { => document.clone().len_chars() }?
+    let edited = document.clone()
+    let random = Random { state: 3 }
+    for _ in 0..EDITS { edited.insert(random.below(edited.len_chars()), "x") }
+    report("copy an edited text to a string", 1) { => edited.to_str().len() }?
+}
+
+priv fn measure_lookups(text: str) needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let document = rope.Rope.from_str(text)
+    let lines = document.len_lines()
+    let chars = document.len_chars()
+    report("line to character", LOOKUPS) { => look_up(lines) { line => document.line_to_char(line) } }?
+    report("character to line", LOOKUPS) { => look_up(chars) { at => document.char_to_line(at) } }?
+    report("character to byte", LOOKUPS) { => look_up(chars) { at => document.char_to_byte(at) } }?
+    report("byte to character", LOOKUPS) { => look_up(document.len_bytes()) { at => document.byte_to_char(at) } }?
+    report("one character", LOOKUPS) { => look_up(chars) { at => code(document.char(at)) } }?
+    report("copy a line", LOOKUPS) { => look_up(lines) { line => document.line(line).to_str().len() } }?
+    report("walk all characters", chars) { => count_x(document) }?
+}
+
+@derive(Copy)
+priv struct Random {
+    priv state: u64
+}
+
+priv fn Random.below(mut random: Random, most: u64) -> u64 {
+    random.state = random.state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    (random.state >> 33) % most
+}
+
+priv fn edit_anywhere(move document: rope.Rope) -> u64 {
+    let random = Random { state: 1 }
+    for _ in 0..EDITS / 2 {
+        document.insert(random.below(document.len_chars()), "word\n")
+        let at = random.below(document.len_chars() - 5)
+        document.remove(at, at + 5)
+    }
+    document.len_chars()
+}
+
+priv fn type_in_one_place(move document: rope.Rope) -> u64 {
+    let middle = document.len_chars() / 2
+    for typed in 0..EDITS { document.insert(middle + typed, "x") }
+    document.len_chars()
+}
+
+priv fn look_up(most: u64, ask: (u64) -> u64) -> u64 {
+    let random = Random { state: 2 }
+    let sum: u64 = 0
+    for _ in 0..LOOKUPS { sum = sum.wrapping_add(ask(random.below(most))) }
+    sum
+}
+
+priv fn code(c: std.text.Char) -> u64 {
+    let value: u32 = c
+    value.to_u64()
+}
+
+priv fn count_x(document: rope.Rope) -> u64 {
+    let count: u64 = 0
+    let cursor = document.chars()
+    while cursor.next() is .Some(c) {
+        if c == 'x' { count += 1 }
+    }
+    count
+}
+
+/// Prints the best of seven runs. The sum of the answers is printed too, so that no work can be left out.
+priv fn report(
+    name: str,
+    count: u64,
+    run: () -> u64
+) needs { std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let best = std.u64.MAX
+    let seen: u64 = 0
+    for _ in 0..7 {
+        let start = std.sys.Clock.now()
+        seen = seen.wrapping_add(run())
+        best = std.num.min(best, std.sys.Clock.now() - start)
+    }
+    let tenths = best * 10 / count
+    std.sys.Stdio.write_out("$name: ${tenths / 10}.${tenths % 10} ns\n")?
+    std.sys.Stdio.eprintln("  $seen")
+}

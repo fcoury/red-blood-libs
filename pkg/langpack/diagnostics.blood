@@ -1,0 +1,67 @@
+// Query diagnostics from tree-sitter/reference/lib.rs, Query::new.
+namespace langpack
+
+priv fn query_error(
+    language: Language,
+    source: str,
+    code: u32,
+    offset: u64
+) -> QueryError needs { Runtime } {
+    let kind: QueryErrorKind = match code {
+        2 => .NodeType,
+        3 => .Field,
+        4 => .Capture,
+        5 => .Structure,
+        6 => .Language,
+        _ => .Syntax,
+    }
+    if kind is .Language {
+        let message = "Incompatible language version ${language.abi_version()}. Expected minimum 13, maximum 15"
+        return QueryError { row: 0, column: 0, offset: 0, message, kind }
+    }
+
+    // Rust counts one terminator byte even for CRLF and the last line.
+    let row: u64 = 0
+    let start: u64 = 0
+    let message = "Unexpected EOF"
+    let at: u64 = 0
+    while at < source.len() {
+        let newline = source.find_from("\n", at) ?? source.len()
+        let crlf = newline < source.len() && newline > at && source.byte(newline - 1) == '\r'
+        let last = if crlf { newline - 1 } else { newline }
+        let line: view str = source[at..last]
+        let end = start + line.len() + 1
+        if end > offset {
+            let indent = " ".repeat(offset - start)
+            message = "$line\n$indent^"
+            break
+        }
+        row += 1
+        start = end
+        at = newline + 1
+    }
+    if kind is .NodeType | .Field | .Capture { message = invalid_name(source, offset) }
+    QueryError { row, column: offset - start, offset, message, kind }
+}
+
+priv fn invalid_name(source: str, start: u64) -> str {
+    let quoted = start > 0 && source.byte(start - 1) == '"'
+    let escaped = false
+    let end = start
+    while end < source.len() {
+        let ch = std.text.decode_char(source, end)
+        if quoted {
+            if ch.c == '"' && !escaped { break }
+            escaped = ch.c == '\\' && !escaped
+        } else if ch.c != '_' && ch.c != '-' && !unicode.is_alphanumeric(ch.c) {
+            break
+        }
+        end += ch.len
+    }
+    let name: view str = source[start..end]
+    name.to_owned()
+}
+
+priv fn predicate_error(row: u64, move message: str) -> QueryError {
+    QueryError { kind: .Predicate, row, column: 0, offset: 0, message }
+}

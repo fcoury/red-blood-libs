@@ -1,0 +1,66 @@
+// Unix mouse protocols from vendor/crossterm/src/event/sys/unix/parse.rs.
+// All three encodings convert positions with report_coordinate.
+namespace tty
+
+/// Decimal rxvt report. Reject button codes below the bias of 32.
+priv fn parse_csi_rxvt_mouse(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    let (button, positions) = split_parameter(csi_parameters(buffer, 2)?, ';')
+    let biased = parse_decimal(button, std.u8.MAX.to_u32())?.to_u8()
+    if biased < 32 { fail InvalidEvent {} }
+    let (kind, modifiers) = parse_cb(biased - 32)?
+    let (column, row) = coordinate_pair(positions)?
+    .Some(.Event(.Mouse(MouseEvent { kind, column, row, modifiers })))
+}
+
+/// Six-byte X10 report. Subtract 32 from each coordinate with saturation.
+priv fn parse_csi_normal_mouse(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    if buffer.len() < 6 { return .None }
+    if buffer[3] < 32 { fail InvalidEvent {} }
+    let (kind, modifiers) = parse_cb(buffer[3] - 32)?
+    let column = report_coordinate((buffer[4].checked_sub(32) ?? 0).to_u16())
+    let row = report_coordinate((buffer[5].checked_sub(32) ?? 0).to_u16())
+    .Some(.Event(.Mouse(MouseEvent { kind, column, row, modifiers })))
+}
+
+/// SGR reports distinguish button release with a lowercase final m.
+priv fn parse_csi_sgr_mouse(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    let release = buffer.ends_with(b"m")
+    if !release && !buffer.ends_with(b"M") { return .None }
+    let (button, positions) = split_parameter(csi_parameters(buffer, 3)?, ';')
+    let cb = parse_decimal(button, std.u8.MAX.to_u32())?.to_u8()
+    let (kind, modifiers) = parse_cb(cb)?
+    let (column, row) = coordinate_pair(positions)?
+
+    // SGR identifies the released button by keeping its number and changing M to m.
+    if release && kind is .Down(button) { kind = .Up(button) }
+    .Some(.Event(.Mouse(MouseEvent { kind, column, row, modifiers })))
+}
+
+/// Decode the packed button, motion, scroll and modifier bits.
+priv fn parse_cb(cb: u8) -> (MouseEventKind, KeyModifiers) fails { InvalidEvent } {
+    // Bits 0, 1, 6 and 7 encode the button. Bits 2 through 4 are Shift,
+    // Alt and Control, followed by the motion bit.
+    let button_number = (cb & 0x03) | ((cb & 0xc0) >> 4)
+    let dragging = cb & 0x20 != 0
+    let kind: MouseEventKind = match (button_number, dragging) {
+        (0, false) => .Down(.Left),
+        (1, false) => .Down(.Middle),
+        (2, false) => .Down(.Right),
+        (0, true) => .Drag(.Left),
+        (1, true) => .Drag(.Middle),
+        (2, true) => .Drag(.Right),
+        (3, false) => .Up(.Left),
+        (3, true) | (4, true) | (5, true) => .Moved,
+        (4, false) => .ScrollUp,
+        (5, false) => .ScrollDown,
+        (6, false) => .ScrollLeft,
+        (7, false) => .ScrollRight,
+        _ => fail InvalidEvent {},
+    }
+
+    let modifiers = KeyModifiers.NONE
+    modifiers.set(KeyModifiers.SHIFT, cb & 4 != 0)
+    modifiers.set(KeyModifiers.ALT, cb & 8 != 0)
+    modifiers.set(KeyModifiers.CONTROL, cb & 16 != 0)
+    (kind, modifiers)
+}

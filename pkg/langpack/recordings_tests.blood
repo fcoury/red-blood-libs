@@ -1,0 +1,391 @@
+// Replay tools/recorder/crates/src/syntax.rs against tree-sitter 0.25.10.
+// Run from the workspace root. Only this test builds the native grammars.
+namespace langpack
+
+priv const FIXTURES: str = "pkg/langpack/fixtures"
+priv const EDITS_PER_TREE: u64 = 60
+priv const GRAMMARS: [str; 5] = ["rust", "python", "json", "markdown", "markdown_inline"]
+
+@derive(std.Json)
+priv struct InitialTree {
+    priv language: str
+    priv text: str
+    priv tree: Vec<str>
+}
+
+@derive(std.Json)
+priv struct RecordedEdit {
+    priv start: u32
+    priv end: u32
+    priv new_text: str
+    priv hash: str
+    priv lookups: Vec<Lookup>
+}
+
+@derive(std.Json)
+priv struct Lookup {
+    priv start: u32
+    priv end: u32
+    priv found: Option<Vec<Option<str>>>
+}
+
+@derive(std.Json)
+priv struct RecordedQuery {
+    priv language: str
+    priv text: str
+    priv query: str
+    priv bytes: Option<Vec<u32>>
+    priv rows: Option<Vec<u32>>
+    priv limit: Option<u32>
+    priv stop: bool
+    priv error: Option<RecordedError>
+    priv captures: Option<Vec<str>>
+    priv patterns: Option<Vec<RecordedPattern>>
+    priv matches: Option<Vec<std.json.Value>>
+    priv exceeded: Option<bool>
+}
+
+@derive(std.Json)
+priv struct RecordedError {
+    priv kind: str
+    priv row: u64
+    priv column: u64
+    priv offset: u64
+    priv message: str
+    priv shown: str
+}
+
+@derive(std.Json)
+priv struct RecordedPattern {
+    priv settings: Vec<std.json.Value>
+    priv conditions: Vec<std.json.Value>
+    priv others: Vec<std.json.Value>
+}
+
+@derive(Copy)
+priv struct Totals {
+    priv trees: u64 = 0
+    priv edits: u64 = 0
+    priv lookups: u64 = 0
+    priv queries: u64 = 0
+    priv errors: u64 = 0
+    priv matches: u64 = 0
+    priv differences: u64 = 0
+}
+
+test "tree-sitter agrees with every recorded tree, edit, lookup and query" {
+    provide { std.sys.Host, Runtime } {
+        let languages = recorded_languages()?
+        let totals = Totals {}
+        let lines = std.sys.Fs.read_text(std.path.join(FIXTURES, "trees.jsonl"))?.lines()
+        assert lines.len() == GRAMMARS.len() * (1 + EDITS_PER_TREE)
+        for i in 0..GRAMMARS.len() {
+            let at = i * (1 + EDITS_PER_TREE)
+            let first = std.json.decode<InitialTree>(lines[at])?
+            assert first.language == GRAMMARS[i]
+            let language = languages.get(first.language)?
+            check_tree(mut totals, language, first, lines[at + 1..at + 1 + EDITS_PER_TREE])?
+        }
+
+        for line in std.sys.Fs.read_text(std.path.join(FIXTURES, "queries.jsonl"))?.lines() {
+            let case = std.json.decode<RecordedQuery>(line)?
+            check_query(mut totals, languages.get(case.language)?, case)?
+        }
+        assert totals.trees == 5
+        assert totals.edits == 300
+        assert totals.lookups == 1200
+        assert totals.queries == 139
+        assert totals.errors == 24
+        assert totals.matches == 2246
+        assert totals.differences == 0
+    }
+}
+
+// Both Markdown entry points belong to the same grammar distribution.
+// Loading pins the library so the temporary file can be unlinked on POSIX.
+priv fn recorded_languages() -> Map<str, Language>
+    needs { std.sys.Fs, std.sys.Process, Runtime }
+    fails { std.sys.IoError, std.sys.Nonzero, LoadError }
+{
+    let dir = std.r#test.TempDir.new_in(std.path.resolve("pkg/langpack")?, "grammars")?
+    defer std.r#test.TempDir.close_quiet(move dir)
+    let pack = dir.join("languages.so")?
+    let build = std.sys.command("clang")
+    build.args = ["-shared", "-fPIC", "-std=gnu11", "-o", pack.clone()]
+    build.timeout_ns = 30_000_000_000
+    for name in GRAMMARS {
+        let folder = match name {
+            "markdown" => "markdown/tree-sitter-markdown",
+            "markdown_inline" => "markdown/tree-sitter-markdown-inline",
+            _ => name.clone(),
+        }
+        let src = std.path.join("third_party/grammars", folder)
+        build.args.push(std.path.join(src, "src/parser.c"))
+        if name != "json" { build.args.push(std.path.join(src, "src/scanner.c")) }
+    }
+    let _ = std.sys.Process.run(build)?
+    let languages: Map<str, Language> = []
+    for name in GRAMMARS {
+        languages.insert(name.clone(), Language.load(pack, "tree_sitter_$name")?)
+    }
+    languages
+}
+
+priv fn recorded_text(file: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(std.path.join(std.path.join(FIXTURES, "texts"), file))?
+}
+
+priv fn check_tree(
+    mut totals: Totals,
+    language: Language,
+    first: InitialTree,
+    edits: [str]
+) needs { Runtime, std.sys.Fs } fails { std.sys.IoError, std.Malformed, ParseError, std.json.Bad } {
+    let text = recorded_text(first.text)?
+    let parser = Parser.new(language)
+    defer Parser.close(move parser)
+    let tree = parser.parse(text, .None, .None)?
+    defer Tree.close(move tree)
+    compare(mut totals, first.language, tree_lines(tree.root_node()), first.tree)
+    totals.trees += 1
+
+    for i in 0..edits.len() {
+        let edit = std.json.decode<RecordedEdit>(edits[i])?
+        let label = "${first.language} edit ${i + 1}"
+        tree.edit(replace_text(mut text, edit))
+        let next = parser.parse(text, .Some(tree), .None)?
+        Tree.close(move std.mem.replace(mut tree, move next))
+        totals.edits += 1
+
+        let root = tree.root_node()
+        compare(mut totals, "$label hash", tree_hash(tree_lines(root)), edit.hash)
+        check_lookups(mut totals, label, root, edit.lookups)
+    }
+}
+
+priv fn check_lookups(mut totals: Totals, label: str, root: Node, lookups: Vec<Lookup>) needs { Runtime } {
+    assert lookups.len() == 4
+    for look in lookups {
+        let place = "$label bytes ${look.start}..${look.end}"
+        compare(mut totals, place, relatives(root, look), look.found)
+        totals.lookups += 1
+    }
+}
+
+priv fn replace_text(mut text: str, edit: RecordedEdit) -> InputEdit {
+    let start_position = point_at(text, edit.start)
+    let old_end_position = point_at(text, edit.end)
+    let new_end_byte = edit.start + edit.new_text.len().to_u32()
+    text = "${text[..edit.start]}${edit.new_text}${text[edit.end..]}"
+    InputEdit {
+        start_byte: edit.start, old_end_byte: edit.end, new_end_byte,
+        start_position, old_end_position, new_end_position: point_at(text, new_end_byte)
+    }
+}
+
+priv fn tree_hash(lines: Vec<str>) -> str {
+    let text = std.text.join(lines, "\n")
+    let hash: u64 = 0xcbf29ce484222325
+    for i in 0..text.len() {
+        hash = (hash ^ text.byte(i).to_u64()).wrapping_mul(0x100000001b3)
+    }
+    std.text.fmt_hex_u64(hash, 16)
+}
+
+priv fn tree_lines(root: Node) -> Vec<str> needs { Runtime } {
+    let cursor = root.walk()
+    defer TreeCursor.close(move cursor)
+    let lines: Vec<str> = []
+    let depth: u64 = 0
+    loop {
+        let field = if cursor.field_name() is .Some(name) { "$name: " } else { "" }
+        let node = cursor.node()
+        let range = node.range()
+        let a = range.start_position
+        let b = range.end_position
+        let indent = " ".repeat(depth)
+        lines.push("$indent$field${show_node(node)} ${a.row}:${a.column}-${b.row}:${b.column}")
+        if cursor.goto_first_child() {
+            depth += 1
+            continue
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() { return lines }
+            depth -= 1
+        }
+    }
+}
+
+priv fn show_node(node: Node) -> str needs { Runtime } {
+    let info = node.info()
+    let kind = if info.named { info.kind.clone() } else { std.json.encode(info.kind) }
+    let range = node.range()
+    let shown = "$kind ${range.start_byte}-${range.end_byte}"
+    if info.missing { shown.push(" missing") }
+    if info.extra { shown.push(" extra") }
+    if info.has_error { shown.push(" error") }
+    shown
+}
+
+priv fn show_relative(node: Option<Node>) -> Option<str> needs { Runtime } {
+    if node is .Some(n) { .Some(show_node(n)) } else { .None }
+}
+
+priv fn relatives(root: Node, look: Lookup) -> Option<Vec<Option<str>>> needs { Runtime } {
+    let .Some(n) = root.named_descendant_for_byte_range(look.start, look.end) else { return .None }
+    let last = n.info().child_count.wrapping_sub(1)
+    .Some([
+        .Some(show_node(n)), show_relative(n.parent()),
+        show_relative(n.child(0)), show_relative(n.child(last)),
+        show_relative(n.next_sibling()), show_relative(n.prev_named_sibling()),
+        show_relative(n.child_by_field_name("name")), show_relative(n.child_by_field_name("body"))
+    ])
+}
+
+priv fn check_query(
+    mut totals: Totals,
+    language: Language,
+    case: RecordedQuery
+) needs { Runtime, std.sys.Fs } fails { std.sys.IoError, std.Malformed, ParseError } {
+    totals.queries += 1
+    let label = "${case.language} query ${totals.queries}"
+    let result = try Query.new(language, case.query)
+    match move result {
+        .Err(error) => {
+            totals.errors += 1
+            compare(mut totals, "$label error", Option.Some(record_error(error)), case.error)
+        },
+        .Ok(query) => {
+            let query = move query
+            defer Query.close(move query)
+            if case.error.is_some() {
+                compare(mut totals, "$label error", Option<RecordedError>.None, case.error)
+                return
+            }
+            query.metadata { names, patterns =>
+                let captures = [name.clone() for name in names]
+                let recorded = [record_pattern(p) for p in patterns]
+                compare(mut totals, "$label names", Option.Some(captures), case.captures)
+                compare(mut totals, "$label patterns", Option.Some(recorded), case.patterns)
+            }
+            check_matches(mut totals, label, language, query, case)?
+        },
+    }
+}
+
+priv fn check_matches(
+    mut totals: Totals,
+    label: str,
+    language: Language,
+    query: view Query,
+    case: RecordedQuery
+) needs { Runtime, std.sys.Fs } fails { std.sys.IoError, std.Malformed, ParseError } {
+    let text = recorded_text(case.text)?
+    let parser = Parser.new(language)
+    defer Parser.close(move parser)
+    let tree = parser.parse(text, .None, .None)?
+    defer Tree.close(move tree)
+    let options = QueryOptions {
+        bytes: recorded_range(case.bytes),
+        rows: recorded_range(case.rows),
+        match_limit: case.limit,
+        timeout_micros: if case.stop { .Some(0) } else { .None }
+    }
+    let cursor = QueryCursor.new()
+    let matches: Vec<std.json.Value> = []
+    let status = cursor.matches(query, tree.root_node(), text, options) { found =>
+        matches.push(record_match(found))
+        true
+    }
+    totals.matches += matches.len()
+    compare(mut totals, "$label matches", Option.Some(matches), case.matches)
+    compare(mut totals, "$label exceeded", Option.Some(status.exceeded), case.exceeded)
+}
+
+priv fn recorded_range(range: Option<Vec<u32>>) -> Option<(u32, u32)> {
+    let .Some(pair) = range else { return .None }
+    assert pair.len() == 2
+    .Some((pair[0], pair[1]))
+}
+
+priv fn record_error(error: QueryError) -> RecordedError {
+    let kind = match error.kind {
+        .Syntax => "Syntax",
+        .NodeType => "NodeType",
+        .Field => "Field",
+        .Capture => "Capture",
+        .Structure => "Structure",
+        .Predicate => "Predicate",
+        .Language => "Language",
+    }
+    RecordedError {
+        kind, row: error.row, column: error.column, offset: error.offset,
+        message: error.message.clone(), shown: error.shown()
+    }
+}
+
+priv fn number(n: u32) -> std.json.Value { std.json.Value.from_u64(n.to_u64()) }
+
+priv fn record_match(found: QueryMatch) -> std.json.Value {
+    let captures = std.buf.new<std.json.Value>()
+    for i in 0..found.capture_count() {
+        let capture = found.capture(i)
+        let range = capture.node.range()
+        captures.push(list([number(capture.index), number(range.start_byte), number(range.end_byte)]))
+    }
+    list([number(found.pattern_index), .List(captures)])
+}
+
+priv fn record_pattern(pattern: Pattern) -> RecordedPattern {
+    let conditions: Vec<std.json.Value> = []
+    for condition in pattern.conditions {
+        conditions.push(list([record_property(condition.0), .Bool(condition.1)]))
+    }
+    RecordedPattern {
+        settings: [record_property(p) for p in pattern.settings],
+        conditions,
+        others: [record_predicate(p) for p in pattern.others]
+    }
+}
+
+priv fn record_property(p: QueryProperty) -> std.json.Value {
+    let value: std.json.Value = if p.value is .Some(text) { .Str(text.clone()) } else { .Null }
+    let capture: std.json.Value = if p.capture_id is .Some(id) { number(id) } else { .Null }
+    list([.Str(p.key.clone()), value, capture])
+}
+
+priv fn record_predicate(p: QueryPredicate) -> std.json.Value {
+    let args = std.buf.new<std.json.Value>()
+    for arg in p.args {
+        args.push(match arg {
+            .Capture(id) => number(id),
+            .String(text) => .Str(text.clone()),
+        })
+    }
+    list([.Str(p.operator.clone()), .List(args)])
+}
+
+// Compare the full values. Print a window around the first differing byte
+// so a late mismatch in a large tree or capture list is visible.
+priv fn compare<T: std.Json>(mut totals: Totals, label: str, actual: T, expected: T) {
+    let a = std.json.encode(actual)
+    let b = std.json.encode(expected)
+    if a == b { return }
+    totals.differences += 1
+    if totals.differences > 5 { return }
+    let at: u64 = 0
+    while at < a.len() && at < b.len() && a.byte(at) == b.byte(at) { at += 1 }
+    let _ = dbg("$label at byte $at, got ${window(a, at)}, expected ${window(b, at)}")
+}
+
+priv fn window(text: str, at: u64) -> view str from { text } {
+    let start = text.floor_char_boundary(at.saturating_sub(32))
+    let end = text.floor_char_boundary(std.num.min(at + 96, text.len()))
+    text[start..end]
+}
+
+priv fn list(move items: Vec<std.json.Value>) -> std.json.Value {
+    let values = std.buf.new<std.json.Value>()
+    for item in move items { values.push(move item) }
+    .List(values)
+}

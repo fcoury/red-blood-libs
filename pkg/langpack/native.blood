@@ -1,0 +1,119 @@
+// Private ABI records shared with c/langpack.h, from tree-sitter/include/tree_sitter/api.h.
+namespace langpack
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawNode {
+    priv context: [u32; 4] = [0; 4]
+    priv id: u64
+    priv range: Range
+}
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawCapture { priv node: RawNode, priv index: u32 }
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawMatch { priv pattern: u32, priv first: u32, priv count: u32 }
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawChunk { priv address: u64, priv start: u32, priv length: u32 }
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawStep { priv kind: u32, priv value_id: u32 }
+
+@repr(C)
+@derive(Copy, Default)
+priv struct RawOptions {
+    priv flags: u32
+    priv byte_start: u32
+    priv byte_end: u32
+    priv row_start: u32
+    priv row_end: u32
+    priv match_limit: u32
+    priv timeout_micros: u64
+}
+
+// Ownership, slice capacities and result codes are specified in c/langpack.h.
+// Only Runtime is exported. In particular no caller can import a raw handle.
+priv shareable extern service Native {
+    fn load(
+        bundled: u32,
+        path: [u8],
+        symbol: [u8],
+        mut error: u32,
+        mut abi: u32,
+        mut diagnostic: u64
+    ) -> u64 = "lp_load"
+    fn diagnostic_text(diagnostic: u64, mut out: [u8]) -> u64 = "lp_diagnostic_text"
+    fn diagnostic_delete(diagnostic: u64) = "lp_diagnostic_delete"
+    fn abi(language: u64) -> u32 = "lp_abi"
+
+    fn parser_new(language: u64) -> u64 = "lp_parser_new"
+    fn parser_delete(parser: u64) = "lp_parser_delete"
+    fn chunk_init(bytes: [u8], start: u32, mut out: RawChunk) = "lp_chunk_init"
+    fn parse(
+        parser: u64,
+        old: u64,
+        chunks: [RawChunk],
+        timed: u32,
+        timeout_micros: u64
+    ) -> u64 = "lp_parse"
+
+    fn tree_copy(tree: u64) -> u64 = "lp_tree_copy"
+    fn tree_edit(tree: u64, edit: InputEdit) = "lp_tree_edit"
+    fn tree_delete(tree: u64) = "lp_tree_delete"
+    fn root(tree: u64, mut out: RawNode) = "lp_root"
+    fn info(
+        tree: u64,
+        node: RawNode,
+        mut flags: u32,
+        mut children: u32,
+        mut kind: [u8]
+    ) -> u64 = "lp_info"
+    fn relative(
+        tree: u64,
+        node: RawNode,
+        relation: u32,
+        a: u32,
+        b: u32,
+        field: [u8],
+        mut out: RawNode
+    ) -> u32 = "lp_relative"
+
+    fn walk_new(tree: u64, node: RawNode) -> u64 = "lp_walk_new"
+    fn walk_node(cursor: u64, mut out: RawNode) = "lp_walk_node"
+    fn walk_field(cursor: u64, mut out: [u8]) -> u64 = "lp_walk_field"
+    fn walk_move(cursor: u64, direction: u32) -> u32 = "lp_walk_move"
+    fn walk_delete(cursor: u64) = "lp_walk_delete"
+
+    fn query_new(language: u64, source: [u8], mut error: u32, mut offset: u32) -> u64 = "lp_query_new"
+    fn query_counts(query: u64, mut patterns: u32, mut captures: u32, mut strings: u32) = "lp_query_counts"
+    fn query_text(query: u64, kind: u32, index: u32, mut out: [u8]) -> u64 = "lp_query_text"
+    fn query_steps(query: u64, pattern: u32, mut start: u32, mut out: [RawStep]) -> u32 = "lp_query_steps"
+    fn query_delete(query: u64) = "lp_query_delete"
+
+    fn run_new(query: u64, tree: u64, node: RawNode, options: RawOptions) -> u64 = "lp_run_new"
+    fn run_batch(
+        run: u64,
+        mut matches: [RawMatch],
+        mut captures: [RawCapture],
+        mut needed: u32
+    ) -> u32 = "lp_run_batch"
+    fn run_delete(run: u64) -> u32 = "lp_run_delete"
+}
+
+// Most grammar names fit on the stack. The ABI returns the required
+// length without truncating, or MAX for a missing cursor field.
+priv fn native_text(read: (mut [u8]) -> u64) -> str {
+    let short: [u8; 64] = [0; 64]
+    let n = read(mut short)
+    if n == std.u64.MAX { return "" }
+    if n <= short.len() { return std.text.from_utf8_lossy(short[..n]) }
+    let long = Vec.filled(n, 0u8)
+    assert read(mut long.slice_mut(0, n)) == n
+    std.text.from_utf8_lossy(long)
+}

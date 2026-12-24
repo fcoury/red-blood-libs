@@ -1,0 +1,1532 @@
+{"text":"{","stripped":"{"}
+{"text":"}","stripped":"}"}
+{"text":"[1, 2]","stripped":"[1, 2]"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"\"a // b\"","stripped":"\"a // b\""}
+{"text":"\"/* c */\"","stripped":"\"/* c */\""}
+{"text":"\"\\\"\"","stripped":"\"\\\"\""}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"\"","stripped":null}
+{"text":"\\","stripped":"\\"}
+{"text":":","stripped":":"}
+{"text":",","stripped":","}
+{"text":" ","stripped":" "}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":"\u000d\u000a","stripped":"\u000d\u000a"}
+{"text":"// line\u000a","stripped":"       \u000a"}
+{"text":"// no end","stripped":"         "}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"#","stripped":" "}
+{"text":"/* block */","stripped":"           "}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":"/*","stripped":null}
+{"text":"*/","stripped":null}
+{"text":"/","stripped":null}
+{"text":"//","stripped":"  "}
+{"text":"/**/","stripped":"    "}
+{"text":"/***/","stripped":"     "}
+{"text":"*","stripped":"*"}
+{"text":"é","stripped":"é"}
+{"text":"世","stripped":"世"}
+{"text":"true","stripped":"true"}
+{"text":"1.5e3","stripped":"1.5e3"}
+{"text":"*\"text\":/* two\u000alines */\"text\"1.5e3","stripped":"*\"text\":               \"text\"1.5e3"}
+{"text":"/**//**//* block */","stripped":"                   "}
+{"text":"\"\"/* c */\"\"\\\"\"\\","stripped":"\"\"       \"\"\\\"\"\\"}
+{"text":"*\"\\\\\"//\"/* c */\"true*#","stripped":"*\"\\\\\"                 "}
+{"text":"*,/* block */\u000a\"\\\"\"\u000a","stripped":"*,           \u000a\"\\\"\"\u000a"}
+{"text":"1.5e3\"\\\\\"\\//","stripped":"1.5e3\"\\\\\"\\  "}
+{"text":"// line\u000a/* two\u000alines */,1.5e3/*é\"\\\"\"","stripped":null}
+{"text":"# hash\u000a\u000a/**/\"/* c */\"/***/\u000a/***/","stripped":"      \u000a\u000a    \"/* c */\"     \u000a     "}
+{"text":"/*#\\// line\u000a[1, 2]","stripped":null}
+{"text":"世*\"\\\"\"/**//*\"text\"\"text\"/* block */}","stripped":"世*\"\\\"\"                             }"}
+{"text":"*\"a // b\":","stripped":"*\"a // b\":"}
+{"text":"true世é","stripped":"true世é"}
+{"text":"*/*,\"a // b\"/\"/* c */\"","stripped":null}
+{"text":"世,é\"/*1.5e3\"text\"*","stripped":null}
+{"text":"// no end\\/**/// line\u000a# hash\u000a\"\\\"\"1.5e3# hash\u000a","stripped":"                     \u000a      \u000a\"\\\"\"1.5e3      \u000a"}
+{"text":"/*// no end:#","stripped":null}
+{"text":"/* two\u000alines */# hash\u000a","stripped":"                     \u000a"}
+{"text":"# hash\u000a /* two\u000alines */\u000d\u000a/***/\"/* c */\"\"}","stripped":null}
+{"text":"\u000a\"\\\"\"/","stripped":null}
+{"text":",","stripped":","}
+{"text":"/*}\"text\"1.5e3\"\"\\\"\"","stripped":null}
+{"text":"/***///\"a // b\"\"\\\"\"\"\\\\\"\"text\"//世","stripped":"                                  "}
+{"text":"/**/\"a // b\"\"\\\\\"é","stripped":"    \"a // b\"\"\\\\\"é"}
+{"text":",true:# hash\u000a*/ \"\\\\\"{1.5e3","stripped":null}
+{"text":"1.5e3/*{\u000a[1, 2]:é// no end","stripped":null}
+{"text":"世","stripped":"世"}
+{"text":"///* block */# /* two\u000alines *//* block */[1, 2]:*/","stripped":"                     \u000alines *                     "}
+{"text":"/**/\u000a\",/* }}","stripped":null}
+{"text":"\"\\\"\"/**/[1, 2]","stripped":"\"\\\"\"    [1, 2]"}
+{"text":"/* block */*/1.5e3trueé{}","stripped":null}
+{"text":"étrue#\"\\\\\"//\"a // b\"#\"/* two\u000alines */","stripped":null}
+{"text":"\"a // b\"\\/* two\u000alines */# hash\u000a","stripped":"\"a // b\"\\                     \u000a"}
+{"text":"// no end:{\"a // b\"// line\u000a\"text\"","stripped":"                          \u000a\"text\""}
+{"text":"[1, 2]},/**/:","stripped":"[1, 2]},    :"}
+{"text":",","stripped":","}
+{"text":"true世,*/\\ ","stripped":null}
+{"text":"://**/{\u000d\u000a世}*/","stripped":null}
+{"text":"{","stripped":"{"}
+{"text":"{","stripped":"{"}
+{"text":"\"/* c */\"1.5e3true,\"\\\"\"\"text\"/* block *//","stripped":null}
+{"text":",{\u000d\u000a","stripped":",{\u000d\u000a"}
+{"text":"\"\\\\\"\u000a,true\"a // b\"# hash\u000a/* two\u000alines *//*/* block */","stripped":"\"\\\\\"\u000a,true\"a // b\"      \u000a                            "}
+{"text":"#é/*// line\u000a//}","stripped":"            \u000a   "}
+{"text":"\"text\"/* block *//* block */\"text\"*:/{[1, 2]","stripped":null}
+{"text":"{\u000a","stripped":"{\u000a"}
+{"text":"\"/* c */\"*//**/:// line\u000a/","stripped":null}
+{"text":"{}\"/* c */\"\"\\\"\"\"a // b\"\"text\"}//\"","stripped":"{}\"/* c */\"\"\\\"\"\"a // b\"\"text\"}   "}
+{"text":"*/\"}","stripped":null}
+{"text":"1.5e3[1, 2]1.5e3// no end,\"/* c */\"/* two\u000alines */// no end\u000a","stripped":"1.5e3[1, 2]1.5e3                         \u000alines *          \u000a"}
+{"text":"\"\\\"\"\"/* c */\"\"a // b\"\"\\\"\"","stripped":"\"\\\"\"\"/* c */\"\"a // b\"\"\\\"\""}
+{"text":"\"\\\\\"/* block */:/* block */","stripped":"\"\\\\\"           :           "}
+{"text":"/* two\u000alines */\"\\\"\"1.5e3\"\\\\\"\"/* c */\"/* block */**/","stripped":null}
+{"text":":/true\u000d\u000a\u000a/}","stripped":null}
+{"text":"\"text\"**","stripped":"\"text\"**"}
+{"text":"/* block */*","stripped":"           *"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"\"世\"true/**/\"","stripped":null}
+{"text":"\u000a\u000d\u000a/***/# hash\u000a世//\"text\"//","stripped":"\u000a\u000d\u000a           \u000a世          "}
+{"text":"\"\\\\\"// line\u000a","stripped":"\"\\\\\"       \u000a"}
+{"text":"/* two\u000alines *//**/\"\\\"\"*///**/\"","stripped":"                   \"\\\"\"*       "}
+{"text":"\"text\":[1, 2]\"text\"}","stripped":"\"text\":[1, 2]\"text\"}"}
+{"text":"# hash\u000a[1, 2][1, 2] \"\\\"\"\u000d\u000a\"/* two\u000alines */","stripped":null}
+{"text":"}/* two\u000alines */\\","stripped":"}               \\"}
+{"text":"\"*","stripped":null}
+{"text":"\"/* c */\"","stripped":"\"/* c */\""}
+{"text":"[1, 2]\u000a#/**//***/","stripped":"[1, 2]\u000a          "}
+{"text":",\"\\\\\"{true*","stripped":",\"\\\\\"{true*"}
+{"text":"\\\u000a 1.5e3// no end/***/","stripped":"\\\u000a 1.5e3              "}
+{"text":"\\世1.5e3// line\u000aé","stripped":"\\世1.5e3       \u000aé"}
+{"text":"/***//,,\"\\\"\"世","stripped":null}
+{"text":"/*# hash\u000a/**/# hash\u000aé","stripped":"                   \u000aé"}
+{"text":"\"true1.5e3/*/* two\u000alines */// line\u000a/*/**/,","stripped":null}
+{"text":"\u000d\u000a\"/**//***///{\u000d\u000a/* block */","stripped":null}
+{"text":"/***/","stripped":"     "}
+{"text":"}","stripped":"}"}
+{"text":"\"\\\\\"//**/","stripped":"\"\\\\\"     "}
+{"text":"**1.5e3/***/","stripped":"**1.5e3     "}
+{"text":"\"a // b\"//é[1, 2]/// no end{","stripped":"\"a // b\"                     "}
+{"text":"/***/true// no end//*/* block */// no end","stripped":"     true                                "}
+{"text":"/{\"a // b\"","stripped":null}
+{"text":"/**/","stripped":"    "}
+{"text":"/\u000d\u000a}# hash\u000a/*[1, 2]1.5e3/*","stripped":null}
+{"text":",*///","stripped":",*   "}
+{"text":"*//***/# hash\u000a/*","stripped":null}
+{"text":"/***//***/\"\\\\\"// line\u000a*/\"\\\"\"","stripped":null}
+{"text":":# hash\u000atrue\u000a\"/* c */\"*/\"/* c */\"","stripped":null}
+{"text":":// line\u000a\"\\\"\"true","stripped":":       \u000a\"\\\"\"true"}
+{"text":"*/// line\u000a//é","stripped":"*        \u000a    "}
+{"text":"/* two\u000alines *//*\"\\\"\"\"text\"\"/* c */\"/[1, 2]/***/\"\\\"\"","stripped":"                                   \"/[1, 2]/***/\"\\\"\""}
+{"text":"//{# hash\u000a\"//世,true/*","stripped":null}
+{"text":"**,\"\\\"\"*/*é世","stripped":null}
+{"text":":","stripped":":"}
+{"text":"/# hash\u000a\"\\","stripped":null}
+{"text":"# hash\u000a:","stripped":"      \u000a:"}
+{"text":"\"/* c */\"\\世\\:","stripped":"\"/* c */\"\\世\\:"}
+{"text":"\"\\\\\"# hash\u000a\\\"/* c */\"#\u000a\"/* c */\":#","stripped":"\"\\\\\"      \u000a\\\"/* c */\" \u000a\"/* c */\": "}
+{"text":"/* block */*/\u000d\u000a\"\\\\\"","stripped":null}
+{"text":"#\u000a\"text\"\"\\\\\"{/***/\"\\\"\"","stripped":" \u000a\"text\"\"\\\\\"{     \"\\\"\""}
+{"text":"世1.5e3[1, 2]#","stripped":"世1.5e3[1, 2] "}
+{"text":",","stripped":","}
+{"text":"\"a // b\"\u000d\u000a/* two\u000alines */\"\\\\\"[1, 2]{/**/[1, 2]*/","stripped":null}
+{"text":"/\"text\"/* two\u000alines */é","stripped":null}
+{"text":"\"\\\"\"\"/* c */\"// line\u000a *# hash\u000a","stripped":"\"\\\"\"\"/* c */\"       \u000a *      \u000a"}
+{"text":"true#//","stripped":"true   "}
+{"text":"/*","stripped":null}
+{"text":"/世*/**//**/é:\u000a","stripped":null}
+{"text":" /* two\u000alines */,{ \"{#","stripped":null}
+{"text":"/***//**/true","stripped":"         true"}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"\"text\"\\","stripped":"\"text\"\\"}
+{"text":"/\"/* c */\"","stripped":null}
+{"text":"\u000d\u000a\"a // b\"/**/","stripped":"\u000d\u000a\"a // b\"    "}
+{"text":"{// line\u000a# hash\u000a/***/:\\{\u000a","stripped":"{       \u000a      \u000a     :\\{\u000a"}
+{"text":"\"{\"text\"","stripped":null}
+{"text":"//\u000a1.5e3\"\\\"\"*/true","stripped":null}
+{"text":"\\\"\\\"\",\"\\\\\"","stripped":"\\\"\\\"\",\"\\\\\""}
+{"text":"\"/* c */\"\"a // b\",truetrue\"[1, 2]\"text\"//","stripped":null}
+{"text":"{,\\/**/// no end\"\\\\\"\"/* c */\"/*","stripped":"{,\\                            "}
+{"text":"{:1.5e3/","stripped":null}
+{"text":"# hash\u000a/* block */\"text\"é","stripped":"      \u000a           \"text\"é"}
+{"text":"\"\\\\\"[1, 2]\"\"\\\\\"// no end}#世","stripped":null}
+{"text":"/***//* block *//*\u000d\u000a\u000a[1, 2]\"\\\\\"","stripped":null}
+{"text":"[1, 2]\"\\\\\"/* two\u000alines *///,\u000a\u000d\u000a","stripped":"[1, 2]\"\\\\\"                  \u000a\u000d\u000a"}
+{"text":",true\u000d\u000a\\","stripped":",true\u000d\u000a\\"}
+{"text":"é{,[1, 2]// no end///","stripped":"é{,[1, 2]            "}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":" ","stripped":" "}
+{"text":"/* two\u000alines */世","stripped":"               世"}
+{"text":"# hash\u000a//# hash\u000atrue","stripped":"      \u000a        \u000atrue"}
+{"text":"\"//\u000d\u000a","stripped":null}
+{"text":"}/**//**/#[1, 2]1.5e3true","stripped":"}                        "}
+{"text":"\u000d\u000a*//***/{/","stripped":"\u000d\u000a*        "}
+{"text":"/***/\"","stripped":null}
+{"text":"/**/*# hash\u000a[1, 2]\"","stripped":null}
+{"text":"[1, 2]true\\,é# hash\u000a","stripped":"[1, 2]true\\,é      \u000a"}
+{"text":"{","stripped":"{"}
+{"text":"// line\u000aé {/* two\u000alines */# hash\u000a\\/* two\u000alines */","stripped":"       \u000aé {                     \u000a\\               "}
+{"text":"世\"a // b\"\"text\"\u000d\u000a,é#","stripped":"世\"a // b\"\"text\"\u000d\u000a,é "}
+{"text":"::","stripped":"::"}
+{"text":"// line\u000a/***/// no end世\u000d\u000a*","stripped":"       \u000a                  \u000a*"}
+{"text":"/////* block *//**//* two\u000alines */","stripped":null}
+{"text":"/***/*/// line\u000atrue/**/\"/* c */\"\"/* c */\"","stripped":"     *        \u000atrue    \"/* c */\"\"/* c */\""}
+{"text":"{,","stripped":"{,"}
+{"text":"é","stripped":"é"}
+{"text":"\"a // b\"/* two\u000alines */","stripped":"\"a // b\"               "}
+{"text":"/**/\u000a// no end# hash\u000a","stripped":"    \u000a               \u000a"}
+{"text":"#世\"a // b\",\",true/**/","stripped":"                       "}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"true","stripped":"true"}
+{"text":"/* two\u000alines */1.5e3","stripped":"               1.5e3"}
+{"text":" \"text\"\u000a/**/}\\\"/* c */\"","stripped":" \"text\"\u000a    }\\\"/* c */\""}
+{"text":"#é# hash\u000a\"/* c */\"\"\\\"\"\"{世世","stripped":null}
+{"text":"# hash\u000a世\"/* c */\"/","stripped":null}
+{"text":"\u000d\u000a/*","stripped":null}
+{"text":"/*\"text\"\"a // b\"\u000a\"a // b\"/***//:","stripped":null}
+{"text":"/***/\"\\\\\"","stripped":"     \"\\\\\""}
+{"text":"\"\\\"\" ","stripped":"\"\\\"\" "}
+{"text":"1.5e3// no end{","stripped":"1.5e3          "}
+{"text":"true ,// no end// line\u000a// no end[1, 2]/* two\u000alines */:","stripped":null}
+{"text":"*/**/true\u000d\u000a\u000a","stripped":"*    true\u000d\u000a\u000a"}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":"{","stripped":"{"}
+{"text":":\"text\"","stripped":":\"text\""}
+{"text":"\\\u000d\u000a","stripped":"\\\u000d\u000a"}
+{"text":"\"\\\"\"","stripped":"\"\\\"\""}
+{"text":"/***/世\"a // b\"*/* block *//* block */\"\\\\\"#// line\u000a","stripped":"     世\"a // b\"*                      \"\\\\\"        \u000a"}
+{"text":"é\\/true#1.5e3// line\u000a/* two\u000alines *//* two\u000alines */","stripped":null}
+{"text":"*/[1, 2]}},\"// no end\"\\\"\"","stripped":null}
+{"text":":","stripped":":"}
+{"text":"/* block */\"a // b\"\"\\\\\"# hash\u000a/***/","stripped":"           \"a // b\"\"\\\\\"      \u000a     "}
+{"text":"/* block */é","stripped":"           é"}
+{"text":",/**//* block */é// no end# hash\u000a\"/* c */\"/* block */\"/* c */\"","stripped":",               é               \u000a\"/* c */\"           \"/* c */\""}
+{"text":"世/***/# hash\u000a,\"\\\\\"}","stripped":"世           \u000a,\"\\\\\"}"}
+{"text":"\"/* c */\" }","stripped":"\"/* c */\" }"}
+{"text":"true世é\u000a\"a // b\"é","stripped":"true世é\u000a\"a // b\"é"}
+{"text":"\"世//\u000a","stripped":null}
+{"text":"\"\\\\\"\"text\"// no end{{// no end//\"\\\\\"/* two\u000alines */","stripped":null}
+{"text":"{é/* two\u000alines */[1, 2]*//**/}/***/","stripped":"{é               [1, 2]*           "}
+{"text":"\"\\\"\"世","stripped":"\"\\\"\"世"}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"{{/**/\"/* c */\"true/***/","stripped":"{{    \"/* c */\"true     "}
+{"text":"世世","stripped":"世世"}
+{"text":":# hash\u000a","stripped":":      \u000a"}
+{"text":",{","stripped":",{"}
+{"text":"*/* two\u000alines */# hash\u000a\"\\\"\"\"\\\"\"","stripped":"*                     \u000a\"\\\"\"\"\\\"\""}
+{"text":"1.5e3\u000a}*/\"\\\"\"","stripped":null}
+{"text":"# hash\u000a// line\u000a //}*//*","stripped":"      \u000a       \u000a        "}
+{"text":"*/// line\u000a// no end}1.5e3世 é*/","stripped":"*        \u000a                       "}
+{"text":"\"\"\\\"\"/**/,true/**/","stripped":"\"\"\\\"\"    ,true    "}
+{"text":"\\","stripped":"\\"}
+{"text":"\"\\\\\":\"/* c */\"世,# hash\u000a","stripped":"\"\\\\\":\"/* c */\"世,      \u000a"}
+{"text":":*/**/[1, 2]/* block */\u000a\"text\"","stripped":":*    [1, 2]           \u000a\"text\""}
+{"text":"1.5e3{// no end\"/* c */\"/***/// no end","stripped":"1.5e3{                                "}
+{"text":"\"text\"\\\"/* c */\"\"text\"#\u000d\u000a","stripped":"\"text\"\\\"/* c */\"\"text\"  \u000a"}
+{"text":"/* block */:\u000d\u000a// no end*/true/**/*","stripped":"           :\u000d\u000a                    "}
+{"text":"\"/***/\"a // b\"世","stripped":"\"/***/\"a         "}
+{"text":"\"\\\\\"\"a // b\"}\u000a/* block */","stripped":"\"\\\\\"\"a // b\"}\u000a           "}
+{"text":"/* block *//*\"\\\"\"\"/* c */\"\"\\\\\"*é/* block *///","stripped":null}
+{"text":"é\u000d\u000a/* two\u000alines */\u000d\u000a/* block */\u000a/// line\u000a ","stripped":"é\u000d\u000a               \u000d\u000a           \u000a        \u000a "}
+{"text":"\"/* c */\" **/\u000d\u000a\"text\"\"\"a // b\"","stripped":null}
+{"text":"世\"a // b\"//","stripped":"世\"a // b\"  "}
+{"text":"/true","stripped":null}
+{"text":"/**/*[1, 2]/* two\u000alines */,\"\\\\\"","stripped":"    *[1, 2]               ,\"\\\\\""}
+{"text":"# hash\u000a/*# \"/* c */\"\u000d\u000a// line\u000a\"\\\\\"/* block */","stripped":null}
+{"text":"1.5e31.5e3世/* two\u000alines */[1, 2]世","stripped":"1.5e31.5e3世               [1, 2]世"}
+{"text":"# hash\u000a# hash\u000a,:世// no end/* block *//***/\"a // b\"","stripped":"      \u000a      \u000a,:世                                 "}
+{"text":"///* two\u000alines */# hash\u000a/**/// line\u000a// no end1.5e3","stripped":null}
+{"text":"}\u000d\u000a/**/\"\\\"\"\"text\"\"\\\"\"{*/*/","stripped":null}
+{"text":"/**//* two\u000alines */é","stripped":"                   é"}
+{"text":"\"/* c */\"\"\\\\\"","stripped":"\"/* c */\"\"\\\\\""}
+{"text":": ","stripped":": "}
+{"text":"é\u000a,\"/* c */\"","stripped":"é\u000a,\"/* c */\""}
+{"text":"世","stripped":"世"}
+{"text":" }}\"\\\\\"/* block */","stripped":" }}\"\\\\\"           "}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":"// line\u000a世\"a // b\"# hash\u000a// line\u000a\"/* c */\"\\","stripped":"       \u000a世\"a // b\"      \u000a       \u000a\"/* c */\"\\"}
+{"text":"\"a // b\" \"\\\\\"é{,","stripped":"\"a // b\" \"\\\\\"é{,"}
+{"text":"/*/* block *//* block */\"text\"\u000a","stripped":"                        \"text\"\u000a"}
+{"text":"*/***//***/}// line\u000a","stripped":"*          }       \u000a"}
+{"text":"/* block */#1.5e3\u000d\u000a// no end","stripped":"                  \u000a         "}
+{"text":"/*","stripped":null}
+{"text":"/*\\#","stripped":null}
+{"text":"世true","stripped":"世true"}
+{"text":",\u000a*/# hash\u000a\u000d\u000a#\\/***//* block */","stripped":null}
+{"text":"*//* block *//* block */true/\"a // b\"é","stripped":"*                                      "}
+{"text":"世","stripped":"世"}
+{"text":":","stripped":":"}
+{"text":",","stripped":","}
+{"text":"/世*//**///* block */# hash\u000a{","stripped":null}
+{"text":"// line\u000a/* block */:\u000d\u000a/* block */","stripped":"       \u000a           :\u000d\u000a           "}
+{"text":"*/* block */1.5e3\\# hash\u000a","stripped":"*           1.5e3\\      \u000a"}
+{"text":":","stripped":":"}
+{"text":"# hash\u000a\"/* c */\"[1, 2]/*\"a // b\"/**/é","stripped":"      \u000a\"/* c */\"[1, 2]              é"}
+{"text":"/* two\u000alines */// no end","stripped":"                        "}
+{"text":"/* block *//***/\u000d\u000a\"\\\"\"/*#\"\\\\\"{","stripped":null}
+{"text":"#,//\"/* c */\"\\\u000d\u000a\\[1, 2]","stripped":"               \u000a\\[1, 2]"}
+{"text":"/* block */世# hash\u000a","stripped":"           世      \u000a"}
+{"text":"//世,\"\\\"\"/**/\"text\"é\"\\\\\"/**/","stripped":"                              "}
+{"text":"//,\"/* c */\"/**/# hash\u000a//","stripped":"                      \u000a  "}
+{"text":"# hash\u000aé\"# hash\u000a\" true\"*/","stripped":null}
+{"text":"// no end*","stripped":"          "}
+{"text":"\\\"\\\\\":{// line\u000a*/\"a // b\"","stripped":null}
+{"text":"\u000d\u000a/* two\u000alines */\"/***//* block */,","stripped":null}
+{"text":"\"/* c */\"世世\\\u000d\u000a//\"/* c */\"","stripped":"\"/* c */\"世世\\\u000d\u000a           "}
+{"text":", [1, 2]// line\u000a/**/\\é","stripped":", [1, 2]       \u000a    \\é"}
+{"text":"//","stripped":"  "}
+{"text":"*/# hash\u000a,\"\\\"\"","stripped":null}
+{"text":"\u000d\u000a[1, 2] /*/**/","stripped":"\u000d\u000a[1, 2]       "}
+{"text":"é/* two\u000alines */:\"/\"/* c */\"\"/* c */\"\\\"\\\"\"","stripped":"é               :\"/\"       \"\"       \"\\\"\\\"\""}
+{"text":"\\\"/* c */\"","stripped":"\\\"/* c */\""}
+{"text":":#/**/","stripped":":     "}
+{"text":"#// no end{{[1, 2]","stripped":"                  "}
+{"text":":\u000a/* two\u000alines */\u000d\u000a:","stripped":":\u000a               \u000d\u000a:"}
+{"text":"# hash\u000atrue/**//* block *//\"\\\"\"*//**//* block */","stripped":null}
+{"text":"// no end[1, 2]\"a // b\"// no end","stripped":"                                "}
+{"text":"1.5e3/* two\u000alines */世/# hash\u000a# hash\u000a\"text\"*/:","stripped":null}
+{"text":"/**/\"\\\"\"世\"\"/\"a // b\"[1, 2]","stripped":null}
+{"text":"true#}1.5e3","stripped":"true       "}
+{"text":"世\"// line\u000a世/***/// line\u000a世","stripped":null}
+{"text":":/*\u000d\u000a/***/#/\"\\\"\"\\","stripped":":                "}
+{"text":"}","stripped":"}"}
+{"text":"\"a // b\"/**///\"/* c */\"","stripped":"\"a // b\"               "}
+{"text":"\\\u000d\u000a*\"/* c */\"\\1.5e3\u000a ","stripped":"\\\u000d\u000a*\"/* c */\"\\1.5e3\u000a "}
+{"text":"/*","stripped":null}
+{"text":"# hash\u000atrue","stripped":"      \u000atrue"}
+{"text":"\"text\"\"text\"[1, 2]**// line\u000a","stripped":"\"text\"\"text\"[1, 2]**       \u000a"}
+{"text":"/**/*1.5e3/* two\u000alines */\"}true\"\\\"\"","stripped":"    *1.5e3               \"}true\"\\\"\""}
+{"text":"\"text\" /* two\u000alines *//*","stripped":null}
+{"text":"// line\u000a,## hash\u000a# hash\u000a[1, 2]// no end","stripped":"       \u000a,       \u000a      \u000a[1, 2]         "}
+{"text":"/*# hash\u000a","stripped":null}
+{"text":"\"text\"\\ /* two\u000alines */","stripped":"\"text\"\\                "}
+{"text":"// no end","stripped":"         "}
+{"text":"\u000a:#","stripped":"\u000a: "}
+{"text":"// line\u000a///\"a // b\"\\","stripped":"       \u000a            "}
+{"text":"}","stripped":"}"}
+{"text":"\"/* c */\"\\\\","stripped":"\"/* c */\"\\\\"}
+{"text":"1.5e3/*é[1, 2]:*//\"\\\"\"*","stripped":null}
+{"text":"//,#","stripped":"    "}
+{"text":":","stripped":":"}
+{"text":"1.5e3:","stripped":"1.5e3:"}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"\"/* c */\",#// no end","stripped":"\"/* c */\",          "}
+{"text":"é/#","stripped":null}
+{"text":"/*/* block */1.5e3","stripped":"             1.5e3"}
+{"text":"\\ \"/* c */\"/* block */*/\u000d\u000a{:\u000a","stripped":null}
+{"text":"// no end\\\"text\"/* two\u000alines */,:","stripped":null}
+{"text":"é\\\"\\\"\"}\u000d\u000a\"\\\\\"","stripped":"é\\\"\\\"\"}\u000d\u000a\"\\\\\""}
+{"text":"\",:\u000d\u000a*/\"/* c */\"/* two\u000alines */","stripped":null}
+{"text":"}/* two\u000alines */\\/**/:*","stripped":"}               \\    :*"}
+{"text":"true/**/# hash\u000a1.5e3","stripped":"true          \u000a1.5e3"}
+{"text":"\u000a\"a // b\"\"\\\\\"","stripped":"\u000a\"a // b\"\"\\\\\""}
+{"text":"/**//**/1.5e3","stripped":"        1.5e3"}
+{"text":"[1, 2]*///* two\u000alines *//*1.5e3","stripped":"[1, 2]*        \u000alines *        "}
+{"text":"// no end\u000a","stripped":"         \u000a"}
+{"text":"\"a // b\"\"","stripped":null}
+{"text":"\\\"/* two\u000alines */*\"text\"","stripped":null}
+{"text":"//\\ //","stripped":"      "}
+{"text":"\u000a/**/\u000a\u000d\u000a/","stripped":null}
+{"text":":[1, 2]/*#\\\"\\\\\"\"/* c */\"","stripped":null}
+{"text":"\u000d\u000a#","stripped":"\u000d\u000a "}
+{"text":"#/*#/* two\u000alines */","stripped":null}
+{"text":"// line\u000a\u000d\u000a1.5e3##}","stripped":"       \u000a\u000d\u000a1.5e3   "}
+{"text":" /**/}*é世//世","stripped":"     }*é世     "}
+{"text":"*","stripped":"*"}
+{"text":"世/*:}世*/*\"text\"*","stripped":"世         *\"text\"*"}
+{"text":"/***/# hash\u000a[1, 2]","stripped":"           \u000a[1, 2]"}
+{"text":"1.5e3","stripped":"1.5e3"}
+{"text":"/**/,\"\\\"\"","stripped":"    ,\"\\\"\""}
+{"text":"*/// line\u000a{","stripped":"*        \u000a{"}
+{"text":"{\"/* c */\"/*\"\\\\\"","stripped":null}
+{"text":"}\u000a","stripped":"}\u000a"}
+{"text":"// line\u000a# hash\u000a\u000a// no end// line\u000a","stripped":"       \u000a      \u000a\u000a                \u000a"}
+{"text":"\"\\\"\":/* block *//* two\u000alines */,é","stripped":"\"\\\"\":                          ,é"}
+{"text":"[1, 2]/* two\u000alines *//* block */世\"text\"","stripped":"[1, 2]                          世\"text\""}
+{"text":"\"\"\\\\\"/* two\u000alines */#","stripped":null}
+{"text":"/* two\u000alines */\"text\"\"/* c */\"\u000d\u000a/*","stripped":null}
+{"text":"\"\"/* c */\",\"text\"","stripped":null}
+{"text":"// no end\u000d\u000a}{","stripped":"          \u000a}{"}
+{"text":"// line\u000a// ","stripped":"       \u000a   "}
+{"text":"// line\u000a}/* block */{true","stripped":"       \u000a}           {true"}
+{"text":"世,/* block */}/* block */","stripped":"世,           }           "}
+{"text":"},","stripped":"},"}
+{"text":"/* two\u000alines */*/é/*\"\\\"\"\"\\\\\"/***/1.5e3","stripped":null}
+{"text":"*é","stripped":"*é"}
+{"text":"\"a // b\"/* two\u000alines *//*[1, 2]","stripped":null}
+{"text":"\"text\"/* block *//***/","stripped":"\"text\"                "}
+{"text":"{*}// line\u000a*{é,1.5e3","stripped":"{*}       \u000a*{é,1.5e3"}
+{"text":"\"/* two\u000alines */ [1, 2]é*:\"\\\\\"","stripped":null}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"true// no endtrue\"a // b\"/*},","stripped":"true                         "}
+{"text":"é","stripped":"é"}
+{"text":"[1, 2]// line\u000a*\u000a \u000a\"/* block */[1, 2]","stripped":null}
+{"text":"*","stripped":"*"}
+{"text":",\\\\/**/","stripped":",\\\\    "}
+{"text":"[1, 2]/**//**//* two\u000alines */","stripped":"[1, 2]                       "}
+{"text":"\u000a{// no end\\","stripped":"\u000a{          "}
+{"text":"\"a // b\"#/*","stripped":"\"a // b\"   "}
+{"text":"\"世\"\\\"\"//**/#","stripped":"\"世\"\\\"\"      "}
+{"text":"\\","stripped":"\\"}
+{"text":"#1.5e3:\"/* c */\"","stripped":"                "}
+{"text":"// no end# hash\u000a\"a // b\"","stripped":"               \u000a\"a // b\""}
+{"text":"/\"text\"/***/[1, 2]/***/\u000a{","stripped":null}
+{"text":",}\u000d\u000a/*[1, 2]","stripped":null}
+{"text":"/// no end\u000a\u000a///***/","stripped":"          \u000a\u000a       "}
+{"text":"\\//{:/***/世","stripped":"\\            "}
+{"text":"/***/","stripped":"     "}
+{"text":"\"/**/:","stripped":null}
+{"text":"/***/*true:\"true\u000a","stripped":null}
+{"text":"\"#\"a // b\"// no endtrue","stripped":"\"#\"a                   "}
+{"text":":/* two\u000alines */","stripped":":               "}
+{"text":"// line\u000aé","stripped":"       \u000aé"}
+{"text":"/ ","stripped":null}
+{"text":"*# hash\u000a/* block */\"a // b\"\"a // b\"# hash\u000a/* block */,# hash\u000a","stripped":"*      \u000a           \"a // b\"\"a // b\"      \u000a           ,      \u000a"}
+{"text":":\\*/true","stripped":null}
+{"text":"[1, 2]\u000d\u000a","stripped":"[1, 2]\u000d\u000a"}
+{"text":"*/// no end/* block */#*\"text\"\"text\"\\世","stripped":"*                                       "}
+{"text":"/*\",}// no end","stripped":null}
+{"text":"\"\\\\\"#// no end1.5e3// no end# hash\u000a#","stripped":"\"\\\\\"                              \u000a "}
+{"text":"// no end","stripped":"         "}
+{"text":"//","stripped":"  "}
+{"text":"é\"\\\"\"}\"\\\\\"\u000a","stripped":"é\"\\\"\"}\"\\\\\"\u000a"}
+{"text":"[1, 2]# hash\u000a","stripped":"[1, 2]      \u000a"}
+{"text":"# hash\u000a/* two\u000alines *//* two\u000alines */1.5e3\"text\"\"\\\"\"é\"1.5e3","stripped":null}
+{"text":"\\\"true\"/* c */\"/* two\u000alines *//* two\u000alines *//*// no end","stripped":null}
+{"text":"#世\"text\"1.5e3éé\"#","stripped":"                     "}
+{"text":"\"text\"\"text\"//","stripped":"\"text\"\"text\"  "}
+{"text":",\"/* c */\"\\,\"","stripped":null}
+{"text":"true\u000d\u000a,}true世\"text\"\\\"\\\"\"","stripped":"true\u000d\u000a,}true世\"text\"\\\"\\\"\""}
+{"text":"*/\u000a\"\\\\\"世\u000d\u000atrue/*","stripped":null}
+{"text":"\u000atrue\u000a世","stripped":"\u000atrue\u000a世"}
+{"text":"\u000d\u000a","stripped":"\u000d\u000a"}
+{"text":" //\"/*//***/1.5e3//","stripped":"                   "}
+{"text":",世\u000d\u000a\"\\\\\" ","stripped":",世\u000d\u000a\"\\\\\" "}
+{"text":"}/* two\u000alines */\u000a/*\"/* c */\"\"\\\\\"","stripped":null}
+{"text":"// \"\\\"\"","stripped":"       "}
+{"text":"\u000d\u000a***/é","stripped":null}
+{"text":"/*}:*/* block */\\/**/,\\","stripped":null}
+{"text":"\u000a\"\\\\\"\"\\\"\"true\"text\"//:","stripped":"\u000a\"\\\\\"\"\\\"\"true\"text\"   "}
+{"text":"},\"a // b\"","stripped":"},\"a // b\""}
+{"text":"}// line\u000a// line\u000a# hash\u000a/* block */}/* block */\u000d\u000a/**/","stripped":"}       \u000a       \u000a      \u000a           }           \u000d\u000a    "}
+{"text":"/***/[1, 2]é\"/* c */\"","stripped":"     [1, 2]é\"/* c */\""}
+{"text":",\u000d\u000a/* block */\u000a/***/","stripped":",\u000d\u000a           \u000a     "}
+{"text":"*//**/[1, 2]/***//*","stripped":"*                  "}
+{"text":"*/#","stripped":null}
+{"text":"\"/* c */\"[1, 2]#\"a // b\"","stripped":"\"/* c */\"[1, 2]         "}
+{"text":"\u000a\"\\\\\"/*// no endé\u000a","stripped":null}
+{"text":"*/// no end/**//***/\u000a","stripped":"*                   \u000a"}
+{"text":"/*\"\"a // b\"#\"true:/\u000a","stripped":null}
+{"text":"/","stripped":null}
+{"text":"*/\u000a/*","stripped":null}
+{"text":"\u000a// line\u000a[1, 2]\u000d\u000a}","stripped":"\u000a       \u000a[1, 2]\u000d\u000a}"}
+{"text":"*\u000d\u000a//\"a // b\"//1.5e3","stripped":"*\u000d\u000a                 "}
+{"text":"// no end// line\u000a# hash\u000a/*世","stripped":null}
+{"text":"\"","stripped":null}
+{"text":"1.5e31.5e3*","stripped":"1.5e31.5e3*"}
+{"text":"\"a // b\"/**/:\\/***/{/**/*/* two\u000alines */","stripped":"\"a // b\"    :\\     {    *               "}
+{"text":"/é\"\\\\\"// no end/***/# hash\u000a#","stripped":null}
+{"text":"\"\\\\\"/[1, 2]#// no end//\"/* c */\"*/**/","stripped":null}
+{"text":"*/*/1.5e3// no end","stripped":null}
+{"text":"/***/,/\u000d\u000a","stripped":null}
+{"text":"\"\\\\\"// no end\"\\\\\"}é","stripped":"\"\\\\\"                "}
+{"text":"/*","stripped":null}
+{"text":"1.5e3世}}","stripped":"1.5e3世}}"}
+{"text":"[1, 2][1, 2]/* true","stripped":null}
+{"text":"1.5e3*\"a // b\"//\\,\"text\"*","stripped":"1.5e3*\"a // b\"           "}
+{"text":"1.5e3世*/ ","stripped":null}
+{"text":"}\\","stripped":"}\\"}
+{"text":"\"\\\\\"*/{\"{*/\\*/","stripped":null}
+{"text":"# \"text\"# hash\u000a}*/\\\\\"/* c */\"","stripped":null}
+{"text":",\"text\"/**/\u000d\u000a/*\\// line\u000a\"text\"","stripped":null}
+{"text":"# hash\u000a/*}世#\"a // b\"","stripped":null}
+{"text":"世","stripped":"世"}
+{"text":"\\#\"text\"","stripped":"\\       "}
+{"text":"/* block *//* 世#}","stripped":null}
+{"text":"{/**//*","stripped":null}
+{"text":"//","stripped":"  "}
+{"text":"/**/// line\u000a/\"/* c */\"// no end","stripped":null}
+{"text":"// no end,#{","stripped":"            "}
+{"text":"\\:\"\\\"\"1.5e3/* block */,/**/","stripped":"\\:\"\\\"\"1.5e3           ,    "}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"*/\\/* two\u000alines *//* two\u000alines *//\"\\\"\"\"\\\"\"","stripped":null}
+{"text":"/**\"\\\\\"/* two\u000alines */\u000a1.5e3// line\u000a\u000d\u000a","stripped":"                      \u000a1.5e3       \u000a\u000d\u000a"}
+{"text":"\u000d\u000a/* block *//* two\u000alines */#","stripped":"\u000d\u000a                           "}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":"##世","stripped":"     "}
+{"text":":\u000atrue\"text\"/***/1.5e3","stripped":":\u000atrue\"text\"     1.5e3"}
+{"text":"\u000a\u000a\"/* c */\"// no end/**//*","stripped":"\u000a\u000a\"/* c */\"               "}
+{"text":"#\"a // b\"/* block */\"/* c */\"/***/:// line\u000a","stripped":"                                          \u000a"}
+{"text":"\u000a#","stripped":"\u000a "}
+{"text":"//true:\u000d\u000a// line\u000a世:  ","stripped":"        \u000a       \u000a世:  "}
+{"text":"/*\u000d\u000a:\\/*/# hash\u000a:\"","stripped":null}
+{"text":"\u000d\u000a}/é/*{/#[1, 2]","stripped":null}
+{"text":"世 /**/// no end世","stripped":"世                 "}
+{"text":"\u000a\u000a*/{\"text\"/#","stripped":null}
+{"text":"\"\\\"\"\"{","stripped":null}
+{"text":"\"\\\"\"\"a // b\"//* two\u000alines *//* block */","stripped":"\"\\\"\"\"a // b\"       \u000alines *            "}
+{"text":"/{ *//***/","stripped":null}
+{"text":"世\"\"\"\\\\\"é*/true/**/","stripped":null}
+{"text":" #/{// line\u000a://* block */","stripped":"           \u000a:            "}
+{"text":"/*\\#*/##//","stripped":"          "}
+{"text":"/**/#/**/","stripped":"         "}
+{"text":"/\"a // b\"/*}[1, 2],\u000a1.5e3","stripped":null}
+{"text":"/**,/* block */{ /\"","stripped":null}
+{"text":":1.5e3\"text\",{/","stripped":null}
+{"text":"*/1.5e3","stripped":null}
+{"text":"\"/* c */\"{//\u000d\u000a","stripped":"\"/* c */\"{   \u000a"}
+{"text":" \"\\\\\"\"\"","stripped":" \"\\\\\"\"\""}
+{"text":":世é\"","stripped":null}
+{"text":" /* block */// no end","stripped":"                     "}
+{"text":":,","stripped":":,"}
+{"text":"世 }\\","stripped":"世 }\\"}
+{"text":"/***/","stripped":"     "}
+{"text":"\u000d\u000a\"a // b\"é#{","stripped":"\u000d\u000a\"a // b\"é  "}
+{"text":"\"/* c */\"\"*","stripped":null}
+{"text":"\u000a/***/\"text\" \"/* c */\"true// no end","stripped":"\u000a     \"text\" \"/* c */\"true         "}
+{"text":"*/# hash\u000a \"\\\"\"/* two\u000alines */\"text\"","stripped":null}
+{"text":"/***/世#,1.5e3","stripped":"     世       "}
+{"text":"[1, 2]true","stripped":"[1, 2]true"}
+{"text":"{/***/\\1.5e3:#/* block */\"/* c */\"}","stripped":"{     \\1.5e3:                      "}
+{"text":"// no end\"\\\\\"é[1, 2]\"a // b\"//é","stripped":"                                 "}
+{"text":"[1, 2]\"/* c */\"","stripped":"[1, 2]\"/* c */\""}
+{"text":"// no end\u000d\u000a/* block */","stripped":"          \u000a           "}
+{"text":":\\[1, 2]#世/* two\u000alines */","stripped":null}
+{"text":",","stripped":","}
+{"text":"\"[1, 2]/\u000a","stripped":null}
+{"text":"é/\"\\\\\"// no end#: ","stripped":null}
+{"text":"/* block */*/:/*","stripped":null}
+{"text":"é:\"text\"","stripped":"é:\"text\""}
+{"text":"1.5e3*\"","stripped":null}
+{"text":"/* block */ /* block */// no end# hash\u000a{é// no end","stripped":"                                      \u000a{é         "}
+{"text":"*\"/* c */\"\"/{}#\"/* c */\" ","stripped":null}
+{"text":"\"\\\"\"\"text\"true//}\"/* c */\"/* two\u000alines *//* two\u000alines *//**/","stripped":"\"\\\"\"\"text\"true                  \u000alines *       \u000alines *     "}
+{"text":"*1.5e3\"text\"true\"\":","stripped":"*1.5e3\"text\"true\"\":"}
+{"text":"*///}\"\\\"\"\"a // b\"","stripped":"*                "}
+{"text":"\"/* c */\"é:[1, 2]:/*","stripped":null}
+{"text":",//// no end/* two\u000alines */// no end","stripped":",                 \u000alines *          "}
+{"text":"// no end// line\u000a*//***/\"/* c */\"/* two\u000alines */// line\u000a/// line\u000a","stripped":"                \u000a*                     \u000alines *        \u000a        \u000a"}
+{"text":"/***/é[1, 2]\"text\"// line\u000a*/","stripped":null}
+{"text":"*/[1, 2]\"}","stripped":null}
+{"text":"\"\\\"\"}/* two\u000alines */\"\\\"\"*true/***/\\\u000d\u000a","stripped":"\"\\\"\"}               \"\\\"\"*true     \\\u000d\u000a"}
+{"text":"/*","stripped":null}
+{"text":" \"text\"[1, 2]true*/}[1, 2]true","stripped":null}
+{"text":"/*1.5e3*\"a // b\"/**/*","stripped":"                    *"}
+{"text":"/***/[1, 2]# hash\u000a","stripped":"     [1, 2]      \u000a"}
+{"text":"\"*/\"\\\"\":\u000d\u000a\u000d\u000a*/","stripped":null}
+{"text":"//*\"text\"{","stripped":"          "}
+{"text":"/* block */::true","stripped":"           ::true"}
+{"text":"// no endtrue*/}*//*\"\\\"\"*","stripped":"                         "}
+{"text":"1.5e3/* block */,","stripped":"1.5e3           ,"}
+{"text":"\"/* c */\"*/// no end,:#","stripped":"\"/* c */\"*             "}
+{"text":"true","stripped":"true"}
+{"text":"true1.5e3/***/ {\"a // b\"// line\u000a*/","stripped":null}
+{"text":"1.5e3/* block *//\"\\\\\"","stripped":null}
+{"text":"\"text\"1.5e3[1, 2]*//","stripped":"\"text\"1.5e3[1, 2]*  "}
+{"text":"é///***///","stripped":"é         "}
+{"text":"\"/* c */\"世é\u000d\u000a{/* block */\"\\\\\"# hash\u000a","stripped":"\"/* c */\"世é\u000d\u000a{           \"\\\\\"      \u000a"}
+{"text":"\u000a\u000a#","stripped":"\u000a\u000a "}
+{"text":"*","stripped":"*"}
+{"text":"\"\\\"\"//[1, 2]}","stripped":"\"\\\"\"         "}
+{"text":"#/***/truetrue/* block */ ","stripped":"                          "}
+{"text":"\"\\\\\"\u000a}","stripped":"\"\\\\\"\u000a}"}
+{"text":"\\\u000aé// no end","stripped":"\\\u000aé         "}
+{"text":"// no endtrue\"a // b\"// line\u000a1.5e3//* block */","stripped":"                            \u000a1.5e3            "}
+{"text":"*//***//* block *//**/1.5e3\"a // b\"\"a // b\"{","stripped":"*                                           "}
+{"text":"// line\u000a#\"text\"}// line\u000a\"/* c */\"","stripped":"       \u000a               \u000a\"/* c */\""}
+{"text":"/* block */\u000a/***/{\"","stripped":null}
+{"text":"*世**/***/","stripped":"*世**     "}
+{"text":"\"a // b\"# hash\u000a:\"a // b\"[1, 2]世// line\u000a,,","stripped":"\"a // b\"      \u000a:\"a // b\"[1, 2]世       \u000a,,"}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"//*///\"\\\\\"// no end/**/","stripped":"                       "}
+{"text":"*//* two\u000alines */世*1.5e3\u000a\"\\\\\"","stripped":null}
+{"text":"# hash\u000a// line\u000a*true\"\\\\\"/* block */","stripped":"      \u000a       \u000a*true\"\\\\\"           "}
+{"text":"// no end","stripped":"         "}
+{"text":"/* block */{}","stripped":"           {}"}
+{"text":"\\世\"a // b\"///***/\u000a\"\\\"\"","stripped":"\\世\"a // b\"       \u000a\"\\\"\""}
+{"text":"\"text\"\u000d\u000a//世# hash\u000a}","stripped":"\"text\"\u000d\u000a           \u000a}"}
+{"text":"{\u000a","stripped":"{\u000a"}
+{"text":"*//*é\\[1, 2]// no end #\"a // b\"","stripped":"*                               "}
+{"text":"#\u000a/***/世,/***//*","stripped":null}
+{"text":" ","stripped":" "}
+{"text":"# hash\u000a// no end/***// \"\\\"\"true/***/// no end","stripped":"      \u000a                                      "}
+{"text":"1.5e3\"text\"// no end// no end\u000d\u000a\u000a/* two\u000alines *///\"/* c */\"","stripped":"1.5e3\"text\"                   \u000a\u000a                          "}
+{"text":"/**/true","stripped":"    true"}
+{"text":"\"a // b\"\"/* c */\"1.5e3","stripped":"\"a // b\"\"/* c */\"1.5e3"}
+{"text":"\"a // b\"\"\\\\\"\"/* c */\"true1.5e3,","stripped":"\"a // b\"\"\\\\\"\"/* c */\"true1.5e3,"}
+{"text":"{#/***/\u000d\u000a/**/世 ","stripped":"{       \u000a    世 "}
+{"text":",// line\u000a","stripped":",       \u000a"}
+{"text":"é\"/*\"/* c */\"1.5e3\u000d\u000a","stripped":null}
+{"text":"\"/* c */\"","stripped":"\"/* c */\""}
+{"text":"/* two\u000alines */é\"é// no end/\u000a//","stripped":null}
+{"text":"\"\\\\\"\"\\\"\" // no end:\"\\\"\"\"[1, 2]","stripped":"\"\\\\\"\"\\\"\"                      "}
+{"text":"/* two\u000alines */[1, 2]\u000d\u000a[1, 2]}{/**///1.5e3","stripped":"               [1, 2]\u000d\u000a[1, 2]}{           "}
+{"text":"1.5e3\"","stripped":null}
+{"text":"/// no end\u000a\"/* c */\"","stripped":"          \u000a\"/* c */\""}
+{"text":":{ \"/* c */\"true[1, 2]/* block */{1.5e3","stripped":":{ \"/* c */\"true[1, 2]           {1.5e3"}
+{"text":"// line\u000a#///* block *///,\"\\\"\"","stripped":"       \u000a                     "}
+{"text":"/***/\u000a/**/* block *//***/世*/// line\u000a","stripped":"     \u000a    * block *                  \u000a"}
+{"text":"true# hash\u000a/**/","stripped":"true      \u000a    "}
+{"text":"\"/* c */\"## hash\u000a,/é\"\\\"\"# hash\u000a","stripped":null}
+{"text":"é[1, 2]*\u000d\u000a#","stripped":"é[1, 2]*\u000d\u000a "}
+{"text":"1.5e3*:\"/* c */\"true/* two\u000alines */*/\u000d\u000a","stripped":null}
+{"text":"\"\\\\\" \"\\\"\"","stripped":"\"\\\\\" \"\\\"\""}
+{"text":"\"a // b\",}","stripped":"\"a // b\",}"}
+{"text":"é/**/1.5e3true","stripped":"é    1.5e3true"}
+{"text":",/* block *//* two\u000alines */,\"/* c */\",/**/\"\\\"\"[1, 2]","stripped":",                          ,\"/* c */\",    \"\\\"\"[1, 2]"}
+{"text":"\"a // b\"\\\"/* c */\"//// no end[1, 2]/**/\"a // b\"","stripped":"\"a // b\"\\\"/* c */\"                             "}
+{"text":"é\"/* c */\"\"a // b\"//*\\/**/","stripped":"é\"/* c */\"\"a // b\"        "}
+{"text":"\"/* c */\"","stripped":"\"/* c */\""}
+{"text":"[1, 2]","stripped":"[1, 2]"}
+{"text":"\",# hash\u000a*/\"","stripped":"\",# hash\u000a*/\""}
+{"text":"\\:\\*//true\"\\\"\"","stripped":"\\:\\*          "}
+{"text":"\"\"\\\\\"}#:/\"a // b\"/","stripped":"\"\"\\\\\"}#:/\"a       "}
+{"text":"[1, 2]\"\\\\\"// line\u000a/***/","stripped":"[1, 2]\"\\\\\"       \u000a     "}
+{"text":"# hash\u000a/* two\u000alines */true1.5e31.5e3","stripped":"      \u000a               true1.5e31.5e3"}
+{"text":"世,/*/* two\u000alines *///// no end[1, 2]","stripped":"世,                                  "}
+{"text":"[1, 2]","stripped":"[1, 2]"}
+{"text":"\u000a\"\\\\\"世}*\u000d\u000a*\\/***/","stripped":"\u000a\"\\\\\"世}*\u000d\u000a*\\     "}
+{"text":"世\"\u000d\u000a*/{","stripped":null}
+{"text":"1.5e31.5e3{ {:////* two\u000alines */","stripped":null}
+{"text":":\u000a# /*","stripped":":\u000a    "}
+{"text":"\"\\\"\"","stripped":"\"\\\"\""}
+{"text":"{*1.5e3\"/* c */\"*/","stripped":null}
+{"text":"/}/*\"\\\\\"","stripped":null}
+{"text":"/* two\u000alines */:/é*//* block */","stripped":null}
+{"text":"{\"\\\\\"\"true/*\"/* c */\"# hash\u000a[1, 2]","stripped":null}
+{"text":"/* block */é[1, 2]# hash\u000a","stripped":"           é[1, 2]      \u000a"}
+{"text":"// line\u000a\\///**/[1, 2]1.5e3*/","stripped":"       \u000a\\                   "}
+{"text":"// no end/**/# hash\u000a}*/*#\"text\"","stripped":null}
+{"text":"#trueé世// no end\"text\"\"*/","stripped":"                            "}
+{"text":"1.5e3#*/***/ ,\\//","stripped":"1.5e3            "}
+{"text":"true\u000a\"\\\\\"[1, 2]","stripped":"true\u000a\"\\\\\"[1, 2]"}
+{"text":"[1, 2]// no end\"/* c */\"","stripped":"[1, 2]                  "}
+{"text":":\"","stripped":null}
+{"text":"\"\\\"\"","stripped":"\"\\\"\""}
+{"text":"}世\"\\\\\" //","stripped":"}世\"\\\\\"   "}
+{"text":"*\"/* c */\"/*\"text\"/***/\\é{","stripped":"*\"/* c */\"             \\é{"}
+{"text":"\"\\\\\"\"/* c */\"","stripped":"\"\\\\\"\"/* c */\""}
+{"text":"true\u000d\u000a}世","stripped":"true\u000d\u000a}世"}
+{"text":"\u000a/# hash\u000a\"/* c */\"\u000a","stripped":null}
+{"text":"/* block */\u000a{:/\u000a/* two\u000alines */","stripped":null}
+{"text":"[1, 2]\"[1, 2]\u000a","stripped":null}
+{"text":"\"/* c */\"// line\u000aé","stripped":"\"/* c */\"       \u000aé"}
+{"text":"true\"\\\"\"1.5e3// no endé","stripped":"true\"\\\"\"1.5e3           "}
+{"text":"é\"\\\"\"##:/* block */{// no end\"/* c */\"","stripped":"é\"\\\"\"                                 "}
+{"text":"\\é","stripped":"\\é"}
+{"text":"{\"a // b\"1.5e3/*/\\*/","stripped":"{\"a // b\"1.5e3      "}
+{"text":"\u000d\u000a\"a // b\"#\"a // b\"// no end","stripped":"\u000d\u000a\"a // b\"                  "}
+{"text":"/***/}/***/1.5e3*#\"","stripped":"     }     1.5e3*  "}
+{"text":"}////\"\\\\\"/**/\"a // b\"1.5e3","stripped":"}                         "}
+{"text":"世/* two\u000alines */#}# hash\u000a/* block */\"a // b\"\"/* c */\"//","stripped":"世                       \u000a           \"a // b\"\"/* c */\"  "}
+{"text":"世:\\//","stripped":"世:\\  "}
+{"text":"}// no end","stripped":"}         "}
+{"text":"// no end\\#1.5e3\"/* c */\":///*/","stripped":"                               "}
+{"text":"//世[1, 2]#// no end","stripped":"                     "}
+{"text":"/*/***/\"\\\"\"\"\\\"\"///**/\"\\\\\"/* block *//*","stripped":"       \"\\\"\"\"\\\"\"                       "}
+{"text":"/* block */{/* block */","stripped":"           {           "}
+{"text":"/**/ [1, 2]// no end// line\u000a}","stripped":"     [1, 2]                \u000a}"}
+{"text":"#// no end","stripped":"          "}
+{"text":"}// no end世true\"\\\\\"true\u000a// line\u000a\\","stripped":"}                        \u000a       \u000a\\"}
+{"text":"{// no end/**//***//*\u000d\u000a#// ","stripped":"{                     \u000a    "}
+{"text":"#,","stripped":"  "}
+{"text":":/***/[1, 2]\u000d\u000a","stripped":":     [1, 2]\u000d\u000a"}
+{"text":"// no endé\u000a// no end\"/**/,","stripped":"           \u000a               "}
+{"text":"/\"\\\"\",/:/**/\u000d\u000a","stripped":null}
+{"text":"}/","stripped":null}
+{"text":"//{1.5e3","stripped":"        "}
+{"text":"/**/// no end /***/*// line\u000a世# hash\u000a1.5e3","stripped":"                           \u000a世      \u000a1.5e3"}
+{"text":"[1, 2]1.5e3","stripped":"[1, 2]1.5e3"}
+{"text":"{\"a // b\"*","stripped":"{\"a // b\"*"}
+{"text":"\"\\\\\"{/* two\u000alines */**\"a // b\"/\\\"","stripped":null}
+{"text":"/**//* block *//**/true\"\\\"\"[1, 2]/* two\u000alines */é","stripped":"                   true\"\\\"\"[1, 2]               é"}
+{"text":"/* block */// no end// line\u000a\"a // b\"1.5e3\"\\\\\"[1, 2]///* two\u000alines */","stripped":null}
+{"text":"/**/\"\\\\\" ,\u000a世/* two\u000alines */,/*","stripped":null}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":",","stripped":","}
+{"text":"\u000a\"/* c */\"# hash\u000a/// line\u000a\u000d\u000a\"a // b\"","stripped":"\u000a\"/* c */\"      \u000a        \u000a\u000d\u000a\"a // b\""}
+{"text":"é\u000a/**/,\"\\\\\"","stripped":"é\u000a    ,\"\\\\\""}
+{"text":"// line\u000a","stripped":"       \u000a"}
+{"text":"# hash\u000a\"\\\\\",/","stripped":null}
+{"text":"\u000d\u000atrue\"/* c */\"*/***///[1, 2][1, 2]//","stripped":"\u000d\u000atrue\"/* c */\"*                     "}
+{"text":"\\//\"a // b\"/* block */# hash\u000a\\// line\u000a*/","stripped":null}
+{"text":"// no end","stripped":"         "}
+{"text":":\u000d\u000a/**/\"","stripped":null}
+{"text":"*/1.5e3true*# hash\u000a\"/* c */\"[1, 2]\u000d\u000a","stripped":null}
+{"text":"\\é ","stripped":"\\é "}
+{"text":"\"/* c */\"//\"text\"","stripped":"\"/* c */\"        "}
+{"text":"\"// no endé","stripped":null}
+{"text":"true*\"\"text\"// no end","stripped":null}
+{"text":"\"\\\\\"\\,\"/* c */\"// no end","stripped":"\"\\\\\"\\,\"/* c */\"         "}
+{"text":"\"","stripped":null}
+{"text":"/***/\"text\"\u000a","stripped":"     \"text\"\u000a"}
+{"text":"// no end\u000a\\}{","stripped":"         \u000a\\}{"}
+{"text":"/// line\u000a","stripped":"        \u000a"}
+{"text":"/* two\u000alines */\"\\\"\"","stripped":"               \"\\\"\""}
+{"text":"\"a // b\"/**/\"\\\\\"1.5e3true/* two\u000alines */","stripped":"\"a // b\"    \"\\\\\"1.5e3true               "}
+{"text":"\"a // b\"\"/* c */\"/*,true# hash\u000a世","stripped":null}
+{"text":"true\"\\\"\"// no end*/1.5e31.5e31.5e3/","stripped":"true\"\\\"\"                           "}
+{"text":"*世1.5e3世}\\,","stripped":"*世1.5e3世}\\,"}
+{"text":"\"a // b\" // no end:","stripped":"\"a // b\"           "}
+{"text":"//\"a // b\"","stripped":"          "}
+{"text":"# hash\u000a/*\u000aé/***////* block */","stripped":"      \u000a                       "}
+{"text":"#1.5e3/*","stripped":"        "}
+{"text":"# hash\u000a// no end#*/","stripped":"      \u000a            "}
+{"text":"\"**","stripped":null}
+{"text":"/*\"a // b\"*/\"\\\"\"\"a // b\"/**/","stripped":"            \"\\\"\"\"a // b\"    "}
+{"text":"/* block */\\\"text\",\" true:/*","stripped":null}
+{"text":"# hash\u000a1.5e3","stripped":"      \u000a1.5e3"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"\"/* c */\"}true/","stripped":null}
+{"text":" :# hash\u000a/***/","stripped":" :      \u000a     "}
+{"text":"é/* block *//* block */\"\\\\\"/*/\"a // b\"/* block */","stripped":"é                      \"\\\\\"                      "}
+{"text":"1.5e3,# hash\u000aé,*é/***/","stripped":"1.5e3,      \u000aé,*é     "}
+{"text":"\"a // b\"*\"/* c */\"/* two\u000alines *///:","stripped":"\"a // b\"*\"/* c */\"                  "}
+{"text":"\"\\\\\"\"text\"\"/* c */\"/*,/* block */","stripped":"\"\\\\\"\"text\"\"/* c */\"              "}
+{"text":"// line\u000a/* block */世#","stripped":"       \u000a           世 "}
+{"text":"\"*/,1.5e3 {\"/* c */\"","stripped":null}
+{"text":":/*é#\"/* c */\"\"","stripped":":             \"\""}
+{"text":"/* block *//*","stripped":null}
+{"text":"*\"\"\\\\\"世*/*/// no end*/","stripped":null}
+{"text":",","stripped":","}
+{"text":"//***/,","stripped":"       "}
+{"text":"\u000d\u000a/* block *//***/*/* block *//**/","stripped":"\u000d\u000a                *               "}
+{"text":"*/é /* two\u000alines */\"/* c */\",/*\"text\"","stripped":null}
+{"text":"é#,\u000d\u000a\"\\\"\"/***/\"text\"/* block */","stripped":"é   \u000a\"\\\"\"     \"text\"           "}
+{"text":"/**//* block */","stripped":"               "}
+{"text":"\\// no end\"a // b\"// line\u000a//[1, 2]世","stripped":"\\                        \u000a           "}
+{"text":"\"text\"# hash\u000a1.5e3# hash\u000a\"/* c */\"\"a // b\"\"text\"\\","stripped":"\"text\"      \u000a1.5e3      \u000a\"/* c */\"\"a // b\"\"text\"\\"}
+{"text":"\"\\\\\"// line\u000a/* block */,truetrue#// no end","stripped":"\"\\\\\"       \u000a           ,truetrue          "}
+{"text":"/,// no end","stripped":null}
+{"text":"# hash\u000a\"a // b\"[1, 2]","stripped":"      \u000a\"a // b\"[1, 2]"}
+{"text":"*/","stripped":null}
+{"text":"\",","stripped":null}
+{"text":",\u000d\u000a\"\"\\\\\"é\"text\"","stripped":null}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"#/**/\"text\"","stripped":"           "}
+{"text":"/**/","stripped":"    "}
+{"text":" :","stripped":" :"}
+{"text":"/**/\\/**/// no end// line\u000a","stripped":"    \\                    \u000a"}
+{"text":"/***/:/***/\",é/*true:","stripped":null}
+{"text":"// no end:","stripped":"          "}
+{"text":"/* block */}/* two\u000alines */\"text\"","stripped":"           }               \"text\""}
+{"text":"[1, 2]{}","stripped":"[1, 2]{}"}
+{"text":"# hash\u000a*世/","stripped":null}
+{"text":"\"","stripped":null}
+{"text":"世\u000d\u000a/* two\u000alines */","stripped":"世\u000d\u000a               "}
+{"text":"/\"\\\"\"/***//**/**/\"text\" \u000a","stripped":null}
+{"text":"/\u000d\u000a#:/**/\u000d\u000a\"text\"\u000d\u000a","stripped":null}
+{"text":"//世}\u000a// no end","stripped":"      \u000a         "}
+{"text":"[1, 2]\"/// no end[1, 2]","stripped":null}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"//\"\\\"\"//}*//*\"/* c */\":","stripped":"                       "}
+{"text":"/***/","stripped":"     "}
+{"text":"\"/* c */\"\"\"/* c */\"\\/","stripped":null}
+{"text":"世/*","stripped":null}
+{"text":"/* block */1.5e3\"\\\\\"\\","stripped":"           1.5e3\"\\\\\"\\"}
+{"text":"1.5e3\\","stripped":"1.5e3\\"}
+{"text":"\\////\"//","stripped":"\\       "}
+{"text":"\u000d\u000a//**/\"/* c */\"//{true*","stripped":"\u000d\u000a                      "}
+{"text":"\"\\\"\":\"a // b\"é世","stripped":"\"\\\"\":\"a // b\"é世"}
+{"text":"/**/\"/* c */\"# hash\u000a\"\\\"\"\"\\\"\"","stripped":"    \"/* c */\"      \u000a\"\\\"\"\"\\\"\""}
+{"text":"true// line\u000a\"a // b\"*/\"/* c */\"\"text\"世\"\\\"\"\\","stripped":null}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"\u000a// no end","stripped":"\u000a         "}
+{"text":"//[1, 2]#1.5e3","stripped":"              "}
+{"text":"#é,/* block */true,","stripped":"                    "}
+{"text":"1.5e3世/* block */# hash\u000a// no end","stripped":"1.5e3世                 \u000a         "}
+{"text":"étrue /* two\u000alines */世","stripped":"étrue                世"}
+{"text":"}\u000d\u000a*\"\\\"\"}世/***/*","stripped":"}\u000d\u000a*\"\\\"\"}世     *"}
+{"text":"\"\\\"\"\"text\"世\"\\\\\"# hash\u000a// no end\"/* c */\"é","stripped":"\"\\\"\"\"text\"世\"\\\\\"      \u000a                    "}
+{"text":"\"\\\"\"\u000a","stripped":"\"\\\"\"\u000a"}
+{"text":"// line\u000a/\u000a","stripped":null}
+{"text":"[1, 2]1.5e3","stripped":"[1, 2]1.5e3"}
+{"text":"\\\\ 世,/* block */#","stripped":"\\\\ 世,            "}
+{"text":"\"a // b\"}}/* block */é/","stripped":null}
+{"text":"\"a // b\"\"\\\\\"*[1, 2]*","stripped":"\"a // b\"\"\\\\\"*[1, 2]*"}
+{"text":"\\:\\/:","stripped":null}
+{"text":"}\"\\\"\" ","stripped":"}\"\\\"\" "}
+{"text":"é\u000d\u000a\"\\\\\"true/* two\u000alines */\"\\\"\"/\u000a","stripped":null}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":"\"\\\\\"///1.5e3/* block */\"","stripped":"\"\\\\\"                    "}
+{"text":"/* block */1.5e3// line\u000a ,[1, 2]\"/* c */\"*//","stripped":"           1.5e3       \u000a ,[1, 2]\"/* c */\"*  "}
+{"text":"//***/世1.5e3/{","stripped":"                "}
+{"text":"/* two\u000alines */世/* two\u000alines */*//***/## hash\u000a/ ","stripped":null}
+{"text":"// no end","stripped":"         "}
+{"text":"/* block */*//*1.5e3\"a // b\"\\}","stripped":"           *                  "}
+{"text":"*","stripped":"*"}
+{"text":"1.5e3*","stripped":"1.5e3*"}
+{"text":"true世,*true,[1, 2]","stripped":"true世,*true,[1, 2]"}
+{"text":"é[1, 2]\u000a/*","stripped":null}
+{"text":"1.5e3\"text\"","stripped":"1.5e3\"text\""}
+{"text":"# hash\u000a,","stripped":"      \u000a,"}
+{"text":"//\"\\\\\"// no end\"text\"\"\\\"\"\u000a","stripped":"                         \u000a"}
+{"text":"/世/*","stripped":null}
+{"text":"/* two\u000alines */,\"\\# hash\u000a//**/*\u000a","stripped":null}
+{"text":"\"/**/","stripped":null}
+{"text":"世}\"\\\\\"\u000a","stripped":"世}\"\\\\\"\u000a"}
+{"text":"\"text\"*é*/,[1, 2]","stripped":null}
+{"text":"*/\"a // b\"\"\\\"\"*/true","stripped":null}
+{"text":"/#/* block */// no end","stripped":null}
+{"text":"true/#/**/","stripped":null}
+{"text":"true,\"\\\\\"#,[1, 2]\u000a\\","stripped":"true,\"\\\\\"        \u000a\\"}
+{"text":"[1, 2]\"text\"世","stripped":"[1, 2]\"text\"世"}
+{"text":"}true,\"\\\"\"/世\"a // b\"/* two\u000alines */\u000d\u000a","stripped":null}
+{"text":",é","stripped":",é"}
+{"text":",//* block */\"/* c */\"\\\"\\\"\"","stripped":",                          "}
+{"text":"{ ","stripped":"{ "}
+{"text":"\"a // b\"\\\u000d\u000a{*true\u000d\u000a","stripped":"\"a // b\"\\\u000d\u000a{*true\u000d\u000a"}
+{"text":"*/\"a // b\"// no end\"\\\\\"// line\u000a*/","stripped":null}
+{"text":"\"/* c */\"# hash\u000a:","stripped":"\"/* c */\"      \u000a:"}
+{"text":"//\"","stripped":"   "}
+{"text":"\"\\\"\"\"/* c */\"\u000d\u000a//\"","stripped":"\"\\\"\"\"/* c */\"\u000d\u000a   "}
+{"text":"*/// #// no end\\/***/","stripped":"*                    "}
+{"text":"true# hash\u000a## hash\u000a# hash\u000a*é","stripped":"true      \u000a       \u000a      \u000a*é"}
+{"text":"*//* block *//*\"\\\\\"#1.5e3","stripped":"*                        "}
+{"text":"// no end}{,世\"\\\"\"","stripped":"                   "}
+{"text":"\"\\\"\"/* block */\"/**//*/*\u000d\u000a","stripped":null}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"trueé\"/* c */\"{世\u000a/[1, 2]// line\u000a","stripped":null}
+{"text":"}# hash\u000a/**:/***/true","stripped":"}      \u000a         true"}
+{"text":"/* block */","stripped":"           "}
+{"text":"\u000d\u000a\"a // b\"\"/* c */\"\"\\\"\"","stripped":"\u000d\u000a\"a // b\"\"/* c */\"\"\\\"\""}
+{"text":"{# hash\u000a\"\\\"\":","stripped":"{      \u000a\"\\\"\":"}
+{"text":"1.5e3/***//* two\u000alines */","stripped":"1.5e3                    "}
+{"text":"\"a // b\"*/}// no end\"\\\\\" \"a // b\"","stripped":null}
+{"text":",\"\\\"\"","stripped":",\"\\\"\""}
+{"text":"/**/ \u000d\u000a\\","stripped":"     \u000d\u000a\\"}
+{"text":"*/\\}","stripped":null}
+{"text":"//世[1, 2]1.5e3# hash\u000a}/* block */{/***/","stripped":"                      \u000a}           {     "}
+{"text":"世世\"/* c */\"é","stripped":"世世\"/* c */\"é"}
+{"text":"世}","stripped":"世}"}
+{"text":"/***/","stripped":"     "}
+{"text":"[1, 2]/*\"\\\\\"/**//* two\u000alines */","stripped":"[1, 2]                         "}
+{"text":"\"a // b\"*","stripped":"\"a // b\"*"}
+{"text":"// line\u000a//1.5e3/***/,,","stripped":"       \u000a              "}
+{"text":"é\u000d\u000a,é{*/1.5e3// no end","stripped":null}
+{"text":"/* two\u000alines */true*\"text\"\"\\\"\"/* block *//\u000d\u000a/***/","stripped":null}
+{"text":":","stripped":":"}
+{"text":"\"a // b\"\u000a}","stripped":"\"a // b\"\u000a}"}
+{"text":"*/","stripped":null}
+{"text":"/*/* block */\"/* c */\"\\#*/","stripped":"             \"/* c */\"\\   "}
+{"text":"\"text\"// no end/* two\u000alines */\"\\\\\"#/**/}\"\\\\\"","stripped":null}
+{"text":"/# hash\u000a/* two\u000alines *///","stripped":null}
+{"text":"{// line\u000a\"\\\"\"1.5e3 ","stripped":"{       \u000a\"\\\"\"1.5e3 "}
+{"text":"\"text\"}\"a // b\"# hash\u000a\"a // b\"","stripped":"\"text\"}\"a // b\"      \u000a\"a // b\""}
+{"text":"\u000d\u000a/#,","stripped":null}
+{"text":"/*\\","stripped":null}
+{"text":"/\\{/**/ \"\\\"\"true// line\u000a","stripped":null}
+{"text":"//***/ true\u000d\u000a ","stripped":"            \u000a "}
+{"text":"1.5e3\"a // b\"\u000d\u000a// /*/\"","stripped":"1.5e3\"a // b\"\u000d\u000a       "}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"\"\\\\\"// no end","stripped":"\"\\\\\"         "}
+{"text":"\"a // b\"//,/**/ [1, 2]/* two\u000alines */世# hash\u000a","stripped":null}
+{"text":"/***/\"a // b\"/***/true\u000d\u000a1.5e3// no end*/true","stripped":"     \"a // b\"     true\u000d\u000a1.5e3               "}
+{"text":"1.5e3","stripped":"1.5e3"}
+{"text":"#\"a // b\"///**/\"a // b\"/**/:","stripped":"                            "}
+{"text":"//#","stripped":"   "}
+{"text":"//:\\/**//*}","stripped":"           "}
+{"text":"\u000d\u000aé","stripped":"\u000d\u000aé"}
+{"text":"//\\ \"\\\\\"true","stripped":"            "}
+{"text":"\"\\\"\"\"\\\"\"/*/**/// line\u000a","stripped":"\"\\\"\"\"\\\"\"             \u000a"}
+{"text":"// line\u000a \"/* c */\"/**/,/","stripped":null}
+{"text":"1.5e3\"\\\\\"/*::","stripped":null}
+{"text":",\"a // b\"","stripped":",\"a // b\""}
+{"text":"//\"a // b\":\"\\\\\"/* block *//* block */\"a // b\"é","stripped":"                                               "}
+{"text":"[1, 2]/{*/*true*/\"\\\\\"/* block */","stripped":null}
+{"text":"é /***//* two\u000alines */","stripped":"é                     "}
+{"text":"\"text\"1.5e3}/* block */","stripped":"\"text\"1.5e3}           "}
+{"text":"\u000d\u000a/*//\u000d\u000a/**/","stripped":"\u000d\u000a          "}
+{"text":"// line\u000a// no end[1, 2]true\"\\\"\"*/*:","stripped":"       \u000a                           "}
+{"text":"#\"/* c */\"[1, 2]\"\\\\\"","stripped":"                    "}
+{"text":"1.5e3{:\"/* c */\"*//* two\u000alines */世{\u000a","stripped":null}
+{"text":"{#true[1, 2]","stripped":"{           "}
+{"text":"// no end1.5e3{/*true{\"\\\"\"//,","stripped":"                             "}
+{"text":"\\// no end\u000d\u000a*/* block *//* two\u000alines */true\"/* c */\"","stripped":"\\          \u000a*                          true\"/* c */\""}
+{"text":"#// no end","stripped":"          "}
+{"text":"世# hash\u000a# :","stripped":"世      \u000a   "}
+{"text":":\"\\\\\"//\"text\"世\"\\\"\"\"text\"é","stripped":":\"\\\\\"                       "}
+{"text":"1.5e3*/\"\\\"\"\"a // b\"// no end//***/\\","stripped":null}
+{"text":"é}世/*/*","stripped":null}
+{"text":"#","stripped":" "}
+{"text":"}/**/","stripped":"}    "}
+{"text":"/***///**/true:*\"/* c */\"é","stripped":"                           "}
+{"text":"/***///\"text\"1.5e3*/* block */#/* block */[1, 2]","stripped":"                                                "}
+{"text":"世}}\"text\"","stripped":"世}}\"text\""}
+{"text":"# hash\u000a\"\\\\\"1.5e3# hash\u000a[1, 2]*/# hash\u000a/* two\u000alines */1.5e3","stripped":null}
+{"text":"*/* two\u000alines */\"","stripped":null}
+{"text":"\u000d\u000a// line\u000a*/\"a // b\"","stripped":null}
+{"text":"é","stripped":"é"}
+{"text":"/*1.5e3\u000d\u000a/**/","stripped":"             "}
+{"text":"true{*\\","stripped":"true{*\\"}
+{"text":"/***/true,\u000d\u000a\"\\\\\"*//**/","stripped":"     true,\u000d\u000a\"\\\\\"*     "}
+{"text":"{/**/\"a // b\"é","stripped":"{    \"a // b\"é"}
+{"text":"\"a // b\"/**/// no endé// no end/","stripped":"\"a // b\"                         "}
+{"text":"*///","stripped":"*   "}
+{"text":" ","stripped":" "}
+{"text":"true# hash\u000a// no endé\u000atrue// line\u000a","stripped":"true      \u000a           \u000atrue       \u000a"}
+{"text":"/**/{\u000d\u000a{[1, 2]\"\\\"\"/*# hash\u000a","stripped":null}
+{"text":"{","stripped":"{"}
+{"text":"\"/* c */\"}\"/* c */\"","stripped":"\"/* c */\"}\"/* c */\""}
+{"text":"\\#// no end/:","stripped":"\\            "}
+{"text":"true\u000a# hash\u000a*\" \u000d\u000atrue/*","stripped":null}
+{"text":"é\u000d\u000a\\\"text\"/* two\u000alines */","stripped":"é\u000d\u000a\\\"text\"               "}
+{"text":"\"世/* block */// no end\"/* c */\"","stripped":null}
+{"text":"\u000a\u000d\u000a1.5e3}\\\u000d\u000a:#","stripped":"\u000a\u000d\u000a1.5e3}\\\u000d\u000a: "}
+{"text":"// no end,1.5e3#\"text\"/\u000a/*","stripped":null}
+{"text":"\u000a:\"text\"#*//true","stripped":"\u000a:\"text\"        "}
+{"text":"// no end/* two\u000alines *//* block */1.5e3{","stripped":"               \u000alines *                  "}
+{"text":"/1.5e3,","stripped":null}
+{"text":":é{// no end// no end\u000d\u000a","stripped":":é{                   \u000a"}
+{"text":"// no end# hash\u000a// no end#// line\u000a/* block */}","stripped":"               \u000a                 \u000a           }"}
+{"text":"\"\\\"\"# hash\u000a,","stripped":"\"\\\"\"      \u000a,"}
+{"text":"}\u000d\u000a// line\u000a*\"\\\"\"/***/ ","stripped":"}\u000d\u000a       \u000a*\"\\\"\"      "}
+{"text":"{","stripped":"{"}
+{"text":"世///* two\u000alines *//*\u000a\"\\\"\"","stripped":"世        \u000alines *   \u000a\"\\\"\""}
+{"text":"\"/* c */\"","stripped":"\"/* c */\""}
+{"text":"/*\\[1, 2]\"/* c */\"{/* two\u000alines */}","stripped":null}
+{"text":"}[1, 2]\"a // b\"/***/*/","stripped":null}
+{"text":"世","stripped":"世"}
+{"text":"\"a // b\"\"世,/*\u000a/**/[1, 2]1.5e3","stripped":null}
+{"text":"//\u000a\"a // b\",// no end","stripped":"  \u000a\"a // b\",         "}
+{"text":"{\"/* c */\"é,*\u000a**/#","stripped":null}
+{"text":"\"text\"/**/{[1, 2]\u000d\u000a[1, 2]","stripped":"\"text\"    {[1, 2]\u000d\u000a[1, 2]"}
+{"text":"\"\\\\\",\"\\\\\"\u000a\"\\\\\"","stripped":"\"\\\\\",\"\\\\\"\u000a\"\\\\\""}
+{"text":"  */// no end","stripped":"  *          "}
+{"text":"// no endtrue# hash\u000a\"// no end\"a // b\"","stripped":"                   \u000a\"// no end\"a      "}
+{"text":"\u000a\"text\"","stripped":"\u000a\"text\""}
+{"text":"/*\"a // b\"世\\// no end*","stripped":null}
+{"text":"é \\1.5e3","stripped":"é \\1.5e3"}
+{"text":"é世\\[1, 2]/\"a // b\"\\\"a // b\"{","stripped":null}
+{"text":"\"\\\\\" }}//\"text\"*","stripped":"\"\\\\\" }}         "}
+{"text":"////\"\\\\\"\"/* c */\"*/*/***/","stripped":"                         "}
+{"text":"//1.5e3// no end/* block */\"\\\\\"","stripped":"                               "}
+{"text":"\"/* two\u000alines */:*true","stripped":null}
+{"text":"\"\\\"\"// line\u000a1.5e3#\"/* c */\"[1, 2]*//","stripped":"\"\\\"\"       \u000a1.5e3                   "}
+{"text":" // no end","stripped":"          "}
+{"text":"//* two\u000alines */\"\\\\\"// line\u000a,","stripped":null}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":"\"/* c */\"/","stripped":null}
+{"text":":\"","stripped":null}
+{"text":"/* block */[1, 2]/*true\"text\"/*","stripped":null}
+{"text":"\\,/","stripped":null}
+{"text":"// no end\"a // b\"/","stripped":"                  "}
+{"text":"# hash\u000a#/* block */// line\u000a\"\\\"\" /","stripped":null}
+{"text":"/\"text\"#","stripped":null}
+{"text":"/* two\u000alines */\"","stripped":null}
+{"text":"/* two\u000alines *//**/true\"text\"// no end:/***/*/* block */","stripped":"                   true\"text\"                           "}
+{"text":"*/","stripped":null}
+{"text":"}// line\u000a*/**/true*}","stripped":"}       \u000a*    true*}"}
+{"text":"é\"// line\u000a","stripped":null}
+{"text":"/***/\u000d\u000a/*\"\\\\\"[1, 2]// no end// line\u000a","stripped":null}
+{"text":"\u000d\u000a# hash\u000a*//*","stripped":"\u000d\u000a      \u000a*   "}
+{"text":"/***/\"text\"// no end","stripped":"     \"text\"         "}
+{"text":"**//***/\"\\\"\":# hash\u000aé\"/* c */\"\"\\\"\"","stripped":"**                 \u000aé\"/* c */\"\"\\\"\""}
+{"text":"trueé ","stripped":"trueé "}
+{"text":"\"/* c */\"\"\u000a\u000aé*/{\"text\"*/","stripped":null}
+{"text":"é\"/* c */\"\"\\\"\"// no endtrueé","stripped":"é\"/* c */\"\"\\\"\"               "}
+{"text":",// no end\"\"text\"\u000a}/*/**/","stripped":",                \u000a}      "}
+{"text":"}\"\\\"\"/* block *//**/\"/* c */\"\"\\\\\"{","stripped":"}\"\\\"\"               \"/* c */\"\"\\\\\"{"}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":"}\"\\\\\"é\"","stripped":null}
+{"text":"// line\u000a\"\\\"\"\u000a\u000a","stripped":"       \u000a\"\\\"\"\u000a\u000a"}
+{"text":"\"text\"/* block */\"\\\"\"\u000a","stripped":"\"text\"           \"\\\"\"\u000a"}
+{"text":"\"\\\\\"// line\u000a/*// no end// no end/***/\"/* c */\"é\"\\\"\"","stripped":"\"\\\\\"       \u000a                         \"/* c */\"é\"\\\"\""}
+{"text":"\"\\\"\"true//","stripped":"\"\\\"\"true  "}
+{"text":"# hash\u000a\\true*/*/* block */","stripped":"      \u000a\\true*             "}
+{"text":"\"\\\\\"// line\u000a世\u000d\u000a\u000d\u000a","stripped":"\"\\\\\"       \u000a世\u000d\u000a\u000d\u000a"}
+{"text":"// line\u000a1.5e3\"a // b\"世","stripped":"       \u000a1.5e3\"a // b\"世"}
+{"text":"[1, 2]\":\\\u000a/","stripped":null}
+{"text":"true// line\u000a[1, 2]\"\\\"\"[1, 2]/***//**///,","stripped":"true       \u000a[1, 2]\"\\\"\"[1, 2]            "}
+{"text":"// no end ","stripped":"          "}
+{"text":"/*:/* block */é}\"/* c */\"*/","stripped":null}
+{"text":"\\\"// line\u000a\"text\"","stripped":null}
+{"text":"\"/**/}[1, 2]","stripped":null}
+{"text":"\"\\\\\"/é#/**/\"\\\"\"","stripped":null}
+{"text":"[1, 2]//\u000d\u000a世# hash\u000a","stripped":"[1, 2]   \u000a世      \u000a"}
+{"text":"*/\"true世{# hash\u000a\"/* c */\"","stripped":null}
+{"text":" 1.5e3*/\"a // b\"/***/","stripped":null}
+{"text":"// line\u000a/","stripped":null}
+{"text":"[1, 2]// line\u000a*//\u000a/* two\u000alines */\"a // b\"","stripped":"[1, 2]       \u000a*  \u000a               \"a // b\""}
+{"text":"/* block */\"\\\"\" ,\\{世","stripped":"           \"\\\"\" ,\\{世"}
+{"text":" /* block *//世[1, 2]\u000a","stripped":null}
+{"text":" {\"\\\"\"}\"/***/1.5e3\"text\"/* block */","stripped":null}
+{"text":"\"/* c */\"// no end/**/\"text\"/*","stripped":"\"/* c */\"                     "}
+{"text":"é///* block */\\/* block */\u000d\u000a","stripped":"é                          \u000a"}
+{"text":"/*// line\u000a// line\u000a:","stripped":null}
+{"text":"\u000a[1, 2]\"\\\"\"\\// no end\"a // b\"","stripped":"\u000a[1, 2]\"\\\"\"\\                 "}
+{"text":"\"a // b\"*/* two\u000alines *//* two\u000alines */\u000d\u000a// line\u000a","stripped":"\"a // b\"*                              \u000d\u000a       \u000a"}
+{"text":"世\"text\"/***/世*/\"/* c */\"}\"a // b\"","stripped":null}
+{"text":"*é","stripped":"*é"}
+{"text":" ","stripped":" "}
+{"text":"/* block *//}true{# hash\u000a/**//* two\u000alines */\"\\\"\"","stripped":null}
+{"text":"true//","stripped":"true  "}
+{"text":"\"true* {# hash\u000a","stripped":null}
+{"text":"\"a // b\"//\"\\\\\"[1, 2]\\\"a // b\"世","stripped":"\"a // b\"                        "}
+{"text":"/*\"/* c */\"\u000d\u000a","stripped":null}
+{"text":"*/* block *//\"text\"// no end/*\"\\\\\"","stripped":null}
+{"text":",éé\u000a\"text\"","stripped":",éé\u000a\"text\""}
+{"text":"/ 世\"text\"{/\"a // b\"\"\\\"\"","stripped":null}
+{"text":"#*","stripped":"  "}
+{"text":"\"a // b\"1.5e3","stripped":"\"a // b\"1.5e3"}
+{"text":"*/////// line\u000a\"a // b\"//# hash\u000a#","stripped":"*            \u000a\"a // b\"        \u000a "}
+{"text":"\"}\"a // b\"\"世","stripped":"\"}\"a          "}
+{"text":"\"/* c */\"*{true世/* block */true*","stripped":"\"/* c */\"*{true世           true*"}
+{"text":"# hash\u000a\"/*\"\\\\\"\"text\"世","stripped":null}
+{"text":"# hash\u000atruetrue*/\u000a# hash\u000a\"\\\\\"","stripped":null}
+{"text":"}1.5e3*\"\"[1, 2]/* block *//***/\"\\\"\"","stripped":"}1.5e3*\"\"[1, 2]                \"\\\"\""}
+{"text":"*//*// no end\u000a/","stripped":null}
+{"text":"}/* two\u000alines *//**/\u000d\u000a\u000d\u000a/* block *///\"\"/* c */\"","stripped":"}                   \u000d\u000a\u000d\u000a                       "}
+{"text":"// line\u000a[1, 2]// line\u000a,\"/* c */\"}//,\"\\\\\"","stripped":"       \u000a[1, 2]       \u000a,\"/* c */\"}       "}
+{"text":"/**//true*\u000a\"\\\"\"\u000d\u000a世","stripped":null}
+{"text":"\"text\"/***//* two\u000alines */","stripped":"\"text\"                    "}
+{"text":"é\u000d\u000a\"","stripped":null}
+{"text":"# hash\u000a\"\\\\\"#,\"a // b\"","stripped":"      \u000a\"\\\\\"          "}
+{"text":",,","stripped":",,"}
+{"text":"/***//é*/// no end# hash\u000a,世","stripped":null}
+{"text":"/* two\u000alines */\"text\"true\u000d\u000a#// \"a // b\"","stripped":"               \"text\"true\u000d\u000a            "}
+{"text":" { //*// no end","stripped":" {             "}
+{"text":"/**/:/* block */\"a // b\"/* block */#\"\\\\\"","stripped":"    :           \"a // b\"                "}
+{"text":"\"\\\\\"// line\u000a,// no end1.5e3}","stripped":"\"\\\\\"       \u000a,               "}
+{"text":",é:世\"a // b\"}// no end:\"a // b\"","stripped":",é:世\"a // b\"}                  "}
+{"text":"/**/}{\"text\"","stripped":"    }{\"text\""}
+{"text":"\u000a\"a // b\"/**/\"\\\"\"// no end,\u000d\u000a","stripped":"\u000a\"a // b\"    \"\\\"\"           \u000a"}
+{"text":" \"{","stripped":null}
+{"text":"// line\u000a# hash\u000a/* block */#世世 \"\\\"\"true","stripped":"       \u000a      \u000a                           "}
+{"text":"#\"a // b\"é,\"\\\\\"// no end\"","stripped":"                          "}
+{"text":"\"/* c */\"{\"a // b\"\u000a","stripped":"\"/* c */\"{\"a // b\"\u000a"}
+{"text":"/*\\/* block */\u000d\u000a/**/é\\\"a // b\"\\","stripped":"              \u000d\u000a    é\\\"a // b\"\\"}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"\"text\"\u000d\u000a/**/// no end//***/,","stripped":"\"text\"\u000d\u000a                    "}
+{"text":"/ \u000a","stripped":null}
+{"text":"\"text\"{é/*\"text\"///* two\u000alines *//* two\u000alines */ ","stripped":"\"text\"{é                                         "}
+{"text":"\"\\\"\"\"text\"/* block *//\"a // b\"{[1, 2]\"text\"","stripped":null}
+{"text":"/#*\"\\\"\"","stripped":null}
+{"text":"\"a // b\"/***/\"\\\\\":1.5e3/#","stripped":null}
+{"text":"\"\\\\\"/*","stripped":null}
+{"text":"\"\\\\\"}1.5e3","stripped":"\"\\\\\"}1.5e3"}
+{"text":"\"a // b\"\u000d\u000a/***/1.5e3}\u000a/*","stripped":null}
+{"text":"1.5e3# hash\u000a/***/","stripped":"1.5e3      \u000a     "}
+{"text":"/* two\u000alines */\u000a/* block */// line\u000a","stripped":"               \u000a                  \u000a"}
+{"text":"\u000aétrue\"/* c */\"{true//","stripped":"\u000aétrue\"/* c */\"{true  "}
+{"text":"// line\u000a# hash\u000a/* block */*//**/","stripped":"       \u000a      \u000a           *     "}
+{"text":" [1, 2]\"\\\"\"","stripped":" [1, 2]\"\\\"\""}
+{"text":"[1, 2]","stripped":"[1, 2]"}
+{"text":"/*/***//***/1.5e3:\\// line\u000a/***/*","stripped":"            1.5e3:\\       \u000a     *"}
+{"text":"\\truetrue\u000a\"a // b\"/* two\u000alines */#","stripped":"\\truetrue\u000a\"a // b\"                "}
+{"text":"}//////","stripped":"}      "}
+{"text":"\"\\\\\"1.5e3[1, 2]\u000a\"/* c */\"\u000a","stripped":"\"\\\\\"1.5e3[1, 2]\u000a\"/* c */\"\u000a"}
+{"text":"/* two\u000alines */\\/***/}","stripped":"               \\     }"}
+{"text":"\"\"}\u000d\u000aé/:1.5e3","stripped":null}
+{"text":"true\"\\\"\"\\}1.5e3\"a // b\"/***/","stripped":"true\"\\\"\"\\}1.5e3\"a // b\"     "}
+{"text":"*","stripped":"*"}
+{"text":":,1.5e3,/**/","stripped":":,1.5e3,    "}
+{"text":"\"a // b\"/***//**/","stripped":"\"a // b\"         "}
+{"text":"#\"\\\\\"# hash\u000atrue*///\u000d\u000a","stripped":"           \u000atrue*    \u000a"}
+{"text":"/**/*//}\\*/\u000d\u000a","stripped":"    *       \u000a"}
+{"text":"\\\"text\"}é\\","stripped":"\\\"text\"}é\\"}
+{"text":"\\true1.5e3\"a // b\"","stripped":"\\true1.5e3\"a // b\""}
+{"text":"true#\"\\\\\"# hash\u000a/* two\u000alines *//**/\"/","stripped":null}
+{"text":"\"","stripped":null}
+{"text":"\"/* c */\"[1, 2]\"text\" \"/{\"\\\"\"","stripped":"\"/* c */\"[1, 2]\"text\" \"/{\"\\\"\""}
+{"text":"/* two\u000alines */// no end* }\"/* c */\"/**/","stripped":"                                        "}
+{"text":"//\"text\"é\u000a/}","stripped":null}
+{"text":",世[1, 2],","stripped":",世[1, 2],"}
+{"text":"\"text\",","stripped":"\"text\","}
+{"text":",\"text\"true# hash\u000a","stripped":",\"text\"true      \u000a"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"é{/\u000a\"/* c */\"/* block *//***/","stripped":null}
+{"text":"/***/:\"text\"true/*/{*/","stripped":"     :\"text\"true      "}
+{"text":"\u000d\u000a// no end","stripped":"\u000d\u000a         "}
+{"text":"\"","stripped":null}
+{"text":"世/*/*/*//,\"a // b\"true","stripped":"世     *               "}
+{"text":"*/{\"a // b\" \"text\"/*","stripped":null}
+{"text":"*/*// line\u000a\\/* block */","stripped":"*                      "}
+{"text":"\u000d\u000a","stripped":"\u000d\u000a"}
+{"text":"/* block */}\"/* c */\"世/***/:[1, 2],","stripped":"           }\"/* c */\"世     :[1, 2],"}
+{"text":"/**//* block */:true/***/true","stripped":"               :true     true"}
+{"text":"\"\\\\\",/* two\u000alines *//* block */:/* block *//*[1, 2]\"\\\\\"","stripped":null}
+{"text":"*}/* two\u000alines */","stripped":"*}               "}
+{"text":"1.5e3\"\\\\\"\"a // b\" é\"\u000a","stripped":null}
+{"text":"/\"# hash\u000a世}# hash\u000a","stripped":null}
+{"text":"\\\"/* c */\"*[1, 2]/**/","stripped":"\\\"/* c */\"*[1, 2]    "}
+{"text":":[1, 2]:/* block */\u000d\u000a\"a // b\"\u000d\u000a","stripped":":[1, 2]:           \u000d\u000a\"a // b\"\u000d\u000a"}
+{"text":"\"/* two\u000alines */:世\"a // b\"# hash\u000a*","stripped":"\"/* two\u000alines */:世\"a            \u000a*"}
+{"text":"# hash\u000a\"/* c */\"","stripped":"      \u000a\"/* c */\""}
+{"text":" // line\u000a,","stripped":"        \u000a,"}
+{"text":"\"a // b\"","stripped":"\"a // b\""}
+{"text":"*/***/","stripped":"*     "}
+{"text":"/***//***/*1.5e3/**/","stripped":"          *1.5e3    "}
+{"text":"\u000a\"a // b\"\"a // b\"\\/* two\u000alines */true","stripped":"\u000a\"a // b\"\"a // b\"\\               true"}
+{"text":"/**/","stripped":"    "}
+{"text":"\"\\\\\"/***/# hash\u000a\\\u000d\u000a","stripped":"\"\\\\\"           \u000a\\\u000d\u000a"}
+{"text":":\u000d\u000a/* two\u000alines */{[1, 2]","stripped":":\u000d\u000a               {[1, 2]"}
+{"text":"*/[1, 2]éé世:*/{","stripped":null}
+{"text":",","stripped":","}
+{"text":"\"/* c */\"/* block */# hash\u000a/* two\u000alines */\"/* c */\"\"\"/* c */\"\u000d\u000a//","stripped":null}
+{"text":"//:},世\u000d\u000a\"/* c */\"","stripped":"         \u000a\"/* c */\""}
+{"text":"世\\/* block */{\"a // b\"\"\\\"\"","stripped":"世\\           {\"a // b\"\"\\\"\""}
+{"text":"true\\","stripped":"true\\"}
+{"text":"\\*\"\"\u000a\"/* c */\"// line\u000a","stripped":"\\*\"\"\u000a\"/* c */\"       \u000a"}
+{"text":":true// line\u000a/**//***/","stripped":":true       \u000a         "}
+{"text":"// no end1.5e3","stripped":"              "}
+{"text":"true:// line\u000a1.5e3\"\\\"\"\"\\\"\"\"a // b\"\"","stripped":null}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"\"text\"\"text\"#/**/\"/* c */\"世é","stripped":"\"text\"\"text\"                   "}
+{"text":"{\"/* c */\"世\"text\"\"/* c */\"\\/*\"\\\"\"","stripped":null}
+{"text":"/**/ true\u000d\u000a世/* two\u000alines *//**/\"a // b\"","stripped":"     true\u000d\u000a世                   \"a // b\""}
+{"text":"\\# hash\u000a/* two\u000alines */#","stripped":"\\      \u000a                "}
+{"text":"\"\\\\\"true\u000a// no end","stripped":"\"\\\\\"true\u000a         "}
+{"text":"\u000a\"\\\\\"*\"a // b\"\"text\"\u000a*/ // line\u000a","stripped":null}
+{"text":"/* block */true#\"\\\"\"true/**/","stripped":"           true             "}
+{"text":"\\[1, 2]\"\\\\\"/* block */{/**/\"text\":","stripped":"\\[1, 2]\"\\\\\"           {    \"text\":"}
+{"text":": #}/*{\"/* c */\"","stripped":":               "}
+{"text":"\"\\\\\":/*","stripped":null}
+{"text":"[1, 2]\"\\\\\"/* two\u000alines */// no end/* block */#,# hash\u000a","stripped":"[1, 2]\"\\\\\"                                           \u000a"}
+{"text":"\u000a \u000a\"[1, 2]\"\\\\\"","stripped":null}
+{"text":"[1, 2]\"true[1, 2]\"\\\\\"*/*","stripped":null}
+{"text":",true/*\"a // b\"/* two\u000alines */\"a // b\"","stripped":",true                         \"a // b\""}
+{"text":"#\u000d\u000a","stripped":"  \u000a"}
+{"text":"// no end*:","stripped":"           "}
+{"text":"\"text\"\"\\\\\",","stripped":"\"text\"\"\\\\\","}
+{"text":"#/* block *//* block */\"a // b\"\\{","stripped":"                                 "}
+{"text":"\"text\"\"a // b\" /***/","stripped":"\"text\"\"a // b\"      "}
+{"text":"* \u000d\u000a*\"\\\"\"[1, 2]\u000a,","stripped":"* \u000d\u000a*\"\\\"\"[1, 2]\u000a,"}
+{"text":"*1.5e3/\u000d\u000a","stripped":null}
+{"text":"\"/* c */\"/**/1.5e3世[1, 2]é// no end1.5e3\"\\\\\"","stripped":"\"/* c */\"    1.5e3世[1, 2]é                  "}
+{"text":"*\u000a,/ /* two\u000alines *//* block */","stripped":null}
+{"text":"é}1.5e3","stripped":"é}1.5e3"}
+{"text":"[1, 2]# hash\u000a","stripped":"[1, 2]      \u000a"}
+{"text":"*\"\\\"\"// no end:/**/\"text\"","stripped":"*\"\\\"\"                    "}
+{"text":":\"text\"[1, 2]//","stripped":":\"text\"[1, 2]  "}
+{"text":"1.5e3}\\\"\\\\\"","stripped":"1.5e3}\\\"\\\\\""}
+{"text":"\"\\\"\",{true1.5e3{","stripped":"\"\\\"\",{true1.5e3{"}
+{"text":"}\\://","stripped":"}\\:  "}
+{"text":"// line\u000a","stripped":"       \u000a"}
+{"text":"\"a // b\"/* two\u000alines */\"/* c */\"","stripped":"\"a // b\"               \"/* c */\""}
+{"text":"\"/* c */\"\\","stripped":"\"/* c */\"\\"}
+{"text":"\"\\\\\"é/* two\u000alines */世//}# hash\u000a","stripped":"\"\\\\\"é               世         \u000a"}
+{"text":"# hash\u000a世","stripped":"      \u000a世"}
+{"text":"\"\\\"\"\"\\\\\"[1, 2]#世\\/**/","stripped":"\"\\\"\"\"\\\\\"[1, 2]         "}
+{"text":"*/*/}\"/* c */\" \u000d\u000a/***///","stripped":null}
+{"text":"{1.5e3","stripped":"{1.5e3"}
+{"text":"\"/* c */\"}\"a // b\"*/**/true","stripped":"\"/* c */\"}\"a // b\"*    true"}
+{"text":"[1, 2]# hash\u000a","stripped":"[1, 2]      \u000a"}
+{"text":"/\\//* block *//*\"/* c */\"","stripped":null}
+{"text":"///[1, 2]\"a // b\" \"\\\\\"/\u000a","stripped":"                       \u000a"}
+{"text":"/// no end{true/* block */// line\u000a/","stripped":null}
+{"text":"# hash\u000a","stripped":"      \u000a"}
+{"text":"\"a // b\"/true","stripped":null}
+{"text":"[1, 2]//* two\u000alines */#","stripped":null}
+{"text":"///***/// no end\u000a*\"\\\\\"}/* block */","stripped":"                \u000a*\"\\\\\"}           "}
+{"text":"// line\u000a{é*","stripped":"       \u000a{é*"}
+{"text":"\"\\\\\"/**/}","stripped":"\"\\\\\"    }"}
+{"text":"*1.5e3\"a // b\"[1, 2]\"[1, 2]","stripped":null}
+{"text":"/***/true","stripped":"     true"}
+{"text":"/* two\u000alines */\"/* c */\"","stripped":"               \"/* c */\""}
+{"text":"// line\u000a","stripped":"       \u000a"}
+{"text":"/**/[1, 2]# hash\u000a\"\\\\\"\"\"","stripped":"    [1, 2]      \u000a\"\\\\\"\"\""}
+{"text":"/* block */,}#{\"/* block */","stripped":"           ,}              "}
+{"text":"/**/1.5e3*\u000d\u000a\"\\\\\"/***//* two\u000alines */","stripped":"    1.5e3*\u000d\u000a\"\\\\\"                    "}
+{"text":"1.5e3é/***/1.5e3/* two\u000alines */1.5e3","stripped":"1.5e3é     1.5e3               1.5e3"}
+{"text":" 1.5e3","stripped":" 1.5e3"}
+{"text":"*\"/* c */\"é/* two\u000alines */\u000d\u000a/* two\u000alines */# hash\u000a{/* two\u000alines */","stripped":"*\"/* c */\"é               \u000d\u000a                     \u000a{               "}
+{"text":"*/# hash\u000a*/#é/*","stripped":null}
+{"text":"[1, 2]\\/***/,","stripped":"[1, 2]\\     ,"}
+{"text":"/* two\u000alines */{/*,\"\\\"\"","stripped":null}
+{"text":"\"\\\\\"# hash\u000a// line\u000a/* two\u000alines */,/* block */#// line\u000aé","stripped":"\"\\\\\"      \u000a       \u000a               ,                   \u000aé"}
+{"text":"// line\u000a// no end/* block */","stripped":"       \u000a                    "}
+{"text":"\u000a\"a // b\"\"a // b\"é","stripped":"\u000a\"a // b\"\"a // b\"é"}
+{"text":":/ , # hash\u000a//","stripped":null}
+{"text":"# hash\u000a\u000a\u000a\"text\":","stripped":"      \u000a\u000a\u000a\"text\":"}
+{"text":"\\","stripped":"\\"}
+{"text":"}","stripped":"}"}
+{"text":"/***/","stripped":"     "}
+{"text":"// no end,}1.5e3,","stripped":"                 "}
+{"text":"\"\\\"\"","stripped":"\"\\\"\""}
+{"text":"*\\/* two\u000alines */","stripped":"*\\               "}
+{"text":"\u000a1.5e3# hash\u000a/*[1, 2]*/","stripped":"\u000a1.5e3      \u000a          "}
+{"text":"//","stripped":"  "}
+{"text":"}#/**/// line\u000a","stripped":"}            \u000a"}
+{"text":"/***/[1, 2]#","stripped":"     [1, 2] "}
+{"text":"\",世 /***/é","stripped":null}
+{"text":",// line\u000a## hash\u000a\"/* c */\"","stripped":",       \u000a       \u000a\"/* c */\""}
+{"text":",[1, 2]\"text\"\"/* two\u000alines */","stripped":null}
+{"text":"{// line\u000a\"a // b\"\\#","stripped":"{       \u000a\"a // b\"\\ "}
+{"text":"[1, 2],## hash\u000a/:","stripped":null}
+{"text":":\\ /***//**//**//*true\"a // b\"","stripped":null}
+{"text":":/***/\u000a//# hash\u000atrue// no end","stripped":":     \u000a        \u000atrue         "}
+{"text":"// line\u000a/* \"text\"世1.5e3","stripped":null}
+{"text":",\\{:\"/* c */\":","stripped":",\\{:\"/* c */\":"}
+{"text":"[1, 2]:},}/* two\u000alines */","stripped":"[1, 2]:},}               "}
+{"text":"/***/\"\\\"\"*/**/","stripped":"     \"\\\"\"*    "}
+{"text":"[1, 2]\"\\\\\"","stripped":"[1, 2]\"\\\\\""}
+{"text":"# hash\u000a\u000a}*:/* block */\\","stripped":"      \u000a\u000a}*:           \\"}
+{"text":"\"\\/* block */##世//[1, 2]","stripped":null}
+{"text":"\"text\"///*/*/***/ ////* two\u000alines */","stripped":null}
+{"text":"true }/***/世\"\\\"\"1.5e3","stripped":"true }     世\"\\\"\"1.5e3"}
+{"text":"/*\u000d\u000a \"\\\"\"// line\u000a[1, 2]// line\u000a/\u000d\u000a","stripped":null}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"}true\"\"\\\\\"#\"/* c */\"世/**/","stripped":null}
+{"text":"\\true\"\u000a*/# hash\u000a","stripped":null}
+{"text":":","stripped":":"}
+{"text":"*\"\\\"\"/***/","stripped":"*\"\\\"\"     "}
+{"text":"//[1, 2]true*/* two\u000alines */[1, 2][1, 2][1, 2]{","stripped":null}
+{"text":"//\u000d\u000a/","stripped":null}
+{"text":"[1, 2]1.5e3// no end","stripped":"[1, 2]1.5e3         "}
+{"text":"\"/* c */\"/*\"\\\\\"/* two\u000alines */","stripped":"\"/* c */\"                     "}
+{"text":"/***/}é","stripped":"     }é"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"\"/***///\"/* c */\"# hash\u000aé\"","stripped":"\"/***///\"       \"# hash\u000aé\""}
+{"text":"*/# hash\u000a/* two\u000alines */ /* two\u000alines */// line\u000a ","stripped":null}
+{"text":"# hash\u000a{/**/***/# hash\u000a/*\\","stripped":null}
+{"text":"[1, 2]}\"\\\\\"世// no end[1, 2]/","stripped":"[1, 2]}\"\\\\\"世                "}
+{"text":"世é:*// line\u000a/***/1.5e3/* block */","stripped":"世é:*       \u000a     1.5e3           "}
+{"text":"// line\u000a/* two\u000alines */éé// line\u000a世","stripped":"       \u000a               éé       \u000a世"}
+{"text":"\u000d\u000a\"text\":","stripped":"\u000d\u000a\"text\":"}
+{"text":"\u000d\u000a\\/***/\"\"text\"}true\\\"text\"","stripped":"\u000d\u000a\\     \"\"text\"}true\\\"text\""}
+{"text":"/* two\u000alines */*\"text\"}//// line\u000a/////* block */","stripped":"               *\"text\"}         \u000a               "}
+{"text":"#","stripped":" "}
+{"text":"世*/1.5e3\u000d\u000a\"text\"\"true1.5e3/***/","stripped":null}
+{"text":"\u000d\u000a/*1.5e3\"/* c */\"\"a // b\"*/* two\u000alines */\\","stripped":null}
+{"text":" # hash\u000a# hash\u000a\"/* c */\"\"\\\\\"true","stripped":"       \u000a      \u000a\"/* c */\"\"\\\\\"true"}
+{"text":"[1, 2]\"text\"// no end/* block *//* two\u000alines */\u000a,\u000a","stripped":null}
+{"text":"\"\\\\\"/* block *///*","stripped":"\"\\\\\"              "}
+{"text":"\\\"","stripped":null}
+{"text":"# hash\u000a*/# hash\u000a","stripped":null}
+{"text":"\"text\"{","stripped":"\"text\"{"}
+{"text":"*/","stripped":null}
+{"text":"/***/\"/* c */\"","stripped":"     \"/* c */\""}
+{"text":"*:","stripped":"*:"}
+{"text":"{","stripped":"{"}
+{"text":"é*//\"a // b\"/* two\u000alines */# hash\u000a //*","stripped":null}
+{"text":"/**/世\"\\\"\"","stripped":"    世\"\\\"\""}
+{"text":"\u000d\u000a\"\\\\\"","stripped":"\u000d\u000a\"\\\\\""}
+{"text":",# hash\u000a /*\u000a:","stripped":null}
+{"text":"// no end\"/* c */\"\"a // b\"\\/*\"/* c */\"","stripped":"                                      "}
+{"text":"\u000aé\"a // b\"[1, 2]1.5e3/,","stripped":null}
+{"text":"/* two\u000alines *//* block */\"\\\\\"*\"\\\\\"\\/* block */","stripped":"                          \"\\\\\"*\"\\\\\"\\           "}
+{"text":" 世\"/* c */\"//// line\u000a//\"/* c */\"\u000d\u000a","stripped":" 世\"/* c */\"         \u000a            \u000a"}
+{"text":"#é","stripped":"   "}
+{"text":"}é\"é/**/*//***/\"# hash\u000a","stripped":"}é\"é/**/*//***/\"      \u000a"}
+{"text":"\"\"\\\"\"[1, 2][1, 2]#\"[1, 2]\\\u000a","stripped":"\"\"\\\"\"[1, 2][1, 2]         \u000a"}
+{"text":"//","stripped":"  "}
+{"text":"\"\\\\\"#","stripped":"\"\\\\\" "}
+{"text":"/*/true\"/* c */\"\"text\"\u000a// no endtrue/* two\u000alines */","stripped":null}
+{"text":",\"a // b\"//true/* two\u000alines */[1, 2]}// line\u000a","stripped":null}
+{"text":"// line\u000a\"\\\\\":// no end","stripped":"       \u000a\"\\\\\":         "}
+{"text":"// no end// line\u000a\"\\\\\"true#/* two\u000alines */,","stripped":null}
+{"text":"/*/* two\u000alines */{#\u000a/**/*/","stripped":null}
+{"text":"{//\u000a// no endtruetrue/*#","stripped":"{  \u000a                    "}
+{"text":"#","stripped":" "}
+{"text":"// line\u000a/**/\"/***/\u000a\u000d\u000a","stripped":null}
+{"text":"#","stripped":" "}
+{"text":"[1, 2]\"\\\"\"","stripped":"[1, 2]\"\\\"\""}
+{"text":"/# hash\u000a","stripped":null}
+{"text":"1.5e3\"\"/* c */\"世","stripped":null}
+{"text":"/* two\u000alines */\"a // b\"\"text\"// no end# hash\u000a*/// line\u000a\\ ","stripped":"               \"a // b\"\"text\"               \u000a*        \u000a\\ "}
+{"text":"*世\u000d\u000a\u000d\u000a\"/* c */\"","stripped":"*世\u000d\u000a\u000d\u000a\"/* c */\""}
+{"text":"/* two\u000alines */# hash\u000a*true\"\\\"\"","stripped":"                     \u000a*true\"\\\"\""}
+{"text":"// line\u000a{\"\\\"\"","stripped":"       \u000a{\"\\\"\""}
+{"text":"/* two\u000alines */\\//*/* two\u000alines *//**/*","stripped":"               \\         \u000alines *      "}
+{"text":"\u000d\u000a","stripped":"\u000d\u000a"}
+{"text":"\"\\\"\"\"a // b\"/* two\u000alines */# hash\u000a\"\\\\\"\\}\u000d\u000a","stripped":"\"\\\"\"\"a // b\"                     \u000a\"\\\\\"\\}\u000d\u000a"}
+{"text":"}//é /**/{#","stripped":"}           "}
+{"text":"# hash\u000a{\"text\"1.5e3#\"\\\"\",#","stripped":"      \u000a{\"text\"1.5e3       "}
+{"text":"/***/","stripped":"     "}
+{"text":"/* block */// no end/","stripped":"                     "}
+{"text":"# hash\u000a\"\\\\\"/**/*/# hash\u000a","stripped":null}
+{"text":"/*\u000a[1, 2]*///","stripped":"             "}
+{"text":"é,[1, 2]\"\"\\\"\"//\"text\"# hash\u000a","stripped":"é,[1, 2]\"\"\\\"\"              \u000a"}
+{"text":"世\\// line\u000a\"a // b\"\u000a\\","stripped":"世\\       \u000a\"a // b\"\u000a\\"}
+{"text":"\"a // b\":/* two\u000alines */\u000a# hash\u000a","stripped":"\"a // b\":               \u000a      \u000a"}
+{"text":"*//***//***/\"a // b\"/***/\u000d\u000a世true*","stripped":"*                         \u000a世true*"}
+{"text":"*:,\\/***/世true#","stripped":"*:,\\     世true "}
+{"text":"/*}/**/// line\u000a é1.5e3/\\","stripped":null}
+{"text":"///***///#\"/* c */\"* \u000a","stripped":"                     \u000a"}
+{"text":"//1.5e3/***/é//\"\\\\\"*\"","stripped":"                      "}
+{"text":"// no end/","stripped":"          "}
+{"text":"\"\"/* c */\":}é","stripped":null}
+{"text":"# hash\u000a1.5e3\"text\"/**/\"// line\u000a// line\u000a世","stripped":null}
+{"text":"# hash\u000a{","stripped":"      \u000a{"}
+{"text":"étrue[1, 2]/*","stripped":null}
+{"text":"1.5e3\"a // b\"é//}  /* block */","stripped":"1.5e3\"a // b\"é                "}
+{"text":",\"text\"\\*/1.5e3/* two\u000alines */:,","stripped":null}
+{"text":"\"text\"/***/","stripped":"\"text\"     "}
+{"text":"*/* block */\"\\\\\"","stripped":"*           \"\\\\\""}
+{"text":"// line\u000a世//*é*世/","stripped":"       \u000a世          "}
+{"text":"*\"/* c */\"*//*[1, 2]/* two\u000alines */// line\u000a\"\\\\\"","stripped":"*\"/* c */\"*               \u000alines *        \u000a\"\\\\\""}
+{"text":"é/*\"/* c */\"","stripped":null}
+{"text":",","stripped":","}
+{"text":"# hash\u000a\\*#\"","stripped":"      \u000a\\*  "}
+{"text":"/1.5e3/ 世true# hash\u000a","stripped":null}
+{"text":"\"text\"é{\"\\\\\":\"// no end","stripped":null}
+{"text":"{*/:/\"","stripped":null}
+{"text":"/*#true/// line\u000a/* two\u000alines *//* block */,","stripped":"                                          ,"}
+{"text":"}/**/","stripped":"}    "}
+{"text":"// line\u000a*# hash\u000a/***/#","stripped":"       \u000a*      \u000a      "}
+{"text":",\u000a\"/* c */\"\"\\\\\" é","stripped":",\u000a\"/* c */\"\"\\\\\" é"}
+{"text":"// no end世,/* two\u000alines */\"text\"# hash\u000a \"\\\\\"","stripped":null}
+{"text":"/* block */","stripped":"           "}
+{"text":"\u000d\u000a// line\u000a","stripped":"\u000d\u000a       \u000a"}
+{"text":"\"\\\"\",/***/","stripped":"\"\\\"\",     "}
+{"text":"/* two\u000alines */\"true\\\"text\":// line\u000a\"\\\"\"","stripped":"               \"true\\\"text\":       \u000a\"\\\"\""}
+{"text":"/* two\u000alines */世世// line\u000a/* two\u000alines */","stripped":"               世世       \u000a               "}
+{"text":"/* two\u000alines */}1.5e3/**/\"a // b\"/","stripped":null}
+{"text":"// no end[1, 2]\\://# hash\u000a\"a // b\"/**/","stripped":"                         \u000a\"a // b\"    "}
+{"text":"1.5e3}/* block */","stripped":"1.5e3}           "}
+{"text":"1.5e3","stripped":"1.5e3"}
+{"text":"é// line\u000a\\ \\/**/\\*","stripped":"é       \u000a\\ \\    \\*"}
+{"text":"}","stripped":"}"}
+{"text":"\"text\",","stripped":"\"text\","}
+{"text":" \u000a","stripped":" \u000a"}
+{"text":"#\\#{","stripped":"    "}
+{"text":"世*\u000a\u000d\u000a","stripped":"世*\u000a\u000d\u000a"}
+{"text":"\"\\\\\"\"\\\\\"/*\"text\"","stripped":null}
+{"text":"/**/\"/* c */\"/* two\u000alines *//***//*","stripped":null}
+{"text":":\u000d\u000a/**:\"text\"","stripped":null}
+{"text":"\"text\"\"text\"/* block */,","stripped":"\"text\"\"text\"           ,"}
+{"text":"// no end\\/***/ // no end/**/","stripped":"                             "}
+{"text":"// no end\"\\\"\" // line\u000a","stripped":"                     \u000a"}
+{"text":" :/***/\"text\"# hash\u000a\u000d\u000a ","stripped":" :     \"text\"      \u000a\u000d\u000a "}
+{"text":"é\\","stripped":"é\\"}
+{"text":"[1, 2]","stripped":"[1, 2]"}
+{"text":":\u000a// no end}","stripped":":\u000a          "}
+{"text":"//{,\"\\\"\"/* two\u000alines */*/","stripped":null}
+{"text":"é\u000d\u000a // line\u000a/* two\u000alines */// no end\"\\\"\"\"\\\"\"","stripped":"é\u000d\u000a        \u000a                                "}
+{"text":"//***//* two\u000alines */*/\"\\\\\"[1, 2]\"\\\\\"1.5e3","stripped":null}
+{"text":"/* block */,世","stripped":"           ,世"}
+{"text":"true ","stripped":"true "}
+{"text":"/[1, 2]/}\\/* two\u000alines */# hash\u000a# hash\u000a","stripped":null}
+{"text":"*/\u000a\"/* c */\"## hash\u000a","stripped":null}
+{"text":"\"\\\"\"\"/* c */\"[1, 2]*//* block *//**//* two\u000alines */","stripped":null}
+{"text":"true\"text\"/**//* block */*1.5e3","stripped":"true\"text\"               *1.5e3"}
+{"text":"é\u000d\u000a/* block */é1.5e3/***/\"text\"1.5e3// no end","stripped":"é\u000d\u000a           é1.5e3     \"text\"1.5e3         "}
+{"text":"1.5e3/***/true:// line\u000a\"a // b\"[1, 2]\\","stripped":"1.5e3     true:       \u000a\"a // b\"[1, 2]\\"}
+{"text":"/* block *//**///}{\"text\"*","stripped":"                          "}
+{"text":"\u000aé\"a // b\"\"text\"[1, 2]","stripped":"\u000aé\"a // b\"\"text\"[1, 2]"}
+{"text":"[1, 2]*#1.5e3///* two\u000alines */*/世[1, 2]","stripped":null}
+{"text":":true\"a // b\" # hash\u000a\"a // b\"/* two\u000alines *//","stripped":null}
+{"text":"*/\"text\"*","stripped":null}
+{"text":" //世true# hash\u000a/**/// no end","stripped":"                \u000a             "}
+{"text":"\"\\\"\"// no end","stripped":"\"\\\"\"         "}
+{"text":"世\"\\\\\"","stripped":"世\"\\\\\""}
+{"text":"true{世/* block */} # hash\u000a\"/*","stripped":null}
+{"text":"[1, 2]世/**/\"\"a // b\":,","stripped":"[1, 2]世    \"\"a        "}
+{"text":"1.5e3,\"a // b\"# hash\u000atrue// line\u000a/**/:","stripped":"1.5e3,\"a // b\"      \u000atrue       \u000a    :"}
+{"text":"\"\\\"\"*","stripped":"\"\\\"\"*"}
+{"text":"#{/*\"a // b\"é\u000a/***/:","stripped":"              \u000a     :"}
+{"text":"\"\\\\\"// line\u000a\"a // b\"// no end/**/","stripped":"\"\\\\\"       \u000a\"a // b\"             "}
+{"text":"\"\\\"\"\"/* c */\"é:","stripped":"\"\\\"\"\"/* c */\"é:"}
+{"text":"/* block *//**/\u000d\u000a*/# // line\u000a\"\\\"\"","stripped":null}
+{"text":"世1.5e3#é\"1.5e3*/","stripped":"世1.5e3           "}
+{"text":"世/***/\"","stripped":null}
+{"text":"\"a // b\"","stripped":"\"a // b\""}
+{"text":" true#\"text\"","stripped":" true       "}
+{"text":"# hash\u000a\"\\\\\"true\u000d\u000a","stripped":"      \u000a\"\\\\\"true\u000d\u000a"}
+{"text":"# hash\u000a1.5e3\\\u000a","stripped":"      \u000a1.5e3\\\u000a"}
+{"text":"/**/\"\\\"\"// line\u000a// line\u000aé/* two\u000alines */","stripped":"    \"\\\"\"       \u000a       \u000aé               "}
+{"text":"\u000a\"\\\"\"\"\\\"\"/***//**/// line\u000a,","stripped":"\u000a\"\\\"\"\"\\\"\"                \u000a,"}
+{"text":"/**/\"\\\\\":/* block */\"text\"\"/* c */\"# hash\u000a","stripped":"    \"\\\\\":           \"text\"\"/* c */\"      \u000a"}
+{"text":"{ \"text\",\"a // b\"//* two\u000alines */\"\\\\\"true","stripped":null}
+{"text":"世/* block */","stripped":"世           "}
+{"text":"/* two\u000alines */1.5e3","stripped":"               1.5e3"}
+{"text":"/* block */# hash\u000a*/","stripped":null}
+{"text":"/* two\u000alines */","stripped":"               "}
+{"text":"/* two\u000alines *//\"a // b\"/*","stripped":null}
+{"text":" // no end,","stripped":"           "}
+{"text":"/ # hash\u000a\"","stripped":null}
+{"text":"true\u000d\u000a# hash\u000a\"text\"\"","stripped":null}
+{"text":"//,true\"text\" ","stripped":"              "}
+{"text":"\"a // b\"*/\"\\\"\"// line\u000a//* block */\"a // b\"/","stripped":null}
+{"text":"/**/# hash\u000a//","stripped":"          \u000a  "}
+{"text":":// line\u000a\u000a /* two\u000alines */","stripped":":       \u000a\u000a                "}
+{"text":"# hash\u000aé}","stripped":"      \u000aé}"}
+{"text":"*/[1, 2]","stripped":null}
+{"text":"\"\\\\\"\"text\"\"/* c */\"\\世/","stripped":null}
+{"text":":// no endtrue/* two\u000alines */é{/true*/","stripped":null}
+{"text":" \"\\\"\"\"\\\"\"\"a // b\"[1, 2]/***/,","stripped":" \"\\\"\"\"\\\"\"\"a // b\"[1, 2]     ,"}
+{"text":"\u000d\u000a/*/* block */,/* block */","stripped":"\u000d\u000a             ,           "}
+{"text":"}# hash\u000a\"*/***//* two\u000alines */世","stripped":null}
+{"text":"/*{\u000d\u000a/***/true// no end/***/}","stripped":"          true               "}
+{"text":",// line\u000a世/* block */","stripped":",       \u000a世           "}
+{"text":"世{\u000a","stripped":"世{\u000a"}
+{"text":"\"a // b\"*trueé\"/* c */\"\u000a","stripped":"\"a // b\"*trueé\"/* c */\"\u000a"}
+{"text":"# hash\u000a// line\u000a# hash\u000a//{","stripped":"      \u000a       \u000a      \u000a   "}
+{"text":"/* block */// line\u000a\"\u000a\"// no end","stripped":"                  \u000a\"\u000a\"         "}
+{"text":"//\"\\\"\"// line\u000a// line\u000a\"\\\\\"\\//\"a // b\"","stripped":"             \u000a       \u000a\"\\\\\"\\          "}
+{"text":"\\ é# hash\u000a/* two\u000alines */\"\\\\\"/***/","stripped":"\\ é      \u000a               \"\\\\\"     "}
+{"text":"\"\\\"\"[1, 2]\"a // b\"*/true","stripped":null}
+{"text":"# hash\u000a:\"\"a // b\"true世//","stripped":"      \u000a:\"\"a               "}
+{"text":"é\"/* c */\"# hash\u000a}/**//***/[1, 2]","stripped":"é\"/* c */\"      \u000a}         [1, 2]"}
+{"text":"// no end\u000a/**/\"truetrue//}","stripped":null}
+{"text":"*/","stripped":null}
+{"text":"[1, 2]1.5e3\\// line\u000a#","stripped":"[1, 2]1.5e3\\       \u000a "}
+{"text":"/**","stripped":null}
+{"text":"世/","stripped":null}
+{"text":"\"*/,///* block */\"a // b\"\u000d\u000a:","stripped":"\"*/,///* block */\"a       \u000a:"}
+{"text":"世,\"true/\"/* c */\"","stripped":null}
+{"text":"#*/\"a // b\"// no end","stripped":"                    "}
+{"text":"\"a // b\"\"a // b\":/**/*// line\u000a世\\","stripped":"\"a // b\"\"a // b\":    *       \u000a世\\"}
+{"text":"世true /* block */*/","stripped":null}
+{"text":",\u000a","stripped":",\u000a"}
+{"text":" é}/* two\u000alines *//*é\"/* c */\"","stripped":null}
+{"text":"#/ /***////*","stripped":"            "}
+{"text":"\"/* c */\"# hash\u000a[1, 2]/*[1, 2][1, 2]1.5e3true世","stripped":null}
+{"text":"true}世\"\\\"\"*/","stripped":null}
+{"text":"/***/","stripped":"     "}
+{"text":"\"\u000a//1.5e3\u000a\"\\\\\"","stripped":null}
+{"text":"/*\"a // b\"","stripped":null}
+{"text":"/* block */\"a // b\"\"\\\"\"","stripped":"           \"a // b\"\"\\\"\""}
+{"text":"\"/* c */\"\\\"text\"","stripped":"\"/* c */\"\\\"text\""}
+{"text":"\\//世\"/* c */\"1.5e3*true","stripped":"\\                        "}
+{"text":",#/**//*//","stripped":",         "}
+{"text":"\"a // b\"/**/\\","stripped":"\"a // b\"    \\"}
+{"text":"// no end/**//* two\u000alines */\"\\\\\"\"/* c */\"","stripped":null}
+{"text":"\"a // b\" ,\"\\\\\"//}","stripped":"\"a // b\" ,\"\\\\\"   "}
+{"text":"\u000a# hash\u000a/[1, 2]","stripped":null}
+{"text":"\"\\\"\"/* two\u000alines *//* block *//* block */\"\\\\\",\"text\"","stripped":"\"\\\"\"                                     \"\\\\\",\"text\""}
+{"text":"# hash\u000a// line\u000a // no end\"\\\\\"// no end[1, 2]# hash\u000a// no end","stripped":"      \u000a       \u000a                                   \u000a         "}
+{"text":"世/**/}//\"/* c */\"","stripped":"世    }           "}
+{"text":"true# hash\u000a///* two\u000alines */:*/***/// no end","stripped":null}
+{"text":"*// line\u000a}truetrueé","stripped":"*       \u000a}truetrueé"}
+{"text":"世//étrue[1, 2]\"/* c */\"/*世/","stripped":"世                             "}
+{"text":",/***/\\*/,\"{\"a // b\"\\","stripped":null}
+{"text":",//","stripped":",  "}
+{"text":"/\"a // b\"世\u000a\u000a,\\*","stripped":null}
+{"text":"\"/* c */\"\\","stripped":"\"/* c */\"\\"}
+{"text":"é","stripped":"é"}
+{"text":"*1.5e31.5e3","stripped":"*1.5e31.5e3"}
+{"text":"\"\"/* two\u000alines */","stripped":"\"\"               "}
+{"text":"# hash\u000a/* two\u000alines */\"a // b\"","stripped":"      \u000a               \"a // b\""}
+{"text":"世// line\u000a,*\u000a}","stripped":"世       \u000a,*\u000a}"}
+{"text":"é\"\\\\\"/* block */1.5e3[1, 2]\u000d\u000a// line\u000a","stripped":"é\"\\\\\"           1.5e3[1, 2]\u000d\u000a       \u000a"}
+{"text":"[1, 2]/**//* two\u000alines */世","stripped":"[1, 2]                   世"}
+{"text":"true\\://世\"é","stripped":"true\\:        "}
+{"text":"{// line\u000a/é/**//*/","stripped":null}
+{"text":"*# hash\u000a1.5e3// line\u000a\"a // b\"","stripped":"*      \u000a1.5e3       \u000a\"a // b\""}
+{"text":"/**/,//// line\u000a/* block */","stripped":"    ,         \u000a           "}
+{"text":"\u000d\u000a1.5e3","stripped":"\u000d\u000a1.5e3"}
+{"text":"/**/[1, 2]1.5e3","stripped":"    [1, 2]1.5e3"}
+{"text":"1.5e3true\"\\\\\"// no end\"text\"// line\u000a\"","stripped":null}
+{"text":"*/// no end世","stripped":"*             "}
+{"text":"//","stripped":"  "}
+{"text":":# hash\u000a\"\\\\\"","stripped":":      \u000a\"\\\\\""}
+{"text":"/*\"a // b\",#//*/1.5e3*/// no end","stripped":"                1.5e3*          "}
+{"text":"\"a // b\"# 世////*/","stripped":"\"a // b\"           "}
+{"text":"# hash\u000atrue// line\u000a// line\u000a/:true[1, 2]\"\\\\\"","stripped":null}
+{"text":"/* block */","stripped":"           "}
+{"text":" é*/true}:\u000a","stripped":null}
+{"text":"true\"\"a // b\" 1.5e3\"\\\"\"\"/* c */\"/***/{","stripped":"true\"\"a                               "}
+{"text":"}","stripped":"}"}
+{"text":"/* block */// line\u000a世é //* block */","stripped":"                  \u000a世é             "}
+{"text":"\\*/\"/* c */\"/**/}","stripped":null}
+{"text":"// no end\u000a","stripped":"         \u000a"}
+{"text":" ","stripped":" "}
+{"text":"\"\\\"\"/\"\\\"\"*#\"/* c */\"\"a // b\"","stripped":null}
+{"text":"\"\\\\\"[1, 2]/* two\u000alines */\\\\#\u000d\u000a# hash\u000a","stripped":"\"\\\\\"[1, 2]               \\\\  \u000a      \u000a"}
+{"text":"// no end\u000d\u000a","stripped":"          \u000a"}
+{"text":"# hash\u000a/// line\u000a","stripped":"      \u000a        \u000a"}
+{"text":"/* two\u000alines */\"/* c */\"/\"/* c */\"\"a // b\"","stripped":null}
+{"text":"//*/// line\u000a/***/","stripped":"           \u000a     "}
+{"text":"# hash\u000a#{true","stripped":"      \u000a      "}
+{"text":"\\{#1.5e3/***//*","stripped":"\\{             "}
+{"text":"*/世//","stripped":null}
+{"text":"*","stripped":"*"}
+{"text":"## hash\u000a\\é*//","stripped":"       \u000a\\é*  "}
+{"text":"true\"\u000a#//世},","stripped":null}
+{"text":"true世\"*/// no end//* two\u000alines */","stripped":null}
+{"text":"\"\\\"\"\"/* c */\"1.5e3// line\u000a/* \u000a/***/true","stripped":"\"\\\"\"\"/* c */\"1.5e3       \u000a         true"}
+{"text":"\"\\\\\"\u000a{","stripped":"\"\\\\\"\u000a{"}
+{"text":"#*/{\"\\\"\"*/\"a // b\"","stripped":"                  "}
+{"text":"\"/* c */\"/**/\"\\\\\"/**/[1, 2]\"\\\"\"\"[1, 2]","stripped":null}
+{"text":"\"/* c */\" ,*1.5e3","stripped":"\"/* c */\" ,*1.5e3"}
+{"text":"// no end\"a // b\",\"\\\"\"// line\u000a,","stripped":"                             \u000a,"}
+{"text":"\"//* block *//* block */#:#/* block */}","stripped":null}
+{"text":"*1.5e3/* two\u000alines */\"\\\"\"","stripped":"*1.5e3               \"\\\"\""}
+{"text":"世//{","stripped":"世   "}
+{"text":"[1, 2]\"text\"/**/true///\u000d\u000a//1.5e3","stripped":"[1, 2]\"text\"    true    \u000a       "}
+{"text":"1.5e3}*\u000d\u000a*/","stripped":null}
+{"text":"true1.5e3/**/","stripped":"true1.5e3    "}
+{"text":"\"\\\\\"","stripped":"\"\\\\\""}
+{"text":"\"/* c */\"/***//*true","stripped":null}
+{"text":"*/# hash\u000a/**/\"\\\"\"\": ","stripped":null}
+{"text":"# hash\u000a{","stripped":"      \u000a{"}
+{"text":" {\u000d\u000a","stripped":" {\u000d\u000a"}
+{"text":"{// line\u000a","stripped":"{       \u000a"}
+{"text":"/* block */,\"a // b\"[1, 2]","stripped":"           ,\"a // b\"[1, 2]"}
+{"text":"}/*/* two\u000alines */\"/* c */\"\"text\"\u000a*//***/#","stripped":"}                 \"/* c */\"\"text\"\u000a*       "}
+{"text":"// no end","stripped":"         "}
+{"text":"/* two\u000alines */1.5e3/* two\u000alines */","stripped":"               1.5e3               "}
+{"text":" /}\\","stripped":null}
+{"text":",/* block *//**/ true\u000d\u000a","stripped":",                true\u000d\u000a"}
+{"text":"世true\"\\\\\"\u000d\u000a","stripped":"世true\"\\\\\"\u000d\u000a"}
+{"text":"\"text\"","stripped":"\"text\""}
+{"text":"/* \"\\\"\",\"[1, 2]:/***/","stripped":"                     "}
+{"text":"*///","stripped":"*   "}
+{"text":"/\u000a# hash\u000a/* block */true{\"a // b\"","stripped":null}
+{"text":"/**//* two\u000alines */\"a // b\"\"\\\\\"/*\"\\\\\"","stripped":null}
+{"text":"*\"text\"*/// line\u000a/***//***/}// no end\u000a","stripped":"*\"text\"*        \u000a          }         \u000a"}
+{"text":"[1, 2]// line\u000a/**/é/***/*/\u000d\u000a ","stripped":null}
+{"text":"/*","stripped":null}
+{"text":"*[1, 2]\"\\\\\"1.5e3","stripped":"*[1, 2]\"\\\\\"1.5e3"}
+{"text":"/* two\u000alines */\"text\"","stripped":"               \"text\""}
+{"text":"\u000atrue\"text\"/*","stripped":null}
+{"text":"世é\"","stripped":null}
+{"text":"//// line\u000a\"\\\"\"*/\"\\\\\"{世/***//*","stripped":null}
+{"text":"{\"text\"// no end世\u000a","stripped":"{\"text\"            \u000a"}
+{"text":"\"\\\\\"// no end/* two\u000alines */}\"\\\"\"// no end\"\\\"\"# hash\u000a","stripped":null}
+{"text":"\\[1, 2]/* two\u000alines *//* block */é\"a // b\"","stripped":"\\[1, 2]                          é\"a // b\""}
+{"text":"世\\/**/{éé世","stripped":"世\\    {éé世"}
+{"text":"世*/:\u000a[1, 2]\"{\"text\"","stripped":null}
+{"text":"世\"a // b\"*true\"text\"\"/* c */\"\\","stripped":"世\"a // b\"*true\"text\"\"/* c */\"\\"}
+{"text":"1.5e3\"\\\"\"////**/\"/* c */\"é","stripped":"1.5e3\"\\\"\"                  "}
+{"text":"}#*世/**\"","stripped":"}         "}
+{"text":"*:\u000d\u000a*/***/\"\\\\\"1.5e3","stripped":"*:\u000d\u000a*     \"\\\\\"1.5e3"}
+{"text":" # hash\u000a1.5e3true\\é","stripped":"       \u000a1.5e3true\\é"}
+{"text":"[1, 2]// line\u000a\"\\\\\"\u000d\u000a/* block */// line\u000a/***/é/","stripped":null}
+{"text":"#[1, 2]//true","stripped":"             "}
+{"text":"true// line\u000a/* block */","stripped":"true       \u000a           "}
+{"text":"\u000a","stripped":"\u000a"}
+{"text":"\"a // b\"[1, 2]\"/* c */\"true","stripped":"\"a // b\"[1, 2]\"/* c */\"true"}
+{"text":"//*//***/// no end // no end/*true","stripped":"                                  "}
+{"text":"*/","stripped":null}
+{"text":"# hash\u000a/* two\u000alines */}#// no end\"a // b\"\\","stripped":"      \u000a               }                   "}
+{"text":"///**/}} ","stripped":"         "}
+{"text":"\"a // b\"*///1.5e3","stripped":"\"a // b\"*        "}
+{"text":"/* block */\"\\\"\"","stripped":"           \"\\\"\""}
+{"text":"\"\\\\\"[1, 2]","stripped":"\"\\\\\"[1, 2]"}
+{"text":"\u000atrue# hash\u000a\u000a/**/世","stripped":"\u000atrue      \u000a\u000a    世"}
+{"text":"\"text\"\"text\"\"\\\"\"\u000a[1, 2]//","stripped":"\"text\"\"text\"\"\\\"\"\u000a[1, 2]  "}
+{"text":"/*[1, 2]// no end\"\"/* c */\"","stripped":null}
+{"text":"*//*\\\\\"\\\"\"1.5e3**/","stripped":"*                 "}
+{"text":" 1.5e3## hash\u000a","stripped":" 1.5e3       \u000a"}
+{"text":"trueé/* \"text\"// no end[1, 2]","stripped":null}
+{"text":"true/**/// line\u000a# hash\u000a","stripped":"true           \u000a      \u000a"}
+{"text":"/***/{/*:/*","stripped":null}
+{"text":"//1.5e3/***/","stripped":"            "}
+{"text":"/","stripped":null}
+{"text":"\"a // b\"//***//* block */,:","stripped":"\"a // b\"                   "}
+{"text":"# hash\u000a/***//*}","stripped":null}
+{"text":"\"\\\"\"//{/{//true","stripped":"\"\\\"\"           "}
+{"text":"\u000d\u000a","stripped":"\u000d\u000a"}
+{"text":"é*//***/// line\u000a#","stripped":"é*             \u000a "}
+{"text":"},\"\\\\\"\"text\"\"/* c */\"","stripped":"},\"\\\\\"\"text\"\"/* c */\""}
+{"text":"/***/#/* block */// no end","stripped":"                          "}
+{"text":"*:1.5e3/***/\"a // b\"","stripped":"*:1.5e3     \"a // b\""}
+{"text":"true\u000d\u000a/**/\"\\\\\"{[1, 2]\"/* c */\"é","stripped":"true\u000d\u000a    \"\\\\\"{[1, 2]\"/* c */\"é"}
+{"text":"1.5e3/* block */true\"/* c */\"true","stripped":"1.5e3           true\"/* c */\"true"}
+{"text":"/\u000a\"text\"/* two\u000alines */","stripped":null}
+{"text":"//","stripped":"  "}
+{"text":"[1, 2]// line\u000a\"text\"","stripped":"[1, 2]       \u000a\"text\""}
+{"text":"/**/,# hash\u000a","stripped":"    ,      \u000a"}
+{"text":"#","stripped":" "}
+{"text":"\"a // b\"// no end/**/","stripped":"\"a // b\"             "}
+{"text":":étrue\"\\\"\"[1, 2]","stripped":":étrue\"\\\"\"[1, 2]"}
+{"text":"/**/","stripped":"    "}
+{"text":"// no end\"a // b\"","stripped":"                 "}
+{"text":"/**/\"//* two\u000alines */ {","stripped":null}
+{"text":"/* two\u000alines */\"\\\"\"/* two\u000alines */\"\\\"\"*\"a // b\"// line\u000a/*,","stripped":null}
+{"text":"*/\\//* two\u000alines */[1, 2]\"a // b\":// line\u000a","stripped":null}
+{"text":"\\true","stripped":"\\true"}

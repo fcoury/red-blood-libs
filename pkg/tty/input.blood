@@ -1,0 +1,108 @@
+// Buffered input from vendor/crossterm/src/event/source/unix.rs.
+// Caller-supplied monotonic nanoseconds replace Instant so read boundaries and timeouts are testable.
+namespace tty
+
+/// Bytes of an incomplete event and complete events awaiting delivery.
+@derive(Default)
+pub struct Parser {
+    priv buffer: Vec<u8>
+    priv internal_events: std.VecDeque<InternalEvent>
+    priv prefix_deadline: Option<u64>
+    priv lone_escape: bool
+}
+
+/// Escape and Alt+] are complete keys. Wait only 25 ms for another byte.
+priv const ESCAPE_TIMEOUT_NS: u64 = 25_000_000
+/// Allow one second after the OSC number starts, before replaying the digits.
+priv const BACKGROUND_REPORT_TIMEOUT_NS: u64 = 1_000_000_000
+
+pub fn Parser.new() -> Parser {
+    Parser.default()
+}
+
+/// Feed one read. A full read sets more because the next byte may already be waiting.
+/// Check the previous lone Escape, consume the bytes, then arm the new deadline.
+pub fn Parser.advance(mut parser: Parser, bytes: [u8], more: bool, now_ns: u64) {
+    finish_lone_escape(mut parser, bytes)
+    for byte in bytes { advance_byte(mut parser, byte) }
+    arm_prefix_deadline(mut parser, more, now_ns)
+}
+
+/// Limit the caller's wait by the remaining prefix time. None means no caller deadline.
+pub fn Parser.poll_timeout(parser: Parser, timeout_ns: Option<u64>, now_ns: u64) -> Option<u64> {
+    let .Some(deadline) = parser.prefix_deadline else { return timeout_ns }
+    let remaining = deadline.saturating_sub(now_ns)
+    .Some(std.num.min(timeout_ns ?? remaining, remaining))
+}
+
+/// Check for readable input before expiring a prefix. Its continuation may already be waiting.
+pub fn Parser.next_after_timeout(mut parser: Parser, now_ns: u64) -> Option<InternalEvent> {
+    if parser.prefix_deadline is .Some(deadline) && now_ns >= deadline {
+        emit_prefix_keys(mut parser)
+    }
+    parser.next()
+}
+
+/// Take a queued event without expiring a prefix.
+pub fn Parser.next(mut parser: Parser) -> Option<InternalEvent> {
+    parser.internal_events.pop_front()
+}
+
+/// Across a short read only ] can continue a lone Escape.
+priv fn finish_lone_escape(mut parser: Parser, bytes: [u8]) {
+    if parser.lone_escape && !bytes.starts_with(b"]") { emit_prefix_keys(mut parser) }
+}
+
+/// A divergent OSC digit or a second Escape starts a new event after replay.
+priv fn breaks_prefix(buffer: [u8], byte: u8) -> bool {
+    let len = buffer.len()
+    if len >= 2 && len < BACKGROUND_REPORT_PREFIX.len() && buffer.starts_with(b"\x1b]") {
+        return byte != BACKGROUND_REPORT_PREFIX[len]
+    }
+    byte == 0x1b && buffer.eq(b"\x1b")
+}
+
+/// Hold OSC prefixes. Clear the buffer on a completed or rejected event.
+priv fn advance_byte(mut parser: Parser, byte: u8) {
+    if breaks_prefix(parser.buffer, byte) { emit_prefix_keys(mut parser) }
+    parser.buffer.push(byte)
+    if std.bytes.starts_with(BACKGROUND_REPORT_PREFIX, parser.buffer) { return }
+
+    let parsed = try parse_event(parser.buffer, true)
+    match move parsed {
+        .Ok(.Some(event)) => parser.internal_events.push_back(move event),
+        .Ok(.None) => return,
+        .Err(_) => {},
+    }
+    parser.buffer.clear()
+}
+
+/// Only ESC, ESC ], ESC ] 1 and ESC ] 11 have deadlines. Saturate time arithmetic.
+priv fn arm_prefix_deadline(mut parser: Parser, more: bool, now_ns: u64) {
+    let buffer = parser.buffer.view_of()
+    parser.lone_escape = !more && buffer.eq(b"\x1b")
+    parser.prefix_deadline = if buffer.eq(b"\x1b") || buffer.eq(b"\x1b]") {
+        .Some(now_ns.saturating_add(ESCAPE_TIMEOUT_NS))
+    } else if buffer.eq(b"\x1b]1") || buffer.eq(b"\x1b]11") {
+        .Some(now_ns.saturating_add(BACKGROUND_REPORT_TIMEOUT_NS))
+    } else {
+        .None
+    }
+}
+
+/// Replay Escape or Alt+] followed by individual digits, then clear the prefix state.
+priv fn emit_prefix_keys(mut parser: Parser) {
+    let buffer = parser.buffer.view_of()
+    let first_len = std.num.min(buffer.len(), 2)
+    if (parse_event(buffer[..first_len], false) ?? .None) is .Some(key) {
+        parser.internal_events.push_back(move key)
+    }
+    for i in first_len..buffer.len() {
+        if (parse_event(buffer[i..i + 1], false) ?? .None) is .Some(key) {
+            parser.internal_events.push_back(move key)
+        }
+    }
+    parser.buffer.clear()
+    parser.prefix_deadline = .None
+    parser.lone_escape = false
+}

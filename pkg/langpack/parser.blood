@@ -1,0 +1,87 @@
+// UTF-8 input and incremental parsing from tree-sitter/reference/lib.rs.
+// A table of borrowed chunks lets TSInput seek without calling back into Blood.
+namespace langpack
+
+/// Stable UTF-8 chunks covering a document. Keep their backing storage alive
+/// and unchanged until parse or matches returns.
+pub trait TextSource {
+    /// Total length of the document in bytes.
+    fn input_length(text: view Self) -> u64
+
+    /// The nonempty chunk containing byte and its absolute start offset.
+    /// Only called for byte < input_length(), possibly inside a character.
+    fn input_chunk(text: view Self, byte: u64) -> (view str, u64) from { text }
+}
+
+impl TextSource for str {
+    fn input_length(text: view str) -> u64 {
+        text.len()
+    }
+
+    fn input_chunk(text: view str, byte: u64) -> (view str, u64) {
+        (text, 0)
+    }
+}
+
+/// An exclusively owned parser for one validated language.
+pub linear struct Parser {
+    priv handle: u64
+    priv language: Language
+}
+
+/// A cancelled parse produces no tree. Invalid syntax in the document
+/// instead produces a tree with error or missing nodes.
+@derive(Copy, Eq, Show)
+pub enum ParseError {
+    /// The progress callback reached the deadline.
+    Cancelled
+    /// Input is too long for tree-sitter's 32-bit byte offsets.
+    TooLong
+    /// Incremental parsing requires an old tree from the same grammar.
+    WrongLanguage
+}
+
+/// Create a parser with its language already assigned.
+pub fn Parser.new(language: Language) -> Parser needs { Runtime } {
+    Parser { handle: Native.parser_new(language.handle), language }
+}
+
+/// Parse a string or a chunked document. Edit old_tree first to describe
+/// every change. None means no timeout, Some(0) stops at the first poll.
+/// Cancellation resets the parser, so the next input may be unrelated.
+pub fn Parser.parse<T: TextSource>(
+    mut parser: Parser,
+    text: view T,
+    old_tree: Option<view Tree>,
+    timeout_micros: Option<u64>
+) -> Tree needs { Runtime } fails { ParseError } {
+    let length = text.input_length()
+    if length > std.u32.MAX { fail .TooLong }
+    let old: u64 = 0
+    if old_tree is .Some(tree) {
+        if tree.language != parser.language { fail .WrongLanguage }
+        old = tree.handle
+    }
+
+    let chunks: Vec<RawChunk> = []
+    let at: u64 = 0
+    while at < length {
+        let (bytes, start) = text.input_chunk(at)
+        assert start == at && !bytes.is_empty() && bytes.len() <= length - at
+        let chunk = RawChunk.default()
+        Native.chunk_init(bytes, at.to_u32(), mut chunk)
+        chunks.push(chunk)
+        at += bytes.len()
+    }
+
+    let timed: u32 = if timeout_micros.is_some() { 1 } else { 0 }
+    let handle = Native.parse(parser.handle, old, chunks, timed, timeout_micros ?? 0)
+    if handle == 0 { fail .Cancelled }
+    Tree { handle, language: parser.language }
+}
+
+/// Release the parser, leaving previously returned trees intact.
+pub fn Parser.close(move parser: Parser) needs { Runtime } {
+    let Parser { handle, .. } = move parser
+    Native.parser_delete(handle)
+}

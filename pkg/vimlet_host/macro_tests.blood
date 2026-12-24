@@ -1,0 +1,160 @@
+// Macro recording, dispatch and undo contracts from vimlet/tests/contracts.rs.
+namespace vimlet_host
+
+test "counted macro is one undo group separate from its recording" {
+    let original = "TODO one\nTODO two\nTODO three\nTODO four\nTODO five\nTODO six"
+    let (host, session, state) = run(original, "qa0cw- [ ]<Esc>j0q")
+    let recorded = host.text.clone()
+    host.keys(mut session, mut state, "5@a")
+    let replayed = host.text.clone()
+    assert !replayed.contains("TODO")
+    assert host.undo_groups == 2
+    host.keys(mut session, mut state, "u")
+    assert host.text == recorded
+    host.keys(mut session, mut state, "<C-r>")
+    assert host.text == replayed
+    host.keys(mut session, mut state, "uu")
+    assert host.text == original
+}
+
+test "canceled macro commits before the next user edit" {
+    let (host, session, state) = run("abcdef", "")
+    session.registers_mut { bank =>
+        let keys: Vec<vimlet.Key> = [character_key("x"), .Named("suspend"), character_key("x")]
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_keys(move keys))
+    }
+    host.keys(mut session, mut state, "@a")
+    assert host.text == "bcdef"
+    assert session.is_playing()
+    session.cancel_playback()
+    host.keys(mut session, mut state, "x")
+    assert host.undo_groups == 2
+    host.keys(mut session, mut state, "u")
+    assert host.text == "bcdef"
+    host.keys(mut session, mut state, "u")
+    assert host.text == "abcdef"
+}
+
+test "failed macro motion closes its edits and discards the tail" {
+    let (host, session, state) = run("abcdef", "")
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_keys(parse_keys("xfzx")))
+    }
+    host.keys(mut session, mut state, "2@a")
+    assert host.text == "bcdef"
+    assert host.undo_groups == 1
+    assert !session.is_playing()
+    host.keys(mut session, mut state, "u")
+    assert host.text == "abcdef"
+}
+
+test "macro ending in insert keeps subsequent typing in its undo group" {
+    let (host, session, state) = run("abc", "")
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_keys(parse_keys("iY")))
+    }
+    host.keys(mut session, mut state, "@aZ<Esc>")
+    assert host.text == "YZabc"
+    assert host.undo_groups == 1
+    host.keys(mut session, mut state, "u")
+    assert host.text == "abc"
+}
+
+test "macro is routed through host and can suspend" {
+    let (host, session, state) = run("abc", "")
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_keys(parse_keys("!x")))
+    }
+    host.keys(mut session, mut state, "@")
+    let replay = session.handle(mut state, typed("a"), host.view())
+    let .Replay(input) = replay else { fail NotFound {} }
+    assert input.key == character_key("!")
+    input.binding = .Host(vimlet.HostCommand { id: 42, repeatable: false })
+    let operation = expect_operation(session.handle(mut state, move input, host.view()))?
+    assert session.next_macro_input(state, host.version) == .Error(.AwaitingHost)
+    let result = vimlet.HostResult {
+        operation: operation.id, before: host.version, after: host.version, cursor: host.cursor,
+        selection: .None, outcome: .Applied { edits: [], changed: false }
+    }
+    assert session.resume(mut state, move result, host.view()) == .Consumed
+    let step = session.next_macro_input(state, host.version)
+    let _ = host.drive(mut session, mut state, move step)
+    assert host.text == "bc"
+}
+
+test "submission cancels macro tail" {
+    let (host, session, state) = run("abc", "")
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_keys([.Enter, character_key("x")]))
+    }
+    host.keys(mut session, mut state, "@")
+    let replay = session.handle(mut state, typed("a"), host.view())
+    let .Replay(input) = replay else { fail NotFound {} }
+    assert input.key == .Enter
+    session.lifecycle(mut state, .NewDraft)
+    host.text = ""
+    host.cursor = offset(0)
+    host.version.revision += 1
+    assert session.next_macro_input(state, host.version) == .Consumed
+    assert host.text.is_empty()
+}
+
+test "recursive macro hits a bound" {
+    let host = StringHost.new("abc")
+    let session = vimlet.Session.with_limits(vimlet.Limits {
+        macro_depth: 4, macro_steps: 30, recorded_keys: 10
+    })
+    let state = vimlet.EditingState.default()
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('a'), vimlet.Register.from_text("@a", .Character))
+    }
+    host.keys(mut session, mut state, "@")
+    assert host.key(mut session, mut state, character_key("a")) == .Error(.PlaybackLimit)
+    assert !session.is_playing()
+}
+
+test "uppercase macro appends and numeric register is shared" {
+    let (host, session, state) = run("abcdefgh", "qaxqqAlq@a")
+    assert host.text == "bdefgh"
+    assert host.cursor == offset(2)
+    session.registers_mut { bank =>
+        assert bank.set(std.text.Char('0'), vimlet.Register.from_text("x", .Character))
+    }
+    host.keys(mut session, mut state, "@0")
+    assert host.text == "bdfgh"
+    host.keys(mut session, mut state, "yy")
+    let .Some(register) = session.registers().get(std.text.Char('0')) else { fail NotFound {} }
+    assert register.text() == "bdfgh\n"
+}
+
+test "host macro keys share one budget across counts and nested calls" {
+    let limits = vimlet.Limits { macro_steps: 4, ..vimlet.Limits.default() }
+    let playback: vimlet.MacroPlayback<u64> = vimlet.MacroPlayback.with_limits(limits)
+    playback.push([1, 2], 2)?
+    assert playback.next_key()? == .Some(1)
+    playback.push([3], 2)?
+    assert playback.next_key()? == .Some(3)
+    assert playback.next_key()? == .Some(3)
+    assert playback.next_key()? == .Some(2)
+    assert (try playback.next_key()) == .Err(.PlaybackLimit)
+    assert !playback.is_playing()
+    playback.push([4], 1)?
+    assert playback.next_key()? == .Some(4)
+    assert playback.next_key()? == .None
+}
+
+test "host recorded keys append and play through the shared register" {
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    assert state.macro_binding(character_key("@"), 3) == .Some(.AwaitingRegister)
+    assert state.macro_binding(character_key("a"), 0) == .Some(.Play { register: std.text.Char('a'), count: 3 })
+    session.start_recording(std.text.Char('a'))?
+    session.record_key(.Named("<A-x>"))?
+    let _ = session.finish_recording()
+    session.start_recording(std.text.Char('A'))?
+    session.record_key(.Text("λ"))?
+    let _ = session.finish_recording()
+    let keys: Option<Vec<vimlet.Key>> = .Some([.Named("<A-x>"), .Text("λ")])
+    assert session.macro_keys(std.text.Char('a')) == keys
+    assert session.macro_keys(std.text.Char('@')) == keys
+}

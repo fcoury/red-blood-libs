@@ -1,0 +1,100 @@
+/// Writes registers in the same order as the Rust did, and compares the whole bank after each write.
+namespace vimlet
+
+@derive(std.Json)
+priv struct RegisterCase {
+    priv name: str
+    priv steps: Vec<RegisterStep>
+}
+
+@derive(std.Json)
+priv struct RegisterStep {
+    priv call: str
+    priv name: str
+    priv stored: bool
+    priv value: RegisterValue
+    priv registers: Vec<StoredRegister>
+    priv unnamed: Option<str>
+    priv upper: Option<str>
+    priv revision: u64
+}
+
+@derive(std.Json)
+priv struct RegisterValue {
+    priv text: Option<str>
+    priv shape: Option<str>
+    priv keys: Option<Vec<str>>
+}
+
+@derive(std.Json, Eq, Show)
+priv struct StoredRegister {
+    priv name: str
+    priv text: str
+    priv shape: str
+    priv keys: Vec<str>
+}
+
+test "registers hold the same after every write as in Rust" {
+    provide { std.sys.Host } {
+        let cases = read_cases<RegisterCase>("registers.jsonl")?
+        let steps: u64 = 0
+        for case in cases {
+            let bank = Registers.default()
+            for step in case.steps {
+                let stored = write_register(mut bank, step)
+                assert stored == step.stored
+                assert stored_registers(bank) == step.registers
+                assert register_text(bank, '"') == step.unnamed
+                assert register_text(bank, 'A') == step.upper
+                assert bank.unnamed_revision() == step.revision
+                steps += 1
+            }
+        }
+        assert steps == 600
+    }
+}
+
+priv fn write_register(mut bank: Registers, step: RegisterStep) -> bool {
+    let value = recorded_register(step.value)
+    match step.call {
+        "yank" => registers_yank(mut bank, move value),
+        "delete" => registers_delete(mut bank, move value, false),
+        "delete numbered" => registers_delete(mut bank, move value, true),
+        _ => return bank.set(step.name.decode_char(0).c, move value),
+    }
+    true
+}
+
+priv fn recorded_register(value: RegisterValue) -> Register {
+    if value.keys is .Some(names) {
+        let keys: Vec<Key> = []
+        for name in names { keys.push(key_from_name(name)) }
+        return Register.from_keys(move keys)
+    }
+    let shape: Shape = match value.shape ?? "" {
+        "Line" => .Line,
+        "Block width 3" => .Block { width: 3 },
+        _ => .Character,
+    }
+    Register.from_text(value.text.clone() ?? "", shape)
+}
+
+priv fn stored_registers(bank: Registers) -> Vec<StoredRegister> {
+    let all: Vec<StoredRegister> = []
+    bank.iter { name, register =>
+        let keys: Vec<str> = []
+        for key in register.playback() { keys.push(key_name(key)) }
+        all.push(StoredRegister {
+            name: char_text(name),
+            text: register.text().to_owned(),
+            shape: words_of(register.shape()),
+            keys: move keys
+        })
+    }
+    move all
+}
+
+priv fn register_text(bank: Registers, name: u32) -> Option<str> {
+    if bank.get(std.text.Char(name)) is .Some(register) { return .Some(register.text().to_owned()) }
+    .None
+}

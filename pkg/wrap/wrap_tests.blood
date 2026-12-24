@@ -1,0 +1,70 @@
+/// Compares with textwrap. `tools/recorder/crates/src/wrap.rs` wrote the texts, and wrapped them in red's four ways.
+/// Run from the project's root: blood test pkg/wrap
+namespace wrap
+
+@derive(std.Json)
+priv struct Case {
+    priv text: str
+    priv width: u64
+    priv first_indent: str
+    priv later_indent: str
+    priv comment: Vec<str>
+    priv reflow: Vec<str>
+    priv status: Vec<str>
+    priv message: Vec<str>
+}
+
+test "inline comments wrap as in Rust" {
+    provide { std.sys.Host } {
+        compare({ case => case.comment.clone() }, { case => comment_options(case.width) })?
+    }
+}
+
+test "reflowed paragraphs wrap as in Rust" {
+    provide { std.sys.Host } {
+        compare({ case => case.reflow.clone() }, { case =>
+            Options { break_words: false, ..comment_options(case.width) }
+        })?
+    }
+}
+
+test "a plugin's status wraps as in Rust" {
+    provide { std.sys.Host } {
+        compare({ case => case.status.clone() }, { case =>
+            Options { width: case.width, later_indent: case.later_indent.clone() }
+        })?
+    }
+}
+
+test "diagnostics wrap as in Rust" {
+    provide { std.sys.Host } {
+        compare({ case => case.message.clone() }, { case =>
+            Options {
+                width: case.width,
+                first_indent: case.first_indent.clone(),
+                later_indent: case.later_indent.clone(),
+            }
+        })?
+    }
+}
+
+priv fn comment_options(width: u64) -> Options {
+    Options { width, split_at_hyphens: false, algorithm: .FirstFit }
+}
+
+priv fn compare(
+    expected: Case -> Vec<str>,
+    options: Case -> Options
+) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let differences: Vec<str> = []
+    let ran: u64 = 0
+    for line in std.sys.Fs.read_text("pkg/wrap/fixtures/texts.jsonl")?.lines() {
+        let case = std.json.decode<Case>(line)?
+        let ours = lines(case.text, options(case))
+        let recorded = expected(case)
+        if ours != recorded { differences.push("${case.text}\n  became $ours\n  not $recorded") }
+        ran += 1
+    }
+    assert ran == 3000
+    assert std.text.join(differences.slice(0, std.num.min(differences.len(), 5)), "\n") == ""
+}

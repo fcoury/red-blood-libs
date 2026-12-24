@@ -1,0 +1,45 @@
+// Timings from tools/recorder/crates/src/wrap.rs, show_speed.
+// Each iteration wraps the same message 200 times at 60 columns.
+namespace wrap
+
+pub fn bench_comment_402(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 2, comment(true))
+}
+
+pub fn bench_comment_4020(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 20, comment(true))
+}
+
+pub fn bench_reflow_402(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 2, comment(false))
+}
+
+pub fn bench_reflow_4020(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 20, comment(false))
+}
+
+pub fn bench_status_and_message_402(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 2, Options { width: 60, later_indent: "  " })
+}
+
+pub fn bench_status_and_message_4020(mut b: std.perf.Bencher) -> u64 {
+    measure(mut b, 20, Options { width: 60, later_indent: "  " })
+}
+
+priv fn comment(break_words: bool) -> Options {
+    Options { width: 60, break_words, split_at_hyphens: false, algorithm: .FirstFit }
+}
+
+priv fn measure(mut b: std.perf.Bencher, times: u64, options: Options) -> u64 {
+    let message = "cannot borrow `self.buffers` as mutable because it is also borrowed as immutable: the first borrow "
+    message.push("occurs in src/editor/rendering.rs, and it might be used here, when the well-known `window` is dropped ")
+    assert message.len() == 201
+    let text = message.repeat(times)
+    let count: u64 = 0
+    while b.step() {
+        for _ in 0..200 {
+            count += lines(text, options).len()
+        }
+    }
+    count
+}

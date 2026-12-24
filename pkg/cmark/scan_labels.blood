@@ -1,0 +1,120 @@
+// Reference label normalization from pulldown-cmark/linklabel.rs.
+// Trim the leading space before copying so an owned label never needs shifting.
+namespace cmark
+
+// The limit counts high-bit bytes, escapes and whitespace, but skips ordinary ASCII.
+priv const LABEL_LIMIT: u64 = 1000
+
+priv struct LabelBuffer {
+    priv mark: u64
+    priv text: str = ""
+}
+
+/// Start after '['. Return the length through ']' and an absolute Text.
+/// The handler gets the suffix after EOL and returns bytes to skip or None to abort.
+priv fn scan_link_label_rest(
+    source: str,
+    start: u64,
+    is_in_table: bool,
+    newline: [u8] -> Option<u64>
+) -> Option<(u64, Text)> {
+    let bytes: [u8] = source
+    let i = start
+    let only_white_space = true
+    let codepoints: u64 = 0
+    let label = LabelBuffer { mark: start }
+
+    while codepoints < LABEL_LIMIT && i < bytes.len() {
+        match bytes[i] {
+            '[' => return .None,
+            ']' => {
+                if only_white_space { return .None }
+                return .Some((i + 1 - start, finish_label(source, start, i, move label)))
+            },
+            // Tables remove the last backslash before a pipe. With an even number
+            // of backslashes the escape arm already counted the last pair.
+            '|' if is_in_table && i > start && bytes[i - 1] == '\\' => {
+                replace_label_run(mut label, source, i - 1, i + 1, "|")
+                i += 1
+            },
+            '\\' if is_in_table && i + 1 < bytes.len() && bytes[i + 1] == '|' => {
+                replace_label_run(mut label, source, i, i + 2, "|")
+                i += 2
+                codepoints += 1
+            },
+            '\\' if i + 1 < bytes.len() && is_ascii_punctuation(bytes[i + 1]) => {
+                i += 2
+                codepoints += 2
+            },
+            c if is_ascii_whitespace(c) => {
+                let before = i
+                i = scan_label_whitespace(source, start, i, mut label, newline)?
+                codepoints += i - before
+                continue
+            },
+            c => {
+                i += 1
+                if c & 0x80 != 0 { codepoints += 1 }
+            },
+        }
+        only_white_space = false
+    }
+    .None
+}
+
+// A second line break in one whitespace run would cross a blank line.
+priv fn scan_label_whitespace(
+    source: str,
+    start: u64,
+    index: u64,
+    mut label: LabelBuffer,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    let bytes: [u8] = source
+    let i = index
+    let saw_break = false
+    while i < bytes.len() && is_ascii_whitespace(bytes[i]) {
+        if scan_eol(bytes[i..]) is .Some(length) {
+            if saw_break { return .None }
+            saw_break = true
+            i += length
+            i += newline(bytes[i..])?
+        } else {
+            i += 1
+        }
+    }
+
+    if i > index + 1 || bytes[index] != ' ' {
+        let trim = index == start || (i < bytes.len() && bytes[i] == ']')
+        replace_label_run(mut label, source, index, i, if trim { "" } else { " " })
+    }
+    .Some(i)
+}
+
+priv fn replace_label_run(
+    mut label: LabelBuffer,
+    source: str,
+    start: u64,
+    end: u64,
+    replacement: str
+) {
+    let from = label.mark
+    if label.text.is_empty() && from < start && source.byte(from) == ' ' { from += 1 }
+    let unchanged: view str = source[from..start]
+    label.text.push(unchanged)
+    label.text.push(replacement)
+    label.mark = end
+}
+
+priv fn finish_label(source: str, start: u64, close: u64, move label: LabelBuffer) -> Text {
+    // Longer runs and non-space whitespace have already been normalized.
+    let end = close
+    if end > label.mark && source.byte(end - 1) == ' ' { end -= 1 }
+    if label.mark == start {
+        let first = if source.byte(start) == ' ' { start + 1 } else { start }
+        return .Source(Span { start: first, end })
+    }
+    let tail: view str = source[label.mark..end]
+    label.text.push(tail)
+    .Owned(move label.text)
+}

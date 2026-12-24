@@ -1,0 +1,80 @@
+/// Compares scores and positions with fuzzy-matcher's. `tools/recorder/crates/src/skim.rs` wrote the searches.
+/// Run from the project's root: blood test pkg/skim
+namespace skim
+
+/// One search. A matcher answers for its rows from first to last, because its answers can depend on earlier rows.
+@derive(std.Json)
+priv struct Search {
+    priv pattern: str
+    priv rows: Vec<str>
+    priv scores: Vec<Option<i64>>
+    priv found: Vec<Option<Expected>>
+}
+
+@derive(std.Json)
+priv struct Expected {
+    priv score: i64
+    priv positions: Vec<u64>
+}
+
+test "searches get the same scores and positions as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let ran: u64 = 0
+        for line in std.sys.Fs.read_text("pkg/skim/fixtures/searches.jsonl")?.lines() {
+            let search = std.json.decode<Search>(line)?
+            let scoring = Matcher.new()
+            let finding = Matcher.new()
+            for i in 0..search.rows.len() {
+                let row = search.rows[i].clone()
+                let score = scoring.score(row, search.pattern)
+                if score != search.scores[i] {
+                    differences.push("score of ${search.pattern} in $row: $score, not ${search.scores[i]}")
+                }
+                let found = describe(finding.find(row, search.pattern))
+                let expected = describe_expected(search.found[i])
+                if found != expected { differences.push("${search.pattern} in $row: $found, not $expected") }
+                ran += 1
+            }
+        }
+        assert ran > 8000
+        assert std.text.join(differences.slice(0, std.num.min(differences.len(), 8)), "\n") == ""
+    }
+}
+
+priv fn describe(found: Option<Found>) -> str {
+    if found is .Some(some) { "${some.score} at ${some.positions}" } else { "nothing" }
+}
+
+priv fn describe_expected(found: Option<Expected>) -> str {
+    if found is .Some(some) { "${some.score} at ${some.positions}" } else { "nothing" }
+}
+
+test "scoring the picker paths allocates nothing after the first row" {
+    let paths = picker_paths()
+    let patterns: Vec<str> = ["ed", "editor", "zzz", "src rend"]
+    for pattern in patterns {
+        let matcher = Matcher.new()
+        let _ = matcher.score(paths[0], pattern)
+        let before = std.perf.heap_allocs()
+        for i in 1..paths.len() {
+            let _ = matcher.score(paths[i], pattern)
+        }
+        assert std.perf.heap_allocs() == before
+    }
+}
+
+test "a long Unicode path can reuse the matrix after a shorter match" {
+    let matcher = Matcher.new()
+    let path = "${"界".repeat(160)}/editor.rs"
+    let score = matcher.score(path, "ed")
+    assert score == .Some(43)
+    assert matcher.score("ed", "ed") == .Some(51)
+    assert matcher.score(path, "ed") == score
+    let .Some(found) = matcher.find(path, "ed") else {
+        assert false
+        return
+    }
+    assert found.score == 43
+    assert found.positions == [161, 162]
+}

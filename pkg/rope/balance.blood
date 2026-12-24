@@ -1,0 +1,146 @@
+// Structural changes to the weighted B-tree, replacing ropey/src/tree/node.rs.
+// All leaves stay at the same depth. A non-root branch stays at least half full.
+namespace rope
+
+// Replacing a child can remove it, change its weight or split it in two.
+@derive(Copy)
+priv enum Replacement {
+    Remove
+    One(Child)
+    Two(Child, Child)
+}
+
+priv fn replace_leaf(mut tree: Tree, at: u64, change: Replacement) {
+    let root = tree.root
+    let height = tree.height
+    let result = change_path(mut tree, root, height, at, change)
+    match result {
+        .Remove => { assert false },
+        .One(child) => {
+            tree.root = child
+            if height > 0 && tree.branches[child.index].len == 1 {
+                tree.root = tree.branches[child.index].children[0]
+                tree.free_branches.push(child.index)
+                tree.height -= 1
+            }
+        },
+        .Two(left, right) => {
+            let index = allocate_branch(mut tree)
+            tree.branches[index].children[0] = left
+            tree.branches[index].children[1] = right
+            tree.branches[index].len = 2
+            tree.root = branch_child(tree, index)
+            tree.height += 1
+        },
+    }
+}
+
+priv fn change_path(
+    mut tree: Tree,
+    parent: Child,
+    height: u64,
+    at: u64,
+    change: Replacement
+) -> Replacement {
+    if height == 0 { return change }
+    let index = parent.index
+    let (slot, local) = child_slot(tree.branches[index], at)
+    let child = tree.branches[index].children[slot]
+    match change_path(mut tree, child, height - 1, local, change) {
+        .Remove => remove_child(mut tree.branches[index], slot),
+        .One(updated) => {
+            tree.branches[index].children[slot] = updated
+            if height > 1 && tree.branches[updated.index].len < MAX_CHILDREN / 2 {
+                balance_branches(mut tree, index, slot.saturating_sub(1))
+            }
+        },
+        .Two(left, right) => {
+            tree.branches[index].children[slot] = left
+            if tree.branches[index].len == MAX_CHILDREN {
+                return split_branch(mut tree, index, slot + 1, right)
+            }
+            insert_child(mut tree.branches[index], slot + 1, right)
+        },
+    }
+    .One(branch_child(tree, index))
+}
+
+@inline
+priv fn child_slot(branch: Branch, at: u64) -> (u64, u64) {
+    let slot: u64 = 0
+    let local = at
+    while slot + 1 < branch.len && local >= branch.children[slot].counts.chars {
+        local -= branch.children[slot].counts.chars
+        slot += 1
+    }
+    (slot, local)
+}
+
+priv fn allocate_branch(mut tree: Tree) -> u64 {
+    if (try tree.free_branches.pop()).ok() is .Some(index) {
+        tree.branches[index].len = 0
+        return index
+    }
+    tree.branches.push(new_branch())
+    tree.branches.len() - 1
+}
+
+priv fn insert_child(mut branch: Branch, slot: u64, child: Child) {
+    let i = branch.len
+    while i > slot {
+        branch.children[i] = branch.children[i - 1]
+        i -= 1
+    }
+    branch.children[slot] = child
+    branch.len += 1
+}
+
+priv fn remove_child(mut branch: Branch, slot: u64) {
+    branch.len -= 1
+    for i in slot..branch.len { branch.children[i] = branch.children[i + 1] }
+}
+
+priv fn split_branch(mut tree: Tree, index: u64, slot: u64, child: Child) -> Replacement {
+    let other = allocate_branch(mut tree)
+    let half = MAX_CHILDREN / 2
+    for i in 0..half {
+        tree.branches[other].children[i] = tree.branches[index].children[half + i]
+    }
+    tree.branches[index].len = half
+    tree.branches[other].len = half
+    if slot < half {
+        insert_child(mut tree.branches[index], slot, child)
+    } else {
+        insert_child(mut tree.branches[other], slot - half, child)
+    }
+    .Two(branch_child(tree, index), branch_child(tree, other))
+}
+
+// A deletion leaves at most one missing child. Borrow from the sibling
+// when the two branches won't fit together.
+priv fn balance_branches(mut tree: Tree, parent: u64, slot: u64) {
+    let left = tree.branches[parent].children[slot].index
+    let right = tree.branches[parent].children[slot + 1].index
+    let n = tree.branches[left].len
+    let m = tree.branches[right].len
+    if n + m <= MAX_CHILDREN {
+        for i in 0..m {
+            tree.branches[left].children[n + i] = tree.branches[right].children[i]
+        }
+        tree.branches[left].len += m
+        tree.free_branches.push(right)
+        remove_child(mut tree.branches[parent], slot + 1)
+    } else {
+        if n < m {
+            let child = tree.branches[right].children[0]
+            insert_child(mut tree.branches[left], n, child)
+            remove_child(mut tree.branches[right], 0)
+        } else {
+            let child = tree.branches[left].children[n - 1]
+            insert_child(mut tree.branches[right], 0, child)
+            tree.branches[left].len -= 1
+        }
+        tree.branches[parent].children[slot + 1] = branch_child(tree, right)
+    }
+    tree.branches[parent].children[slot] = branch_child(tree, left)
+}

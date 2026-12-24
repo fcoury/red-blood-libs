@@ -1,0 +1,108 @@
+// CSI dispatch, paste and shared numeric rules from vendor/crossterm/src/event/sys/unix/parse.rs.
+namespace tty
+
+// Only these complete markers delimit the lossy UTF-8 payload.
+priv const PASTE_START: [u8; 6] = b"\x1b[200~"
+priv const PASTE_END: [u8; 6] = b"\x1b[201~"
+
+/// Dispatch an ESC [ prefix. A paste can contain arbitrary CSI sequences.
+priv fn parse_csi(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    if buffer.len() <= 2 { return .None }
+    let last = buffer[buffer.len() - 1]
+    match buffer[2] {
+        '[' => {
+            if buffer.len() == 3 { return .None }
+            let letter = buffer[3]
+            if letter < 'A' || letter > 'E' { fail InvalidEvent {} }
+            key_event(KeyEvent { code: .F(letter - 'A' + 1) })
+        },
+        // Kitty omits the leading 1 for unmodified F1, F2 and F4.
+        'A' | 'B' | 'C' | 'D' | 'H' | 'F' | 'P' | 'Q' | 'S' => {
+            key_event(KeyEvent { code: letter_key(buffer[2])? })
+        },
+        'Z' => key_event(KeyEvent.new(.BackTab, KeyModifiers.SHIFT)),
+        'M' => parse_csi_normal_mouse(buffer)?,
+        '<' => parse_csi_sgr_mouse(buffer)?,
+        'I' => .Some(.Event(.FocusGained)),
+        'O' => .Some(.Event(.FocusLost)),
+        ';' => parse_csi_modifier_key_code(buffer)?,
+        '?' => match last {
+            'u' => parse_csi_keyboard_enhancement_flags(buffer)?,
+            'c' => parse_csi_primary_device_attributes(buffer)?,
+            'n' => parse_csi_appearance(buffer)?,
+            b if b >= 0x40 && b <= 0x7e => fail InvalidEvent {},
+            _ => .None,
+        },
+        digit if std.text.is_ascii_digit(digit) => numbered_csi(buffer, last)?,
+        _ => fail InvalidEvent {},
+    }
+}
+
+/// Wait for the closing marker, then decode the payload as lossy UTF-8.
+priv fn parse_csi_bracketed_paste(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    if !buffer.starts_with(PASTE_START) { fail InvalidEvent {} }
+    if buffer.len() < PASTE_START.len() + PASTE_END.len() || !buffer.ends_with(PASTE_END) {
+        return .None
+    }
+    let payload = buffer[PASTE_START.len()..buffer.len() - PASTE_END.len()]
+    .Some(.Event(.Paste(std.text.from_utf8_lossy(payload))))
+}
+
+/// Read one unsigned Rust decimal field, allowing a leading plus.
+/// Reject empty, malformed or out-of-range values before narrowing.
+priv fn parse_decimal(field: [u8], maximum: u32) -> u32 fails { InvalidEvent } {
+    let digits = if field.starts_with(b"+") { field[1..] } else { field }
+    if digits.is_empty() { fail InvalidEvent {} }
+    let value: u32 = 0
+    for byte in digits {
+        if !std.text.is_ascii_digit(byte) { fail InvalidEvent {} }
+        let digit = (byte - '0').to_u32()
+        if value > maximum / 10 || (value == maximum / 10 && digit > maximum % 10) {
+            fail InvalidEvent {}
+        }
+        value = value * 10 + digit
+    }
+    value
+}
+
+/// Mouse and cursor reports are one-based u16 values. Release crossterm
+/// wraps zero to 65535, including after X10's saturating bias subtraction.
+priv fn report_coordinate(value: u16) -> u16 {
+    value.wrapping_sub(1)
+}
+
+priv fn numbered_csi(buffer: [u8], last: u8) -> Option<InternalEvent> fails { InvalidEvent } {
+    // Only a final byte ends a CSI. During a paste, inspect just the two
+    // markers until the closing one arrives, regardless of the payload.
+    if last < 0x40 || last > 0x7e { return .None }
+    if buffer.starts_with(PASTE_START) { return parse_csi_bracketed_paste(buffer)? }
+    match last {
+        'M' => parse_csi_rxvt_mouse(buffer)?,
+        '~' => parse_csi_special_key_code(buffer)?,
+        'u' => parse_csi_u_encoded_key_code(buffer)?,
+        'R' => parse_csi_cursor_position(buffer)?,
+        _ => parse_csi_modifier_key_code(buffer)?,
+    }
+}
+
+// Rust validates the entire parameter string, even fields a decoder ignores.
+priv fn csi_parameters(buffer: [u8], start: u64) -> [u8] from { buffer } fails { InvalidEvent } {
+    if start >= buffer.len() { fail InvalidEvent {} }
+    let parameters = buffer[start..buffer.len() - 1]
+    if !parameters.is_valid_utf8() { fail InvalidEvent {} }
+    parameters
+}
+
+// Missing and empty numeric fields both fail decimal parsing.
+priv fn split_parameter(bytes: [u8], separator: u8) -> ([u8], [u8]) from { bytes } {
+    let .Some(i) = bytes.find_byte_opt(separator) else { return (bytes, bytes[..0]) }
+    (bytes[..i], bytes[i + 1..])
+}
+
+priv fn coordinate_pair(parameters: [u8]) -> (u16, u16) fails { InvalidEvent } {
+    let (first, rest) = split_parameter(parameters, ';')
+    let (second, _) = split_parameter(rest, ';')
+    let x = parse_decimal(first, std.u16.MAX.to_u32())?.to_u16()
+    let y = parse_decimal(second, std.u16.MAX.to_u32())?.to_u16()
+    (report_coordinate(x), report_coordinate(y))
+}

@@ -1,0 +1,49 @@
+// macos.rs command arguments, captured without invoking Finder.
+namespace trash
+
+test "Finder receives two arguments and all paths stay inside quoted literals" {
+    provide { std.sys.Host, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let program = temp.join("osascript")?
+        let fake = "#!/bin/sh\nprintf '%s\\000' \"$@\" > \"$0.args\"\n"
+        write_script(program, fake)?
+
+        let root = temp.path()
+        let first = std.path.OsPath.from_str(temp.join("a\\\" }\n雪%")?)
+        let second = std.path.OsPath.from_str(temp.join("b")?)
+        delete_all(.Finder(move program), [first, second])?
+        let expected = "tell application \"Finder\" to delete { POSIX file \"$root/a\\\\\\\" }\n雪%\", POSIX file \"$root/b\" }"
+        assert std.sys.Fs.read_text(temp.join("osascript.args")?)? == "-e\0$expected\0"
+    }
+}
+
+test "Finder exit code and quoted stderr reach red" {
+    provide { std.sys.Host, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let program = temp.join("osascript")?
+        write_script(program, "#!/bin/sh\necho denied >&2\nexit 7\n")?
+        let result = try delete_all(.Finder(move program), [])
+        let .Err(error) = result else { assert false; return }
+        assert "$error" == r#"Error during a `trash` operation: Os { code: 7, description: "The AppleScript exited with error. stderr: denied\n" }"#
+    }
+}
+
+priv fn write_script(path: str, script: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    // Owner-only executable, 0700.
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 448)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, script)?
+}
+
+test "a missing Finder program reports an OS launch failure" {
+    provide { std.sys.Host, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let program = temp.join("missing-osascript")?
+        let result = try delete_all(.Finder(move program), [])
+        let .Err(error) = result else { assert false; return }
+        assert "$error" == r#"Error during a `trash` operation: Unknown { description: "No such file or directory (os error 2)" }"#
+    }
+}

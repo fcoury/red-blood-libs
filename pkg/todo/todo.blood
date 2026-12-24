@@ -1,0 +1,10 @@
+/// Marks code that still has to be ported from Rust. This package goes away before the release.
+namespace todo
+
+/// Ends the program and prints which Rust code is missing, such as "src/undo.rs:441 record_replace".
+/// Release builds don't print it, but they end as well.
+pub fn port<T>(rust: str) -> T {
+    dbg("not ported yet: $rust")
+    assert false
+    port(rust)
+}

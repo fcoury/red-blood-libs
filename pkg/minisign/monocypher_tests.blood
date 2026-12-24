@@ -1,0 +1,31 @@
+// RFC known answers for the Monocypher calls replacing minisign-verify's crypto module.
+namespace minisign
+
+// RFC 7693, Appendix A, final BLAKE2b-512 digest of "abc".
+test "BLAKE2b matches RFC 7693" {
+    provide { Monocypher } {
+        let expected = std.text.from_hex(
+            "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"
+        )?
+        let digest = blake2b("abc")
+        assert std.slice.eq(digest, expected)
+    }
+}
+
+// RFC 8032, section 7.1, TEST 1 (pure Ed25519, empty message).
+test "Ed25519 matches RFC 8032 and rejects a changed message" {
+    provide { Monocypher } {
+        let key_bytes = std.text.from_hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")?
+        let signature_bytes = std.text.from_hex(
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        )?
+        let key: [u8; 32] = [0; 32]
+        let signature: [u8; 64] = [0; 64]
+        assert key_bytes.len() == key.len()
+        assert signature_bytes.len() == signature.len()
+        std.slice.copy_bytes(mut key, key_bytes)
+        std.slice.copy_bytes(mut signature, signature_bytes)
+        check_ed25519(signature, key, "")?
+        assert (try check_ed25519(signature, key, "x")) is .Err(.InvalidSignature)
+    }
+}

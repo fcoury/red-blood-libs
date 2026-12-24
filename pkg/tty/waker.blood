@@ -1,0 +1,26 @@
+// Cross-thread notifications for vendor/crossterm/src/event/source/unix/mio.rs.
+// Blood's terminal runtime owns the pipe. Workers carry only its generation.
+namespace tty
+
+@derive(Copy)
+pub struct Waker {
+    priv handle: std.os.TermWakeHandle
+}
+
+// Same binding as Blood 0.0.19's pkg/terminal. term_wake_open roots this symbol.
+pub shareable extern service WakeSys {
+    fn wake(generation: u64) -> i32 = "blood_term_wake"
+}
+
+/// Give another worker an independent handle to the same reader.
+pub fn Waker.share(waker: Waker) -> Waker { Waker { handle: waker.handle } }
+
+/// Publish work before waking. Repeated wakes may coalesce. Stale generations are ignored.
+pub fn Waker.wake(waker: Waker) needs { WakeSys } {
+    let _ = WakeSys.wake(waker.handle.to_u64())
+}
+
+/// Discard this handle. Only Reader.close closes the pipe, after active writers finish.
+pub fn Waker.release(move waker: Waker) {
+    let Waker { .. } = move waker
+}

@@ -1,0 +1,171 @@
+// Motions, text objects and resolved targets.
+// From vimlet/src/motion.rs.
+namespace vimlet
+
+/// A search for a single character on the current logical line.
+@derive(Copy, Eq, Show)
+pub enum CharacterMotion {
+    /// Land on the next occurrence (`f`).
+    Find
+    /// Stop immediately before the next occurrence (`t`).
+    Till
+    /// Land on the previous occurrence (`F`).
+    FindBackward
+    /// Stop immediately after the previous occurrence (`T`).
+    TillBackward
+}
+
+/// How much of a text object's surroundings the selection includes.
+@derive(Copy, Eq, Show)
+pub enum TextObjectScope {
+    /// Select the object's contents (`i` prefix).
+    Inner
+    /// Include the object's delimiters or adjacent whitespace (`a` prefix).
+    Around
+}
+
+/// The unit to select around the current cursor.
+@derive(Copy, Eq, Show)
+pub enum TextObjectKind {
+    /// Select a word using Vimlet's word-character classes (`w`).
+    Word
+    /// Select a run of non-whitespace characters (`W`).
+    BigWord
+    /// Select a sentence (`s`).
+    Sentence
+    /// Select a paragraph as a linewise range (`p`).
+    Paragraph
+    /// Select text between a matching pair of delimiters, allowing nesting.
+    Delimited {
+        /// Opening delimiter.
+        open: std.text.Char
+        /// Matching closing delimiter.
+        close: std.text.Char
+    }
+    /// Select text between two occurrences of the supplied quote character.
+    Quote(std.text.Char)
+}
+
+/// Destination within the next or previous Vim word.
+@derive(Copy, Eq, Show)
+pub enum WordDestination {
+    /// Move forward to the start of a word (`w` or `W`).
+    NextStart
+    /// Move forward to the end of a word (`e` or `E`).
+    NextEnd
+    /// Move backward to the start of a word (`b` or `B`).
+    PreviousStart
+    /// Move backward to the end of a word (`ge` or `gE`).
+    PreviousEnd
+}
+
+/// Classification used by word motions.
+@derive(Copy, Eq, Show)
+pub enum WordClass {
+    /// Distinguish letters, digits and underscores from punctuation.
+    Word
+    /// Treat each run of non-whitespace characters as a single WORD.
+    BigWord
+}
+
+/// A cursor movement that can also supply the target for an operator.
+@derive(Copy, Eq, Show)
+pub enum Motion {
+    /// Move one grapheme or opaque span left on the current line (`h`).
+    Left
+    /// Move one grapheme or opaque span right on the current line (`l`).
+    Right
+    /// Move up a logical line using the host's display columns (`k`).
+    Up
+    /// Move down a logical line using the host's display columns (`j`).
+    Down
+    /// Move down the counted logical lines to the first nonblank (Visual Enter).
+    /// Return no target when already on the final line. Otherwise clamp to that line.
+    NextLineFirstNonBlank
+    /// Move to byte zero of the current line (`0`).
+    LineStart
+    /// Move to the first non-whitespace grapheme on the line (`^`).
+    FirstNonBlank
+    /// Move to the final grapheme on the line (`$`).
+    LineEnd
+    /// Move to a word boundary using the supplied classification.
+    Word {
+        /// Which end of the word to target and in which direction.
+        destination: WordDestination
+        /// How the resolver groups characters into words.
+        class: WordClass
+    }
+    /// Move to the first line, or the one-based line given by the count (`gg`).
+    FirstLine
+    /// Move to the final line, or the one-based line given by the count (`G`).
+    LastLine
+    /// Use the count as a percentage of the document's logical lines.
+    Percent
+    /// Move to a paragraph boundary (`{` or `}`).
+    Paragraph {
+        /// Search preceding boundaries when true.
+        backward: bool
+    }
+    /// Move to a sentence boundary (`(` or `)`).
+    Sentence {
+        /// Search preceding boundaries when true.
+        backward: bool
+    }
+    /// Find a character on the current line.
+    Character {
+        /// Search direction and whether to land on the character or adjacent to it.
+        kind: CharacterMotion
+        /// Unicode scalar to find.
+        character: std.text.Char
+    }
+    /// Repeat a character search, advancing past the preceding till-match when needed.
+    RepeatCharacter {
+        /// Search direction and landing rule after applying the repeat key.
+        kind: CharacterMotion
+        /// Character remembered from the original search.
+        character: std.text.Char
+    }
+    /// Move to the partner of a delimiter at or after the cursor (`%`).
+    MatchDelimiter
+}
+
+/// The destination of a motion and the rules for using it with an operator.
+@derive(Copy, Eq, Show)
+pub struct Target {
+    /// Destination in UTF-8 bytes from the start of the document.
+    pub position: ByteOffset
+    /// Whether an operator includes the grapheme at the far end of the motion.
+    pub inclusive: bool
+    /// Whether an operator acts on the full logical lines between the endpoints.
+    pub linewise: bool
+}
+
+/// The byte ranges and selection shape produced by resolving an edit target.
+@derive(Eq, Show)
+pub struct ResolvedRange {
+    /// Half-open UTF-8 byte ranges in document order. A block can span several ranges.
+    pub ranges: Vec<TextRange>
+    /// Shape to retain when yanking, deleting or putting the resolved text.
+    pub shape: Shape
+}
+
+/// Decode the key after an inner or around prefix. Unknown keys return `None`.
+pub fn TextObjectKind.from_key(key: std.text.Char) -> Option<TextObjectKind> {
+    match key {
+        'w' => .Some(.Word),
+        'W' => .Some(.BigWord),
+        's' => .Some(.Sentence),
+        'p' => .Some(.Paragraph),
+        '(' | ')' | 'b' => .Some(.Delimited { open: '(', close: ')' }),
+        '<' | '>' => .Some(.Delimited { open: '<', close: '>' }),
+        '[' | ']' => .Some(.Delimited { open: '[', close: ']' }),
+        '{' | '}' | 'B' => .Some(.Delimited { open: '{', close: '}' }),
+        '"' | '\'' | '`' => .Some(.Quote(key)),
+        _ => .None,
+    }
+}
+
+/// Construct a characterwise range from inclusive start and exclusive end byte offsets.
+pub fn ResolvedRange.character(start: u64, end: u64) -> ResolvedRange {
+    ResolvedRange { ranges: [TextRange.new(start, end)], shape: .Character }
+}

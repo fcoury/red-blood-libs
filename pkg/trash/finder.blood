@@ -1,0 +1,46 @@
+// Finder deletion from macos.rs. One AppleScript argument keeps Put Back available.
+namespace trash
+
+priv fn delete_using_finder(
+    program: str,
+    paths: [std.path.OsPath]
+) needs { std.sys.Process, Unix } fails { Error } {
+    let script = "tell application \"Finder\" to delete { "
+    for i in 0..paths.len() {
+        if i > 0 { script.push(", ") }
+        script.push("POSIX file \"")
+        push_finder_path(mut script, paths[i].view_of())
+        script.push("\"")
+    }
+    script.push(" }")
+
+    let command = std.sys.command(program)
+    command.args = ["-e", move script]
+    let output = std.sys.Process.run_status(command) catch {
+        std.sys.IoError { kind, .. } => {
+            let code = io_code(kind)
+            fail Error.Unknown("${os_message(code)} (os error $code)")
+        }
+    }
+    if output.status is .Code(0) { return }
+    let description = "The AppleScript exited with error. stderr: ${output.stderr}"
+    if output.status is .Code(code) { fail .Os { code: code.to_i32(), description } }
+    fail .Unknown(description)
+}
+
+// Escape quotes and backslashes inside AppleScript text. Line breaks remain
+// literal inside the quotes. Only invalid UTF-8 bytes get percent escapes.
+priv fn push_finder_path(mut script: str, path: [u8]) {
+    let i: u64 = 0
+    while i < path.len() {
+        if (try std.bytes.decode_utf8_at(path, i)) is .Ok(decoded) {
+            if decoded.c is '"' | '\\' { script.push("\\") }
+            script.push_char(decoded.c)
+            i += decoded.len
+        } else {
+            script.push("%")
+            script.push_hex_u64_upper(path[i].to_u64(), 2)
+            i += 1
+        }
+    }
+}

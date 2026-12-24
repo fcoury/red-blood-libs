@@ -1,0 +1,118 @@
+// Modes, capabilities, normalized keys and host bindings.
+// From vimlet/src/engine/api.rs.
+namespace vimlet
+
+/// Editing mode reported to the host after each accepted operation.
+@derive(Copy, Eq, Default, Show)
+pub enum Mode {
+    /// Interpret keys as commands and motion prefixes.
+    @std.Default(default)
+    Normal
+    /// Insert typed text at the cursor.
+    Insert
+    /// Overwrite text and retain overwritten graphemes for Backspace.
+    Replace
+    /// Extend an inclusive characterwise selection.
+    Visual
+    /// Select complete logical lines.
+    VisualLine
+    /// Select a rectangle in host display columns.
+    VisualBlock
+}
+
+/// Editing modes that the host can present on this surface.
+@derive(Copy, Eq, Show)
+pub struct Capabilities {
+    /// Allow continuous overwrite with `R`.
+    pub replace: bool
+    /// Allow entry into characterwise and linewise Visual modes.
+    pub visual: bool
+    /// Allow rectangular selections when Visual mode is enabled.
+    pub visual_block: bool
+}
+
+/// Terminal-independent key. Text represents an accepted paste/input-method event.
+@derive(Eq, Show)
+pub enum Key {
+    /// One decoded Unicode scalar from an ordinary keypress.
+    Char(std.text.Char)
+    /// A Control chord identified by its letter, such as `Ctrl('r')`.
+    Ctrl(std.text.Char)
+    /// Cancel pending input or leave the current editing mode.
+    Escape
+    /// The Return key, interpreted according to the active mode.
+    Enter
+    /// Remove text before the insertion point or recover overwritten text in Replace.
+    Backspace
+    /// Delete at the cursor without advancing it.
+    Delete
+    /// The Tab key, distinct from a sequence of spaces.
+    Tab
+    /// Move toward the preceding grapheme on the line.
+    Left
+    /// Move toward the following grapheme on the line.
+    Right
+    /// Move toward the preceding logical line.
+    Up
+    /// Move toward the following logical line.
+    Down
+    /// Move to the start of the current logical line.
+    Home
+    /// Move to the end of the current logical line.
+    End
+    /// A host-specific key identifier retained verbatim for macro playback.
+    Named(str)
+    /// A batch of UTF-8 input from a paste or input method.
+    Text(str)
+}
+
+/// Provenance of a key used to distinguish recording from playback.
+@derive(Copy, Eq, Show)
+pub enum InputOrigin {
+    /// Input supplied directly by the user and eligible for macro recording.
+    Typed
+    /// A recorded key returning through host dispatch during playback.
+    Macro
+    /// Programmatically supplied input excluded from user-key recording.
+    Injected
+}
+
+/// How the host keymap interpreted the original input.
+@derive(Eq, Show)
+pub enum Binding {
+    /// Interpret the key using Vimlet's built-in bindings.
+    Default
+    /// Interpret a semantic Vim command selected by the host keymap.
+    Command(Command)
+    /// Dispatch a host-defined command through the execution protocol.
+    Host(HostCommand)
+    /// Give the surrounding application ownership of an unmapped key.
+    Unhandled
+}
+
+/// An original key together with its provenance and resolved binding.
+@derive(Eq, Show)
+pub struct Input {
+    /// Original normalized key, preserved even if its binding changes.
+    pub key: Key
+    /// Source of the input used to decide whether to record it.
+    pub origin: InputOrigin
+    /// Resolution of the original key in the active keymap.
+    pub binding: Binding
+}
+
+/// Report whether the mode uses a Visual anchor and cursor.
+pub fn Mode.is_visual(mode: Mode) -> bool {
+    mode is .Visual | .VisualLine | .VisualBlock
+}
+
+impl Default for Capabilities {
+    fn default() -> Capabilities {
+        Capabilities { replace: true, visual: true, visual_block: true }
+    }
+}
+
+/// Create typed input that uses the built-in Vim binding.
+pub fn Input.key(move key: Key) -> Input {
+    Input { key: move key, origin: .Typed, binding: .Default }
+}

@@ -1,0 +1,124 @@
+// Lazy preorder traversal and event conversion from pulldown-cmark/parse.rs.
+namespace cmark
+
+priv fn new_inline_state(source: str, options: Options) -> InlineState {
+    let (tree, allocs) = run_first_pass(source, options)
+    tree_reset(mut tree)
+    InlineState {
+        options, tree: move tree, allocs: move allocs,
+        html_scan_guard: HtmlScanGuard.default(),
+        link_ref_expansion_limit: std.num.max(source.len(), MIN_LINK_REF_EXPANSION),
+        inline_stack: InlineStack { stack: [], lower_bounds: [0; 9] },
+        link_stack: LinkStack { inner: [], disabled_ix: 0 },
+        code_delims: CodeDelims { inner: [], seen_first: false },
+        math_delims: MathDelims { inner: [] }
+    }
+}
+
+priv fn next_event(
+    mut state: InlineState,
+    source: str,
+    resolve: BrokenLink -> Option<(str, str)>
+) -> Option<LocatedEvent> {
+    // Tight paragraphs have children but no start or end event.
+    while state.tree.cur == 0 {
+        let parent = tree_pop(mut state.tree)
+        if parent == 0 { return .None }
+        let item = state.tree.nodes[parent].item
+        next_sibling(mut state.tree, parent)
+        if item.body is .TightParagraph { continue }
+        return .Some(LocatedEvent {
+            span: Span { start: item.start, end: item.end },
+            event: .End(body_to_tag_end(item.body))
+        })
+    }
+
+    if state.tree.nodes[state.tree.cur].item.body is .TightParagraph {
+        tree_push(mut state.tree)
+        assert state.tree.cur != 0
+    }
+    let current = state.tree.cur
+    if is_maybe_inline(state.tree.nodes[current].item.body) {
+        handle_inline(mut state, source, resolve)
+    }
+
+    let item = state.tree.nodes[current].item
+    let event = item_to_event(item, mut state.allocs)
+    if event is .Start(_) {
+        tree_push(mut state.tree)
+    } else {
+        next_sibling(mut state.tree, current)
+    }
+    .Some(LocatedEvent { span: Span { start: item.start, end: item.end }, event: move event })
+}
+
+priv fn body_to_tag_end(body: ItemBody) -> TagEnd {
+    match body {
+        .Paragraph => .Paragraph,
+        .Emphasis => .Emphasis,
+        .Strong => .Strong,
+        .Strikethrough => .Strikethrough,
+        .Heading(level) => .Heading(level),
+        .BlockQuote(kind) => .BlockQuote(kind),
+        .HtmlBlock => .HtmlBlock,
+        .ListItem(_) => .Item,
+        .TableHead => .TableHead,
+        .TableCell => .TableCell,
+        .TableRow => .TableRow,
+        .Link(_) => .Link,
+        .Image(_) => .Image,
+        .IndentCodeBlock | .FencedCodeBlock(_) => .CodeBlock,
+        .List(_, c, _) => .List(c == '.' || c == ')'),
+        .Table(_) => .Table,
+        _ => {
+            assert false
+            .Paragraph
+        },
+    }
+}
+
+priv fn item_to_event(item: Item, mut allocs: Allocations) -> Event {
+    let span = Span { start: item.start, end: item.end }
+    match item.body {
+        .Text(_) => .Text(.Source(span)),
+        .Code(index) => .Code(take_cow(mut allocs, index)),
+        .SynthesizeText(index) => .Text(take_cow(mut allocs, index)),
+        .SynthesizeChar(c) => .Text(.Owned(std.text.from_scalar(c))),
+        .Html => .Html(.Source(span)),
+        .InlineHtml => .InlineHtml(.Source(span)),
+        .OwnedInlineHtml(index) => .InlineHtml(take_cow(mut allocs, index)),
+        .SoftBreak => .SoftBreak,
+        .HardBreak(_) => .HardBreak,
+        .TaskListMarker(checked) => .TaskListMarker(checked),
+        .Rule => .Rule,
+        .Math(index, true) => .DisplayMath(take_cow(mut allocs, index)),
+        .Math(index, false) => .InlineMath(take_cow(mut allocs, index)),
+        body => .Start(item_to_tag(body, mut allocs)),
+    }
+}
+
+priv fn item_to_tag(body: ItemBody, mut allocs: Allocations) -> Tag {
+    match body {
+        .Paragraph => .Paragraph,
+        .Emphasis => .Emphasis,
+        .Strong => .Strong,
+        .Strikethrough => .Strikethrough,
+        .Heading(level) => .Heading(level),
+        .BlockQuote(kind) => .BlockQuote(kind),
+        .HtmlBlock => .HtmlBlock,
+        .ListItem(_) => .Item,
+        .TableHead => .TableHead,
+        .TableCell => .TableCell,
+        .TableRow => .TableRow,
+        .Link(index) => .Link(take_link(mut allocs, index)),
+        .Image(index) => .Image(take_link(mut allocs, index)),
+        .FencedCodeBlock(index) => .CodeBlock(.Fenced(take_cow(mut allocs, index))),
+        .IndentCodeBlock => .CodeBlock(.Indented),
+        .List(_, c, number) => .List(if c == '.' || c == ')' { .Some(number) } else { .None }),
+        .Table(index) => .Table(take_alignment(mut allocs, index)),
+        _ => {
+            assert false
+            .Paragraph
+        },
+    }
+}

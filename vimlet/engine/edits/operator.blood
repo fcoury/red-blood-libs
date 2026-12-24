@@ -1,0 +1,352 @@
+// Plan operator edits and submit replacements to the host.
+// From vimlet/src/engine/edits.rs. Full Unicode case conversion extends Blood's simple mappings.
+namespace vimlet
+
+priv fn edit_operator<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    operator: Operator,
+    move range: ResolvedRange,
+    document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let rows: Vec<BlockRow> = if edit_block_columns(document, range.shape) is .Some(columns) {
+        [block_row(resolver, r, columns) for r in range.ranges]
+    } else {
+        []
+    }
+    if operator == .Yank {
+        return operator_yank(mut session, mut state, document, range, rows)
+    }
+    if operator is .Indent | .Outdent | .Format | .Comment {
+        let count = std.num.max(command.count, 1)
+        let effect = Effect.Command {
+            command: move command,
+            mode: .Normal,
+            register: .None,
+            visual: visual_extent(document)
+        }
+        let kind = OperationKind.Transform { operator, range: move range, count }
+        return request(mut session, mut state, document, move kind, move effect)
+    }
+    let plan = operator_plan(mut state, command.action, operator, move range, move rows, resolver)
+    edit(mut session, mut state, move command, document, move plan)
+}
+
+priv fn edit<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    document: DocumentView<T, G>,
+    move edit: PlannedEdit
+) -> Step {
+    let PlannedEdit { replacements, cursor, mode, register } = move edit
+    let transaction: Transaction = if mode is .Insert | .Replace { .Begin } else { .Atomic }
+    let visual = visual_extent(document)
+    if state.mode.is_visual() {
+        state.previous_visual = document.selection
+    }
+    let kind = OperationKind.Edit {
+        replacements: move replacements,
+        cursor,
+        selection: .None,
+        transaction
+    }
+    let effect = Effect.Command { command: move command, mode, register: move register, visual }
+    request(mut session, mut state, document, move kind, move effect)
+}
+
+priv fn operator_yank<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    range: ResolvedRange,
+    rows: [BlockRow]
+) -> Step {
+    let text = ""
+    for i in 0..range.ranges.len() {
+        if i > 0 && range.shape is .Block(_) { text.push("\n") }
+        if i < rows.len() {
+            text.push(rows[i].selected)
+        } else {
+            let r = range.ranges[i]
+            let part = document.text.slice(r.start.value, r.end.value)
+            text.push(part.as_str())
+        }
+    }
+    registers_yank(mut session.registers, move normalized_register(move text, range.shape))
+    if document.selection is .Some(selection) {
+        state.previous_visual = .Some(selection)
+    }
+    let cursor = if state.mode.is_visual()
+        || (range.shape == .Character && range.ranges[0].start < document.cursor) {
+        range.ranges[0].start
+    } else {
+        document.cursor
+    }
+    move_to(mut session, mut state, document, cursor, .Normal, .None)
+}
+
+priv fn operator_plan<T: TextSource, G: Geometry>(
+    mut state: EditingState,
+    action: Action,
+    operator: Operator,
+    move range: ResolvedRange,
+    move rows: Vec<BlockRow>,
+    resolver: MotionResolver<T, G>
+) -> PlannedEdit {
+    let shape = range.shape
+    // At EOF the last empty line has no separator of its own.
+    let ends_on_empty_line = shape == .Line && resolver.cursor == resolver.text.len_bytes()
+        && resolver.cursor > 0 && resolver.text.byte_at(resolver.cursor - 1) == .Some('\n')
+    let case = operator is .Lowercase | .Uppercase | .ToggleCase
+    let prefix: u64 = if !case && shape == .Line {
+        operator_line_range(mut range.ranges[0], operator, ends_on_empty_line, resolver.text)
+    } else {
+        0
+    }
+
+    let replacements = operator_replacements(resolver, range, rows, operator, case)
+    let first = range.ranges[0]
+    let cursor = first.start
+    if operator == .Change && shape == .Line { cursor.value += replacements[0].text.len() }
+    if case && shape == .Line { cursor.value = resolver.first_non_blank(cursor.value) }
+    // Normal ~ uses the original end byte even when the replacement changes length.
+    if case && !state.mode.is_visual() && action is .ToggleCase { cursor = first.end }
+    if (operator is .Delete | .Change) && !rows.is_empty() { cursor.value += rows[0].before }
+    if operator == .Change && shape is .Block(_) {
+        operator_block_change(mut state, cursor, replacements, rows)
+    }
+
+    let mode: Mode = if operator == .Change { .Insert } else { .Normal }
+    let register: Option<DeletedRegister> = if !case && !(action is .Paste(true)) {
+        .Some(operator_deleted_register(action, range, move rows, prefix, ends_on_empty_line))
+    } else {
+        .None
+    }
+
+    if operator == .Delete && shape == .Line && prefix == 0 {
+        let end = first.end.value
+        cursor.value += resolver.first_non_blank(end).saturating_sub(end)
+    }
+    if prefix > 0 { cursor.value = resolver.first_non_blank(first.start.value) }
+    if mode == .Normal && cursor.value == resolver.text.len_bytes() {
+        cursor.value = resolver.normal_cursor(cursor.value)
+    }
+    PlannedEdit { replacements: move replacements, cursor, mode, register: move register }
+}
+
+priv fn operator_line_range<T: TextSource>(
+    mut range: TextRange, operator: Operator, ends_on_empty_line: bool, text: view T
+) -> u64 {
+    if operator == .Change {
+        // Keep the last line ending so the replacement remains a line.
+        if !ends_on_empty_line && range.end > range.start
+            && text.byte_at(range.end.value - 1) == .Some('\n') {
+            range.end.value -= 1
+            if range.end > range.start && text.byte_at(range.end.value - 1) == .Some('\r') {
+                range.end.value -= 1
+            }
+        }
+    } else if range.end.value == text.len_bytes() && range.start.value > 0 {
+        let start = text.line_end(range.start.value - 1)
+        let prefix = range.start.value - start
+        range.start.value = start
+        return prefix
+    }
+    0
+}
+
+priv fn operator_replacements<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>,
+    range: ResolvedRange,
+    rows: [BlockRow],
+    operator: Operator,
+    case: bool
+) -> Vec<Replacement> {
+    let replacements: Vec<Replacement> = Vec.with_capacity(range.ranges.len())
+    for i in 0..range.ranges.len() {
+        let r = range.ranges[i]
+        let text = if case {
+            let part = resolver.text.slice(r.start.value, r.end.value)
+            transform_case(part.as_str(), operator)
+        } else if operator == .Change && range.shape == .Line {
+            let indent = resolver.text.slice(r.start.value, resolver.first_non_blank(r.start.value))
+            TextSlice.into_str(move indent)
+        } else if i < rows.len() {
+            " ".repeat(rows[i].before + rows[i].after)
+        } else {
+            ""
+        }
+        replacements.push(Replacement { range: r, text: move text })
+    }
+    move replacements
+}
+
+priv fn operator_block_change(
+    mut state: EditingState, cursor: ByteOffset, replacements: [Replacement], rows: [BlockRow]
+) {
+    state.block_origin = .Some(cursor)
+    state.block_insert = []
+    for i in 1..rows.len() {
+        if !rows[i].short {
+            state.block_insert.push(BlockInsertion {
+                offset: replacements[i].range.start, padding: 0, tab_tail: .None
+            })
+        }
+    }
+    let removed = [AppliedEdit {
+        range: r.range, removed: "", inserted: r.text.clone()
+    } for r in replacements]
+    let count = state.block_insert.len()
+    let positions = state.block_insert.slice_mut(0, count)
+    transform_block_positions(mut positions, removed)
+    // Offset by the preserved cells only after converting to post-edit coordinates.
+    let index: u64 = 0
+    for i in 1..rows.len() {
+        if !rows[i].short {
+            positions[index].offset.value += rows[i].before
+            index += 1
+        }
+    }
+}
+
+priv fn operator_deleted_register(
+    action: Action,
+    range: ResolvedRange,
+    move rows: Vec<BlockRow>,
+    prefix: u64,
+    ends_on_empty_line: bool
+) -> DeletedRegister {
+    let numbered = if action is .Operate { target, .. } {
+        target is .Motion(.MatchDelimiter) | .Motion(.Sentence(_)) | .Motion(.Paragraph(_))
+            | .Host(.Search { .. })
+    } else {
+        false
+    }
+    let projected_rows: Vec<(TextRange, str)> = Vec.with_capacity(rows.len())
+    for row in move rows {
+        let r = range.ranges[projected_rows.len()]
+        projected_rows.push((r, move row.selected))
+    }
+    DeletedRegister {
+        shape: range.shape,
+        numbered,
+        separator_bytes: prefix,
+        ends_on_empty_line,
+        projected_rows: move projected_rows
+    }
+}
+
+priv fn edit_block_columns<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>, shape: Shape
+) -> Option<std.Range> {
+    let .Block(width) = shape else { return .None }
+    let resolver = MotionResolver.from_view(document)
+    let left = if document.selection is .Some(selection) {
+        resolver.block_columns(selection).cur
+    } else {
+        resolver.column(document.cursor.value)
+    }
+    .Some(std.Range { cur: left, end: left.saturating_add(width) })
+}
+
+priv fn transform_case(text: str, operator: Operator) -> str {
+    let result = std.text.with_capacity(text.len())
+    for character in text.chars() {
+        let c = std.text.Char(character)
+        // For toggle, uncased characters map to themselves in either direction.
+        // Titlecase characters have a distinct lowercase form and take that branch.
+        if operator_uncased_in_rust(c) {
+            result.push_char(c)
+        } else if operator == .Uppercase || (operator == .ToggleCase && std.text.lower_char(c) == c) {
+            operator_push_uppercase(mut result, c)
+        } else if c == 0x0130 {
+            result.push("i̇")
+        } else {
+            result.push_char(std.text.lower_char(c))
+        }
+    }
+    move result
+}
+
+// Blood 0.0.19 has extra case pairs here. Rust's Unicode 17 leaves these scalars unchanged.
+priv fn operator_uncased_in_rust(c: u32) -> bool {
+    c is 0x0277 | 0x027c | 0xa7dd | 0xa7e2 | 0xab4b | 0xab4c | 0xab6c | 0xab6d
+        || (c >= 0x1df40 && c <= 0x1df7f)
+}
+
+// Unicode 17 SpecialCasing expansions beyond Blood's simple one-scalar mapping.
+priv fn operator_push_uppercase(mut result: str, c: std.text.Char) {
+    if c >= 0x1f50 && c <= 0x1ffc {
+        operator_push_greek_uppercase(mut result, c)
+        return
+    }
+    match c {
+        0x00df => result.push("SS"),
+        0x0149 => result.push("ʼN"),
+        0x01f0 => result.push("J̌"),
+        0x0390 => result.push("Ϊ́"),
+        0x03b0 => result.push("Ϋ́"),
+        0x0587 => result.push("ԵՒ"),
+        0x1e96 => result.push("H̱"),
+        0x1e97 => result.push("T̈"),
+        0x1e98 => result.push("W̊"),
+        0x1e99 => result.push("Y̊"),
+        0x1e9a => result.push("Aʾ"),
+        0xfb00 => result.push("FF"),
+        0xfb01 => result.push("FI"),
+        0xfb02 => result.push("FL"),
+        0xfb03 => result.push("FFI"),
+        0xfb04 => result.push("FFL"),
+        0xfb05 | 0xfb06 => result.push("ST"),
+        0xfb13 => result.push("ՄՆ"),
+        0xfb14 => result.push("ՄԵ"),
+        0xfb15 => result.push("ՄԻ"),
+        0xfb16 => result.push("ՎՆ"),
+        0xfb17 => result.push("ՄԽ"),
+        _ => result.push_char(std.text.upper_char(c)),
+    }
+}
+
+priv fn operator_push_greek_uppercase(mut result: str, c: std.text.Char) {
+    // Lowercase and titlecase share eight accent variants per vowel with iota subscript.
+    if c >= 0x1f80 && c <= 0x1faf {
+        let base: u32 = if c < 0x1f90 { 0x1f08 } else if c < 0x1fa0 { 0x1f28 } else { 0x1f68 }
+        result.push_char(std.text.Char(base + c % 8))
+        result.push("Ι")
+        return
+    }
+    match c {
+        0x1f50 => result.push("Υ̓"),
+        0x1f52 => result.push("Υ̓̀"),
+        0x1f54 => result.push("Υ̓́"),
+        0x1f56 => result.push("Υ̓͂"),
+        0x1fb2 => result.push("ᾺΙ"),
+        0x1fb3 | 0x1fbc => result.push("ΑΙ"),
+        0x1fb4 => result.push("ΆΙ"),
+        0x1fb6 => result.push("Α͂"),
+        0x1fb7 => result.push("Α͂Ι"),
+        0x1fc2 => result.push("ῊΙ"),
+        0x1fc3 | 0x1fcc => result.push("ΗΙ"),
+        0x1fc4 => result.push("ΉΙ"),
+        0x1fc6 => result.push("Η͂"),
+        0x1fc7 => result.push("Η͂Ι"),
+        0x1fd2 => result.push("Ϊ̀"),
+        0x1fd3 => result.push("Ϊ́"),
+        0x1fd6 => result.push("Ι͂"),
+        0x1fd7 => result.push("Ϊ͂"),
+        0x1fe2 => result.push("Ϋ̀"),
+        0x1fe3 => result.push("Ϋ́"),
+        0x1fe4 => result.push("Ρ̓"),
+        0x1fe6 => result.push("Υ͂"),
+        0x1fe7 => result.push("Ϋ͂"),
+        0x1ff2 => result.push("ῺΙ"),
+        0x1ff3 | 0x1ffc => result.push("ΩΙ"),
+        0x1ff4 => result.push("ΏΙ"),
+        0x1ff6 => result.push("Ω͂"),
+        0x1ff7 => result.push("Ω͂Ι"),
+        _ => result.push_char(std.text.upper_char(c)),
+    }
+}

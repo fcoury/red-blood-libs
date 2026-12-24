@@ -1,0 +1,102 @@
+/// Compares with unicode-linebreak and unicode-ident. `tools/recorder/crates/src/unicode.rs` wrote the fixtures.
+/// Run from the project's root: blood test pkg/unicode
+namespace unicode
+
+/// `m5` in `breaks` is a mandatory break before byte 5, `a5` an allowed one.
+@derive(std.Json)
+priv struct BreakCase {
+    priv text: str
+    priv breaks: Vec<str>
+}
+
+/// Each line holds the first and last code of a stretch, and the class of each one in it.
+test "every character has the same break class as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let codes: u64 = 0
+        for line in std.sys.Fs.read_text("pkg/unicode/fixtures/break-classes.txt")?.lines() {
+            let fields = line.split(" ")
+            for code in hex(fields[0])?..=hex(fields[1])? {
+                let class = std.text.show(break_class(code))
+                if class != "BreakClass.${fields[2]}" { differences.push("$code is $class, not ${fields[2]}") }
+                codes += 1
+            }
+        }
+        assert codes == 0x110000
+        assert summary(differences) == ""
+    }
+}
+
+test "every text breaks in the same places as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let ran: u64 = 0
+        for line in std.sys.Fs.read_text("pkg/unicode/fixtures/line-breaks.jsonl")?.lines() {
+            let case = std.json.decode<BreakCase>(line)?
+            let breaks = line_breaks(case.text).map { found => "${if found.mandatory { "m" } else { "a" }}${found.byte}" }
+            if breaks != case.breaks { differences.push("${case.text}: $breaks, not ${case.breaks}") }
+            ran += 1
+        }
+        assert ran == 4000
+        assert summary(differences) == ""
+    }
+}
+
+test "the same characters are part of an identifier as in Rust" {
+    provide { std.sys.Host } { compare_characters("identifiers", { c => is_identifier_part(c) })? }
+}
+
+test "the same characters are letters or digits as in Rust" {
+    provide { std.sys.Host } { compare_characters("alphanumeric", { c => is_alphanumeric(c) })? }
+}
+
+priv fn compare_characters(
+    recording: str,
+    ours: std.text.Char -> bool
+) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let differences: Vec<str> = []
+    for line in std.sys.Fs.read_text("pkg/unicode/fixtures/$recording.txt")?.lines() {
+        let fields = line.split(" ")
+        for code in hex(fields[0])?..=hex(fields[1])? {
+            let .Some(c) = std.text.Char.check(code) else { continue }
+            if ours(c) != (fields[2] == "true") { differences.push("$code, not ${fields[2]}") }
+        }
+    }
+    assert summary(differences) == ""
+}
+
+// The Rust recorder samples only nonempty strings.
+test "empty input has no break and a final CRLF has just one" {
+    assert line_breaks("").is_empty()
+    assert line_breaks("a\r\n") == [LineBreak { byte: 3, mandatory: true }]
+}
+
+test "a zero width joiner blocks an optional break but allows the end break" {
+    assert line_breaks("山山") == [
+        LineBreak { byte: 3, mandatory: false },
+        LineBreak { byte: 6, mandatory: true },
+    ]
+    let joiner = std.text.from_scalar(0x200d)
+    assert line_breaks("山${joiner}山${joiner}") == [LineBreak { byte: 12, mandatory: true }]
+}
+
+test "break properties include surrogates and default to unknown beyond Unicode" {
+    assert break_class(0xdb80) == .Surrogate
+    assert break_class(0xe01ef) == .CombiningMark
+    assert break_class(0x110000) == .Unknown
+    assert break_class(std.u32.MAX) == .Unknown
+}
+
+test "only the result vector allocates while scanning a single word" {
+    let word = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZαβγδεζηθ"
+    assert single_word_breaks(word) == [LineBreak { byte: word.len(), mandatory: true }]
+}
+
+@budget(max_heap_allocs: 1)
+priv fn single_word_breaks(text: str) -> Vec<LineBreak> {
+    for c in text.chars() {
+        assert is_identifier_part(c)
+        assert break_class(c) == .Alphabetic
+    }
+    line_breaks(text)
+}

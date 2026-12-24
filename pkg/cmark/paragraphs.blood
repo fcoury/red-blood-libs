@@ -1,0 +1,204 @@
+// Paragraphs, rules and headings from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+/// Return the beginning of the line after this paragraph.
+priv fn parse_paragraph(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    task_marker: Option<Item>
+) -> u64 {
+    finish_list(mut pass, start)
+    let node = push_block(mut pass.tree, start, .Paragraph)
+    if task_marker is .Some(task) { tree_append(mut pass.tree, task) }
+
+    let index = start
+    loop {
+        let mode: TableParseMode = if pass.options.tables && index == start {
+            .Scan
+        } else { .Disabled }
+        let (next, brk) = parse_line(mut pass, source, index, mode)
+        if brk is .Some(item) && item.body is .Table(alignment) {
+            if promote_paragraph_to_table(mut pass, source, node, alignment, index, next) is .Some(end) {
+                return end
+            }
+        }
+
+        let trailing = brk is .Some(item) && item.body is .HardBreak(true)
+            && source.byte(item.start) == '\\'
+        let (offset, continues) = paragraph_next_line(mut pass, source, node, next, trailing)
+        if !continues {
+            if brk is .Some(item) && trailing {
+                append_text(mut pass.tree, item.start, item.start + 1, false)
+            }
+            pop_block(mut pass, offset)
+            return offset
+        }
+        index = offset
+        if brk is .Some(item) { let _ = tree_append(mut pass.tree, item) }
+    }
+}
+
+/// Return the end of the heading when the underline matches.
+priv fn parse_setext_heading(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    node: u64,
+    has_trailing_content: bool
+) -> Option<u64> {
+    let bytes: [u8] = source
+    let (size, level) = scan_setext_heading(bytes[start..])?
+    let cur = pass.tree.cur
+    // The paragraph's end is still unset. Use the last child's end instead.
+    if cur != 0 && !has_trailing_content {
+        let first = pass.tree.nodes[peek_up(pass.tree)].item.start
+        let end = pass.tree.nodes[cur].item.end
+        let trailing = scan_rev_while(bytes[first..end], is_ascii_whitespace_no_nl)
+        pass.tree.nodes[cur].item.end = end - trailing
+    }
+    pass.tree.nodes[node].item.body = .Heading(level)
+    .Some(start + size)
+}
+
+/// Return the next line start after the thematic break.
+priv fn parse_hrule(mut pass: FirstPass, size: u64, start: u64) -> u64 {
+    let end = start + size
+    tree_append(mut pass.tree, Item { start, end, body: .Rule })
+    end
+}
+
+/// Return the next line start after the heading.
+priv fn parse_atx_heading(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    level: HeadingLevel
+) -> u64 {
+    let bytes: [u8] = source
+    let node = tree_append(mut pass.tree, Item { start, end: 0, body: .Root })
+    let index = start + level.to_u64()
+    if scan_eol(bytes[index..]) is .Some(size) {
+        pass.tree.nodes[node].item.end = index + size
+        pass.tree.nodes[node].item.body = .Heading(level)
+        return index + size
+    }
+    index += scan_whitespace_no_nl(bytes[index..])
+    tree_push(mut pass.tree)
+    let (end, brk) = parse_line(mut pass, source, index, .Disabled)
+    if brk is .Some(item) && item.body is .HardBreak(true) {
+        append_text(mut pass.tree, item.start, item.end, false)
+    }
+    pass.tree.nodes[node].item.end = end
+    trim_atx_heading(mut pass.tree, source, index, end)
+    pass.tree.nodes[node].item.body = .Heading(level)
+    end
+}
+
+priv fn scan_paragraph_interrupt(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    current_container: bool
+) -> bool {
+    let bytes: [u8] = source
+    scan_paragraph_interrupt_no_table(bytes[start..], current_container, pass.tree)
+        || table_interrupts_paragraph(mut pass, source, start)
+}
+
+/// Use scan_paragraph_interrupt when a table may interrupt a paragraph.
+priv fn scan_paragraph_interrupt_no_table(
+    bytes: [u8],
+    current_container: bool,
+    tree: Tree
+) -> bool {
+    if scan_eol(bytes).is_some() || scan_hrule(bytes).is_ok() || scan_atx_heading(bytes).is_some()
+        || scan_code_fence(bytes).is_some() || scan_blockquote_start(bytes).is_some() {
+        return true
+    }
+    if scan_listitem(bytes) is .Some((index, marker, first, _)) {
+        // Within a paragraph only nonempty lists starting at one can interrupt.
+        return !current_container || is_in_table(tree)
+            || ((marker is '*' | '-' | '+' || first == 1) && scan_blank_line(bytes[index..]).is_none())
+    }
+    bytes[0] == '<' && (get_html_end_tag(bytes[1..]).is_some() || starts_html_block_type_6(bytes[1..]))
+}
+
+priv fn promote_paragraph_to_table(
+    mut pass: FirstPass,
+    source: str,
+    node: u64,
+    alignment: u64,
+    start: u64,
+    next: u64
+) -> Option<u64> {
+    let cols = pass.allocs.alignments[alignment].len()
+    pass.tree.nodes[node].item.body = .Table(alignment)
+    // Reparse the header in active table mode, leaving provisional nodes detached.
+    pass.tree.nodes[node].child = 0
+    tree_pop(mut pass.tree)
+    tree_push(mut pass.tree)
+    parse_table(mut pass, source, cols, start, next)
+}
+
+priv fn trim_atx_heading(mut tree: Tree, source: str, start: u64, end: u64) {
+    let cur = tree.cur
+    if cur != 0 {
+        let bytes: [u8] = source
+        let limit = end - scan_rev_while(bytes[start..end], { b => b is '\n' | '\r' | ' ' })
+        let closer = limit - scan_rev_while(bytes[start..limit], { b => b == '#' })
+        let spaces = scan_rev_while(bytes[start..closer], { b => b == ' ' })
+        if closer == start || spaces > 0 { limit = closer - spaces }
+        tree.nodes[cur].item.end = limit
+        if limit == start {
+            remove_node(mut tree)
+            return
+        }
+    }
+    let _ = tree_pop(mut tree)
+}
+
+priv fn table_interrupts_paragraph(mut pass: FirstPass, source: str, start: u64) -> bool {
+    // A table can interrupt only if the header has a leading pipe.
+    let bytes: [u8] = source
+    if !pass.options.tables || start == bytes.len() || bytes[start] != '|' { return false }
+    let pipes: u64 = 0
+    let last_pipe = start
+    for index in start..bytes.len() {
+        if bytes[index] == '|' && (index == start || bytes[index - 1] != '\\') {
+            pipes += 1
+            last_pipe = index
+        } else if bytes[index] is '\r' | '\n' {
+            let next = index + (scan_eol(bytes[index..]) ?? 0)
+            return scan_table_separator(mut pass.tree, bytes, start, pipes, last_pipe, next).is_some()
+        }
+    }
+    false
+}
+
+// A missing prefix permits lazy continuation, but never a setext underline.
+priv fn paragraph_next_line(
+    mut pass: FirstPass,
+    source: str,
+    node: u64,
+    next: u64,
+    trailing: bool
+) -> (u64, bool) {
+    let bytes: [u8] = source
+    let suffix = bytes[next..]
+    let line = LineStart.default()
+    let depth = scan_containers(mut pass.tree, suffix, mut line, false)
+    let current = depth == pass.tree.spine.len()
+    if !scan_space(mut line, suffix, CODE_INDENT) {
+        let index = next + line.ix
+        if current {
+            if parse_setext_heading(mut pass, source, index, node, trailing) is .Some(end) {
+                return (end, false)
+            }
+        }
+        if scan_paragraph_interrupt(mut pass, source, index, current) { return (next, false) }
+    }
+    scan_all_space(mut line, suffix)
+    if is_at_eol(line, suffix) { return (next, false) }
+    (next + line.ix, true)
+}

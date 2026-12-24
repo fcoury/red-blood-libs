@@ -1,0 +1,202 @@
+// Indentation and container markers from pulldown-cmark/scanners.rs.
+// Each call borrows the same byte suffix so a saved cursor needs only offsets.
+namespace cmark
+
+/// Analysis of the beginning of a line, including indentation and container markers.
+@derive(Copy, Default)
+priv struct LineStart {
+    priv ix: u64
+    // The byte after the last tab is a tab stop while scanning indentation.
+    priv tab_start: u64
+    // Spaces left from a partial tab logically precede the byte at ix.
+    priv spaces_remaining: u64
+    // Avoid retrying a thematic break inside an already failed run.
+    priv min_hrule_offset: u64
+}
+
+// CommonMark expands tabs to four-column stops for block structure.
+priv const TAB_WIDTH: u64 = 4
+
+// Four spaces of indentation start indented code.
+priv const CODE_INDENT: u64 = 4
+
+// An ordered marker has at most nine digits before its delimiter.
+priv const MAX_LIST_DIGITS: u64 = 9
+
+/// Try to scan a number of spaces. Return true if all spaces were consumed.
+/// Even a failed scan consumes the available space.
+priv fn scan_space(mut line: LineStart, bytes: [u8], count: u64) -> bool {
+    scan_space_inner(mut line, bytes, count) == 0
+}
+
+/// Scan up to a maximum and return the number of spaces consumed.
+priv fn scan_space_upto(mut line: LineStart, bytes: [u8], count: u64) -> u64 {
+    count - scan_space_inner(mut line, bytes, count)
+}
+
+/// Return the unconsumed remainder of the requested count.
+priv fn scan_space_inner(mut line: LineStart, bytes: [u8], count: u64) -> u64 {
+    let from_tab = std.num.min(line.spaces_remaining, count)
+    line.spaces_remaining -= from_tab
+    let remaining = count - from_tab
+
+    while remaining > 0 && line.ix < bytes.len() {
+        match bytes[line.ix] {
+            ' ' => {
+                line.ix += 1
+                remaining -= 1
+            }
+            '\t' => {
+                let spaces = TAB_WIDTH - (line.ix - line.tab_start) % TAB_WIDTH
+                line.ix += 1
+                line.tab_start = line.ix
+                let consumed = std.num.min(spaces, remaining)
+                remaining -= consumed
+                line.spaces_remaining = spaces - consumed
+            }
+            _ => break
+        }
+    }
+    remaining
+}
+
+/// Consume spaces and tabs without crossing the end of the line.
+priv fn scan_all_space(mut line: LineStart, bytes: [u8]) {
+    line.spaces_remaining = 0
+    line.ix += scan_while(bytes[line.ix..]) { c => c is ' ' | '\t' }
+}
+
+/// EOF is also an end of line.
+priv fn is_at_eol(line: LineStart, bytes: [u8]) -> bool {
+    line.ix >= bytes.len() || bytes[line.ix] is '\r' | '\n'
+}
+
+priv fn scan_line_char(mut line: LineStart, bytes: [u8], c: u8) -> bool {
+    if line.ix >= bytes.len() || bytes[line.ix] != c { return false }
+    line.ix += 1
+    true
+}
+
+priv fn scan_case_insensitive(mut line: LineStart, bytes: [u8], tag: [u8]) -> bool {
+    if bytes.len() - line.ix < tag.len() { return false }
+    for i in 0..tag.len() {
+        if std.text.ascii_lower(bytes[line.ix + i]) != std.text.ascii_lower(tag[i]) {
+            return false
+        }
+    }
+    line.ix += tag.len()
+    true
+}
+
+priv fn scan_blockquote_tag(mut line: LineStart, bytes: [u8]) -> Option<BlockQuoteKind> {
+    let next = line
+    if !scan_line_char(mut next, bytes, '[') || !scan_line_char(mut next, bytes, '!') {
+        return .None
+    }
+    let tag: BlockQuoteKind = if scan_case_insensitive(mut next, bytes, "note") {
+        .Note
+    } else if scan_case_insensitive(mut next, bytes, "tip") {
+        .Tip
+    } else if scan_case_insensitive(mut next, bytes, "important") {
+        .Important
+    } else if scan_case_insensitive(mut next, bytes, "warning") {
+        .Warning
+    } else if scan_case_insensitive(mut next, bytes, "caution") {
+        .Caution
+    } else {
+        return .None
+    }
+    if !scan_line_char(mut next, bytes, ']') { return .None }
+    let newline = scan_blank_line(bytes[next.ix..])?
+    next.ix += newline
+    line = next
+    .Some(tag)
+}
+
+priv fn scan_blockquote_marker(mut line: LineStart, bytes: [u8]) -> bool {
+    if !scan_line_char(mut line, bytes, '>') { return false }
+    let _ = scan_space(mut line, bytes, 1)
+    true
+}
+
+/// Scan a list marker. Return the delimiter, list start and indentation in spaces.
+/// Ordered markers end in '.' or ')'. Bullets are '-', '+' or '*'.
+priv fn scan_list_marker_with_indent(
+    mut line: LineStart,
+    bytes: [u8],
+    indent: u64
+) -> Option<(u8, u64, u64)> {
+    let next = line
+    let (width, c, start) = scan_list_prefix(bytes[next.ix..])?
+    if width == 1 && next.ix >= next.min_hrule_offset {
+        // Rust stores the failure offset relative to the suffix it tested.
+        match scan_hrule(bytes[next.ix..]) {
+            .Err(offset) => next.min_hrule_offset = offset
+            .Ok(_) => return .None
+        }
+    }
+
+    next.ix += width
+    if !scan_space(mut next, bytes, 1) && !is_at_eol(next, bytes) { return .None }
+    line = next
+    finish_list_marker(mut line, bytes, c, start, indent + 1 + width)
+}
+
+priv fn finish_list_marker(
+    mut line: LineStart,
+    bytes: [u8],
+    c: u8,
+    start: u64,
+    indent: u64
+) -> Option<(u8, u64, u64)> {
+    // Extra indentation belongs to the marker only on a nonblank line
+    // and only if there is too little to start a code block.
+    let next = line
+    let extra = scan_space_upto(mut next, bytes, CODE_INDENT)
+    if extra == CODE_INDENT || scan_blank_line(bytes[next.ix..]).is_some() {
+        return .Some((c, start, indent))
+    }
+    line = next
+    .Some((c, start, indent + extra))
+}
+
+/// Return the checked state, restoring the scanner if the marker fails.
+priv fn scan_task_list_marker(mut line: LineStart, bytes: [u8]) -> Option<bool> {
+    let next = line
+    let _ = scan_space_upto(mut next, bytes, CODE_INDENT - 1)
+    if !scan_line_char(mut next, bytes, '[') || next.ix == bytes.len() { return .None }
+    let checked = match bytes[next.ix] {
+        c if is_ascii_whitespace_no_nl(c) => false
+        'x' | 'X' => true
+        _ => return .None
+    }
+    next.ix += 1
+    if !scan_line_char(mut next, bytes, ']') { return .None }
+    if next.ix == bytes.len() || !is_ascii_whitespace(bytes[next.ix]) { return .None }
+    line = next
+    .Some(checked)
+}
+
+// Both list scanners read the same prefix but count indentation differently.
+// Return its byte width, delimiter and start number before any whitespace.
+priv fn scan_list_prefix(bytes: [u8]) -> Option<(u64, u8, u64)> {
+    if bytes.is_empty() { return .None }
+    let first = bytes[0]
+    if first is '-' | '+' | '*' { return .Some((1, first, 0)) }
+    if !is_digit(first) { return .None }
+
+    let start = (first - '0').to_u64()
+    let i: u64 = 1
+    while i < bytes.len() && i <= MAX_LIST_DIGITS {
+        let c = bytes[i]
+        i += 1
+        if is_digit(c) {
+            start = start * 10 + (c - '0').to_u64()
+        } else if c is ')' | '.' {
+            return .Some((i, c, start))
+        } else {
+            break
+        }
+    }
+    .None
+}

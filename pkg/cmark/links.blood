@@ -1,0 +1,227 @@
+// Bracket matching, references and link tree rewrites from pulldown-cmark/parse.rs.
+namespace cmark
+
+priv enum RefScan {
+    LinkLabel(Text, u64)
+    Collapsed(u64)
+    Failed
+}
+
+/// Check expansion fuel before lookup or callback. Charge only successful resolutions.
+priv fn fetch_link_type_url_title(
+    mut state: InlineState,
+    source: str,
+    move label: Text,
+    span: Span,
+    kind: LinkType,
+    resolve: BrokenLink -> Option<(str, str)>
+) -> Option<Link> {
+    if state.link_ref_expansion_limit == 0 { return .None }
+    let reference = label.as_str(source)
+    let link_type = kind
+    let (dest_url, title) = if find_definition(state.allocs, reference) is .Some(index) {
+        let definition: view LinkDef = state.allocs.definitions[index]
+        let title: Text = if definition.title is .Some(text) { text.clone() } else { .Owned("") }
+        (definition.dest.clone(), move title)
+    } else {
+        let (url, title) = resolve(BrokenLink { span, link_type: kind, reference })?
+        link_type = to_unknown(kind)
+        (Text.Owned(move url), Text.Owned(move title))
+    }
+
+    let cost = dest_url.as_str(source).len() + title.as_str(source).len()
+    state.link_ref_expansion_limit = state.link_ref_expansion_limit.saturating_sub(cost)
+    .Some(Link { link_type, dest_url: move dest_url, title: move title, id: move label })
+}
+
+priv fn open_link_or_image(mut state: InlineState, mut cursor: InlineCursor) {
+    let node = cursor.current
+    let ty: LinkStackTy = if state.tree.nodes[node].item.body is .MaybeImage { .Image } else { .Link }
+    state.tree.nodes[node].item.body = .Text(false)
+    push_link(mut state.link_stack, LinkStackEl { node, ty })
+    advance_inline(state.tree, mut cursor)
+}
+
+// Use the full source here. A matching definition may follow the current block.
+priv fn close_link_or_image(
+    mut state: InlineState,
+    source: str,
+    block_end: u64,
+    mut cursor: InlineCursor,
+    resolve: BrokenLink -> Option<(str, str)>
+) {
+    let node = cursor.current
+    let could_be_ref = state.tree.nodes[node].item.body is .MaybeLinkClose(true)
+    state.tree.nodes[node].item.body = .Text(false)
+    if pop_link(mut state.link_stack) is .Some(opener) {
+        // These early exits revisit the closer as plain text on the next iteration.
+        let parent = peek_up(state.tree)
+        if opener.ty != .Image && state.tree.nodes[parent].item.body is .Link(_) { return }
+        if opener.ty == .Disabled { return }
+
+        let next = state.tree.nodes[node].next
+        let start = state.tree.nodes[node].item.end
+        let block: view str = source[..block_end]
+        if scan_inline_link(mut state, block, start, next) is .Some((end, url, title)) {
+            let link = Link { link_type: .Inline, dest_url: move url, title: move title, id: .Owned("") }
+            attach_inline_link(mut state, mut cursor, opener, end, move link)
+        } else {
+            resolve_reference(mut state, source, block_end, mut cursor, opener, could_be_ref, resolve)
+            return
+        }
+    }
+    advance_inline(state.tree, mut cursor)
+}
+
+priv fn attach_inline_link(
+    mut state: InlineState,
+    mut cursor: InlineCursor,
+    opener: LinkStackEl,
+    end: u64,
+    move link: Link
+) {
+    let next = scan_nodes_to_ix(state.tree, state.tree.nodes[cursor.current].next, end)
+    // Disconnect first so an empty label leaves the opener with no child.
+    if cursor.previous != 0 { state.tree.nodes[cursor.previous].next = 0 }
+    let node = opener.node
+    let index = allocate_link(mut state.allocs, move link)
+    state.tree.nodes[node].item.body = if opener.ty == .Image { .Image(index) } else { .Link(index) }
+    state.tree.nodes[node].child = state.tree.nodes[node].next
+    state.tree.nodes[node].next = next
+    state.tree.nodes[node].item.end = end
+    if next != 0 {
+        state.tree.nodes[next].item.start = std.num.max(state.tree.nodes[next].item.start, end)
+    }
+    if opener.ty == .Link { disable_all_links(mut state.link_stack) }
+    cursor.current = node
+}
+
+priv fn resolve_reference(
+    mut state: InlineState,
+    source: str,
+    block_end: u64,
+    mut cursor: InlineCursor,
+    opener: LinkStackEl,
+    could_be_ref: bool,
+    resolve: BrokenLink -> Option<(str, str)>
+) {
+    let next = state.tree.nodes[cursor.current].next
+    let block: view str = source[..block_end]
+    let scan = scan_reference(mut state.tree, block, next)
+    let .Some((after, kind)) = reference_target(mut state.tree, scan, next, could_be_ref)
+        else { return }
+
+    let target = reference_label(mut state.tree, source, move scan, opener.node, cursor.current)
+    if move target is .Some((label, end)) {
+        let span = Span { start: state.tree.nodes[opener.node].item.start, end }
+        if fetch_link_type_url_title(mut state, source, move label, span, kind, resolve) is .Some(link) {
+            attach_reference(mut state, mut cursor, opener, end, after, move link)
+        }
+    }
+    advance_inline(state.tree, mut cursor)
+}
+
+priv fn attach_reference(
+    mut state: InlineState,
+    mut cursor: InlineCursor,
+    opener: LinkStackEl,
+    end: u64,
+    next: u64,
+    move link: Link
+) {
+    let node = opener.node
+    let index = allocate_link(mut state.allocs, move link)
+    state.tree.nodes[node].item.body = if opener.ty == .Image { .Image(index) } else { .Link(index) }
+    let label = state.tree.nodes[node].next
+    state.tree.nodes[node].next = next
+    if label != cursor.current {
+        state.tree.nodes[node].child = label
+        if cursor.previous != 0 { state.tree.nodes[cursor.previous].next = 0 }
+    }
+    state.tree.nodes[node].item.end = end
+    cursor.current = node
+    if opener.ty == .Link { disable_all_links(mut state.link_stack) }
+}
+
+/// Skip nodes whose exclusive end is at or before index.
+priv fn scan_nodes_to_ix(tree: Tree, node: u64, index: u64) -> u64 {
+    let current = node
+    while current != 0 && tree.nodes[current].item.end <= index {
+        current = tree.nodes[current].next
+    }
+    current
+}
+
+/// Scan an uninterrupted label. The byte count includes both brackets.
+priv fn scan_link_label(mut tree: Tree, block: str, start: u64) -> Option<(u64, Text)> {
+    if start + 1 >= block.len() || block.byte(start) != '[' { return .None }
+    let in_table = is_in_table(tree)
+    let (length, label) = scan_link_label_rest(block, start + 1, in_table, { tail =>
+        .Some(skip_container_prefixes(mut tree, tail))
+    })?
+    .Some((length + 1, move label))
+}
+
+priv fn scan_reference(mut tree: Tree, block: str, current: u64) -> RefScan {
+    if current == 0 { return .Failed }
+    let start = tree.nodes[current].item.start
+    if start + 1 < block.len() && block.byte(start) == '[' && block.byte(start + 1) == ']' {
+        let closing = tree.nodes[current].next
+        assert closing != 0
+        return .Collapsed(tree.nodes[closing].next)
+    }
+    if scan_link_label(mut tree, block, start) is .Some((length, label)) {
+        return .LinkLabel(move label, start + length)
+    }
+    .Failed
+}
+
+priv fn to_unknown(kind: LinkType) -> LinkType {
+    match kind {
+        .Reference => .ReferenceUnknown,
+        .Collapsed => .CollapsedUnknown,
+        .Shortcut => .ShortcutUnknown,
+        _ => {
+            assert false
+            kind
+        },
+    }
+}
+
+/// Mark an explicit reference closer as tried even if lookup later fails.
+priv fn reference_target(
+    mut tree: Tree,
+    scan: RefScan,
+    next: u64,
+    could_be_ref: bool
+) -> Option<(u64, LinkType)> {
+    match scan {
+        .LinkLabel(_, end) => {
+            let close = scan_nodes_to_ix(tree, next, end - 1)
+            if close == 0 { return .None }
+            tree.nodes[close].item.body = .MaybeLinkClose(false)
+            .Some((tree.nodes[close].next, .Reference))
+        },
+        .Collapsed(after) if could_be_ref => .Some((after, .Collapsed)),
+        .Failed if could_be_ref => .Some((next, .Shortcut)),
+        _ => .None,
+    }
+}
+
+/// Return the normalized label and absolute end of the reference.
+priv fn reference_label(
+    mut tree: Tree,
+    source: str,
+    move scan: RefScan,
+    open: u64,
+    close: u64
+) -> Option<(Text, u64)> {
+    if move scan is .LinkLabel(label, end) { return .Some((move label, end)) }
+    // Collapsed references consume [] but their range ends at the first closing bracket.
+    let start = tree.nodes[open].item.end - 1
+    let end = tree.nodes[close].item.end
+    let prefix: view str = source[..end]
+    let (length, label) = scan_link_label(mut tree, prefix, start)?
+    if start + length != end { return .None }
+    .Some((move label, end))
+}

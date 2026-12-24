@@ -1,0 +1,73 @@
+// Helper lifetime for red/src/clipboard.rs. arboard's Linux backend owns
+// selections itself. Here a helper forks the process that serves each selection.
+namespace clipboard
+
+// One budget covers spawning, transferring the text and reaping the launcher.
+priv const HELPER_TIMEOUT_NS: u64 = 2_000_000_000
+
+priv struct Reply {
+    priv status: std.sys.Exit
+    priv stdout: std.bytes.Bytes
+    priv stderr: str
+}
+
+priv fn run_helper(
+    program: str,
+    move args: Vec<str>,
+    input: str
+) -> Reply needs { std.sys.Process } fails { Error } {
+    let command = std.sys.command(program)
+    command.args = move args
+    command.timeout_ns = HELPER_TIMEOUT_NS
+
+    try {
+        let child = std.sys.spawn_io(command, std.sys.SpawnOptions.piped())?
+        let result = try exchange(mut child, input)
+        match move result {
+            .Ok(reply) => {
+                let _ = std.sys.IoChild.wait(move child)?
+                move reply
+            },
+            .Err(error) => {
+                std.sys.IoChild.abort(move child)
+                fail error
+            },
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail Error { message: "$program: ${kind.message()}" },
+    }
+}
+
+priv fn exchange(
+    mut child: std.sys.IoChild,
+    input: str
+) -> Reply needs { std.sys.Process } fails { std.sys.IoError } {
+    child.write_all(input)?
+    child.close_stdin()
+
+    // wait_within drains both pipes while waiting for the original process.
+    // Its successor may keep either pipe open for as long as we own the selection.
+    let .Some(status) = child.wait_within(HELPER_TIMEOUT_NS)? else {
+        fail std.sys.io(.TimedOut, "clipboard")
+    }
+    let stdout = std.bytes.Bytes.new()
+    let stderr = std.bytes.Bytes.new()
+    while read_ready(mut child, mut stdout, false)? > 0 {}
+    while read_ready(mut child, mut stderr, true)? > 0 {}
+    Reply { status, stdout, stderr: std.bytes.Bytes.into_str_lossy(move stderr) }
+}
+
+// After exit, a zero-time poll with no ready bytes is as final as EOF.
+priv fn read_ready(
+    mut child: std.sys.IoChild,
+    mut bytes: std.bytes.Bytes,
+    stderr: bool
+) -> u64 fails { std.sys.IoError } {
+    try {
+        if stderr { child.read_stderr_within(mut bytes, 0)? }
+        else { child.read_stdout_within(mut bytes, 0)? }
+    } catch {
+        std.sys.IoError { kind: .TimedOut, .. } => 0,
+        _ => ?,
+    }
+}

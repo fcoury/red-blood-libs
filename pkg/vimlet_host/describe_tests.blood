@@ -1,0 +1,120 @@
+// Human-readable steps, states and registers from tools/recorder/vimlet.rs.
+namespace vimlet_host
+
+priv fn show_step(step: vimlet.Step) -> str {
+    match step {
+        .Consumed => "consumed",
+        .AwaitingInput => "awaiting input",
+        .Unhandled => "unhandled",
+        .HostOperation(operation) => show_operation(operation.kind),
+        .Replay(input) => "replay ${show_key(input.key)}",
+        .Error(error) => "error: $error",
+    }
+}
+
+priv fn show_operation(kind: vimlet.OperationKind) -> str {
+    match kind {
+        .Edit { replacements, cursor, selection, transaction } => {
+            let changes = ["${show_range(r.range)} ${std.json.encode(r.text)}" for r in replacements]
+            let edit = "edit [${std.text.join(changes, ", ")}] cursor ${cursor.value}"
+            "$edit selection ${show_selection(selection)} ${variant_name(transaction)}"
+        }
+        .Move { cursor, selection } => "move ${cursor.value} selection ${show_selection(selection)}",
+        .Resolve { request, count } => "resolve ${show_request(request)} count $count",
+        .History { command, count } => "${variant_name(command)} count $count",
+        .Transform { operator, range, count } => {
+            let ranges = [show_range(r) for r in range.ranges]
+            "${variant_name(operator)} [${std.text.join(ranges, ", ")}] ${show_shape(range.shape)} count $count"
+        }
+        .Host { command, count } => "host ${command.id} count $count",
+    }
+}
+
+priv fn show_range(range: vimlet.TextRange) -> str {
+    "${range.start.value}..${range.end.value}"
+}
+
+priv fn show_request(request: vimlet.TargetRequest) -> str {
+    match request {
+        .Search { backward, repeat } => {
+            let direction = if backward { "backward" } else { "forward" }
+            let suffix = if repeat { " again" } else { "" }
+            "search $direction$suffix"
+        }
+        .Mark { name, linewise } => {
+            let prefix = if linewise { "line " } else { "" }
+            "mark $prefix${char_text(name)}"
+        }
+        .Block(selection) => show_selection(.Some(selection)),
+        .Geometry(id) => "geometry $id",
+        .Syntax(id) => "syntax $id",
+    }
+}
+
+/// Everything a host can ask about, followed by notes only when they apply.
+priv fn show_state(host: StringHost, session: vimlet.Session, state: vimlet.EditingState) -> str {
+    let context = state.binding_context()
+    assert context != .AwaitingHost
+    let register = if session.registers().get(std.text.Char('"')) is .Some(value) {
+        show_register(value)
+    } else { "none" }
+    let shown = "${variant_name(state.mode())}/${variant_name(context)} cursor ${host.cursor.value}"
+    shown.push(" selection ${show_selection(host.selection)} undo ${host.undo_groups} register $register")
+    if state.has_pending_input() { shown.push(", pending") }
+    if state.owns_escape() { shown.push(", escape") }
+    if state.has_motion_count() { shown.push(", counted") }
+    if state.awaiting_macro_register() { shown.push(", names a macro") }
+    if session.has_last_change() { shown.push(", can repeat") }
+    if session.is_playing() { shown.push(", playing") }
+    if state.target_prefix() is .Some(prefix) { shown.push(", prefix ${char_text(prefix)}") }
+    if session.recording() is .Some(name) { shown.push(", recording ${char_text(name)}") }
+    if state.pending_character_motion() is .Some(kind) { shown.push(", waits for ${variant_name(kind)}") }
+    if state.last_character_motion() is .Some((kind, character)) {
+        shown.push(", last find ${variant_name(kind)} ${char_text(character)}")
+    }
+    shown
+}
+
+priv fn show_registers(session: vimlet.Session) -> Vec<str> {
+    let registers: Vec<str> = []
+    session.registers().iter { name, value =>
+        registers.push("${char_text(name)} ${show_register(value)}")
+    }
+    registers.sort()
+    move registers
+}
+
+priv fn show_register(register: vimlet.Register) -> str {
+    "${show_shape(register.shape())} ${std.json.encode(register.text())}"
+}
+
+priv fn show_selection(selection: Option<vimlet.Selection>) -> str {
+    let .Some(s) = selection else { return "none" }
+    "${s.anchor.value}..${s.cursor.value} ${show_shape(s.shape)}"
+}
+
+priv fn show_shape(shape: vimlet.Shape) -> str {
+    match shape {
+        .Character => "character",
+        .Line => "line",
+        .Block(width) => "block $width",
+    }
+}
+
+// Rust Debug omits the type name on fieldless variants.
+priv fn variant_name<T: Show>(value: T) -> str {
+    let parts = std.text.show(value).split(".")
+    parts[parts.len() - 1].clone()
+}
+
+test "recorder quotes text and spells operation names as in Rust" {
+    let edit = vimlet.OperationKind.Edit {
+        replacements: [vimlet.Replacement { range: vimlet.TextRange.new(1, 3), text: "é\n\"\t" }],
+        cursor: offset(2), selection: .None, transaction: .BreakInsert
+    }
+    assert show_operation(edit) == r#"edit [1..3 "é\n\"\t"] cursor 2 selection none BreakInsert"#
+    assert show_request(.Mark { name: std.text.Char('a'), linewise: true }) == "mark line a"
+    assert show_request(.Search { backward: false, repeat: true }) == "search forward again"
+    assert show_register(vimlet.Register.from_text("a\r\n", .Block(2))) == r#"block 2 "a\r\n""#
+    assert show_step(.Replay(vimlet.Input.key(.Ctrl(std.text.Char('r'))))) == "replay <C-r>"
+}

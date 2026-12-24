@@ -1,0 +1,129 @@
+// Table header recognition, rows and padding from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+// firstpass.rs:483. Count synthesized cells across the entire table.
+priv const MAX_AUTOCOMPLETED_CELLS: u64 = 1 << 18
+
+@derive(Copy, Eq)
+priv enum TableParseMode { Scan, Active, Disabled }
+
+/// Focus must be on a table whose header and separator have equal column counts.
+priv fn parse_table(
+    mut pass: FirstPass,
+    source: str,
+    cols: u64,
+    head_start: u64,
+    body_start: u64
+) -> Option<u64> {
+    let missing: u64 = 0
+    let (_, head) = parse_table_row_inner(mut pass, source, head_start, cols, mut missing)?
+    pass.tree.nodes[head].item.body = .TableHead
+    let index = body_start
+    while parse_table_row(mut pass, source, index, cols, mut missing) is .Some((next, _)) {
+        index = next
+    }
+    pop_block(mut pass, index)
+    .Some(index)
+}
+
+/// Container prefixes have already been consumed. Return next offset and row index.
+priv fn parse_table_row_inner(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    cols: u64,
+    mut missing: u64
+) -> Option<(u64, u64)> {
+    let old = pass.tree.cur
+    let row = push_block(mut pass.tree, start, .TableRow)
+    let (end, cells, last) = parse_table_cells(mut pass, source, start, cols)
+    if old != 0 && cells == 0 {
+        pop_block(mut pass, end)
+        pass.tree.nodes[old].next = 0
+        return .None
+    }
+
+    // GFM fills missing cells. At the cap Rust leaves the partial row open.
+    for _ in cells..cols {
+        if missing >= MAX_AUTOCOMPLETED_CELLS { return .None }
+        missing += 1
+        tree_append(mut pass.tree, Item { start: end, end, body: .TableCell })
+    }
+    if last != 0 { pass.tree.nodes[last].next = 0 }
+    pop_block(mut pass, end)
+    .Some((end, row))
+}
+
+/// Return the first offset after the row and its tree index.
+priv fn parse_table_row(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    cols: u64,
+    mut missing: u64
+) -> Option<(u64, u64)> {
+    let bytes: [u8] = source
+    let line = LineStart.default()
+    let depth = scan_containers(mut pass.tree, bytes[start..], mut line, false)
+    if depth != pass.tree.spine.len() { return .None }
+    scan_all_space(mut line, bytes[start..])
+    let index = start + line.ix
+    if scan_paragraph_interrupt_no_table(bytes[index..], true, pass.tree) { return .None }
+    parse_table_row_inner(mut pass, source, index, cols, mut missing)
+}
+
+/// Exclude the optional pipes at the edges of the header.
+priv fn count_header_cols(bytes: [u8], pipes: u64, start: u64, last_pipe: u64) -> u64 {
+    let first = start + scan_whitespace_no_nl(bytes[start..])
+    let count = if bytes[first] == '|' { pipes - 1 } else { pipes }
+    if scan_blank_line(bytes[last_pipe + 1..]).is_some() { count } else { count + 1 }
+}
+
+/// Return the first offset after the row, cell count and last retained cell index.
+priv fn parse_table_cells(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    cols: u64
+) -> (u64, u64, u64) {
+    let bytes: [u8] = source
+    let index = start
+    let cells: u64 = 0
+    let last: u64 = 0
+    loop {
+        index += scan_ch(bytes[index..], '|')
+        let first = index
+        index += scan_whitespace_no_nl(bytes[index..])
+        if scan_eol(bytes[index..]) is .Some(size) { return (index + size, cells, last) }
+
+        let cell = tree_append(mut pass.tree, Item { start: first, end: index, body: .TableCell })
+        tree_push(mut pass.tree)
+        let (next, _) = parse_line(mut pass, source, index, .Active)
+        pass.tree.nodes[cell].item.end = next
+        tree_pop(mut pass.tree)
+        index = next
+        cells += 1
+        if cells == cols { last = cell }
+    }
+}
+
+// Promotion and interruption both require a matching separator in the same containers.
+// Only promotion keeps the alignment vector.
+priv fn scan_table_separator(
+    mut tree: Tree,
+    bytes: [u8],
+    start: u64,
+    pipes: u64,
+    last_pipe: u64,
+    next: u64
+) -> Option<(u64, Vec<Alignment>)> {
+    let line = LineStart.default()
+    let depth = scan_containers(mut tree, bytes[next..], mut line, false)
+    if depth != tree.spine.len() { return .None }
+    let head = next + line.ix
+    let (size, columns) = scan_table_head(bytes[head..])
+    if size == 0 || columns.len() != count_header_cols(bytes, pipes, start, last_pipe) {
+        return .None
+    }
+    .Some((head + size, move columns))
+}

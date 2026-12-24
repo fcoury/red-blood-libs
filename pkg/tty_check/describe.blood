@@ -1,0 +1,51 @@
+/// Writes events the way tools/recorder/tty.rs does.
+namespace tty_check
+
+/// `key Char 97 2 Press 0`: the code, the modifier bits, the kind and the state bits
+pub fn describe(event: tty.InternalEvent) -> str {
+    match event {
+        .Event(.Key(key)) => {
+            "key ${key_words(key.code)} ${key.modifiers.bits} ${variant(key.kind)} ${key.state.bits}"
+        },
+        .Event(.Mouse(mouse)) => {
+            "mouse ${mouse_words(mouse.kind)} ${mouse.column} ${mouse.row} ${mouse.modifiers.bits}"
+        },
+        .Event(.Paste(text)) => "paste $text",
+        .Event(.Resize(columns, rows)) => "resize $columns $rows",
+        .Event(.FocusGained) => "focus gained",
+        .Event(.FocusLost) => "focus lost",
+        .Event(.TerminalAppearance(appearance)) => "appearance ${variant(appearance)}",
+        .CursorPosition(column, row) => "cursor $column $row",
+        .KeyboardEnhancementFlags(flags) => "flags ${flags.bits}",
+        .PrimaryDeviceAttributes => "attributes",
+    }
+}
+
+priv fn key_words(code: tty.KeyCode) -> str {
+    match code {
+        .Char(c) => {
+            let value: u32 = c
+            "Char $value"
+        },
+        .F(number) => "F $number",
+        .Media(key) => "Media ${variant(key)}",
+        .Modifier(key) => "Modifier ${variant(key)}",
+        _ => variant(code),
+    }
+}
+
+priv fn mouse_words(kind: tty.MouseEventKind) -> str {
+    match kind {
+        .Down(button) => "Down ${variant(button)}",
+        .Up(button) => "Up ${variant(button)}",
+        .Drag(button) => "Drag ${variant(button)}",
+        _ => variant(kind),
+    }
+}
+
+/// `KeyCode.PageUp` becomes `PageUp`.
+priv fn variant<T: Show>(value: T) -> str {
+    let shown = std.text.show(value)
+    let parts = shown.split(".")
+    parts[parts.len() - 1].clone()
+}

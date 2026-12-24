@@ -1,0 +1,26 @@
+{"command":"move_to 0 0","bytes":"1b5b313b3148"}
+{"command":"move_to 9 98","bytes":"1b5b39393b313048"}
+{"command":"move_to 1022 4","bytes":"1b5b353b3130323348"}
+{"command":"move_to 65535 65534","bytes":"1b5b36353533353b3048"}
+{"command":"set_cursor_style 0","bytes":"1b5b302071"}
+{"command":"set_cursor_style 1","bytes":"1b5b312071"}
+{"command":"set_cursor_style 2","bytes":"1b5b322071"}
+{"command":"set_cursor_style 3","bytes":"1b5b332071"}
+{"command":"set_cursor_style 4","bytes":"1b5b342071"}
+{"command":"set_cursor_style 5","bytes":"1b5b352071"}
+{"command":"set_cursor_style 6","bytes":"1b5b362071"}
+{"command":"set_foreground_color reset false","bytes":"1b5b33396d"}
+{"command":"set_background_color reset false","bytes":"1b5b34396d"}
+{"command":"set_foreground_color rgb false","bytes":"1b5b33383b323b303b393b3235356d"}
+{"command":"set_background_color rgb false","bytes":"1b5b34383b323b303b393b3235356d"}
+{"command":"set_foreground_color reset true","bytes":"1b5b6d"}
+{"command":"set_background_color reset true","bytes":"1b5b6d"}
+{"command":"set_foreground_color rgb true","bytes":"1b5b6d"}
+{"command":"set_background_color rgb true","bytes":"1b5b6d"}
+{"command":"set_attribute 0","bytes":"1b5b306d"}
+{"command":"set_attribute 1","bytes":"1b5b316d"}
+{"command":"set_attribute 2","bytes":"1b5b32326d"}
+{"command":"set_attribute 3","bytes":"1b5b336d"}
+{"command":"set_attribute 4","bytes":"1b5b32336d"}
+{"command":"set_attribute 5","bytes":"1b5b346d"}
+{"command":"set_attribute 6","bytes":"1b5b32346d"}

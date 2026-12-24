@@ -1,0 +1,30 @@
+// Lua 5.5 for red/src/plugin/lua/mod.rs.
+Package {
+    name: "lua"
+    deps: []
+    caps: []
+    test_caps: [.Env, .Fs, .Scheduler, .Stdio]
+    ffi: Ffi {
+        symbols: ["red_lua_*"]
+        common: Link {
+            c_flags: ["-O2"]
+            c_sources: [
+                "callbacks.c", "decode.c", "packet.c",
+                "modules.c", "roots.c", "run.c", "state.c",
+                "values.c", "vendor/lapi.c", "vendor/lauxlib.c",
+                "vendor/lbaselib.c", "vendor/lcode.c", "vendor/lcorolib.c",
+                "vendor/lctype.c", "vendor/ldblib.c", "vendor/ldebug.c",
+                "vendor/ldo.c", "vendor/ldump.c", "vendor/lfunc.c",
+                "vendor/lgc.c", "vendor/linit.c", "vendor/liolib.c",
+                "vendor/llex.c", "vendor/lmathlib.c", "vendor/lmem.c",
+                "vendor/loadlib.c", "vendor/lobject.c", "vendor/lopcodes.c",
+                "vendor/loslib.c", "vendor/lparser.c", "vendor/lstate.c",
+                "vendor/lstring.c", "vendor/lstrlib.c", "vendor/ltable.c",
+                "vendor/ltablib.c", "vendor/ltm.c", "vendor/lundump.c",
+                "vendor/lutf8lib.c", "vendor/lvm.c", "vendor/lzio.c"
+            ]
+        }
+        macos: Link { c_flags: ["-DLUA_USE_MACOSX"] }
+        linux: Link { c_flags: ["-DLUA_USE_LINUX"], libs: ["m", "dl"] }
+    }
+}

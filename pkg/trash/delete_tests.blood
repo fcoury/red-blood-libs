@@ -1,0 +1,93 @@
+// Batch preflight and reservations from lib.rs and freedesktop.rs.
+namespace trash
+
+priv fn test_folders(temp: std.r#test.TempDir) -> Folders fails { std.sys.IoError } {
+    Folders { home_trash: temp.join("data/Trash")?, mount_points: [], uid: 501 }
+}
+
+priv fn test_file(
+    temp: std.r#test.TempDir,
+    name: str,
+    contents: str
+) -> std.path.OsPath needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = temp.join(name)?
+    std.sys.write_text(path, contents)?
+    std.path.OsPath.from_str(path)
+}
+
+test "a missing leaf stops the batch after earlier moves and releases its info name" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let first = test_file(temp, "first", "one")?
+        let last = test_file(temp, "last", "three")?
+        let missing = std.path.OsPath.from_str(temp.join("missing")?)
+        let paths = [move first, move missing, move last]
+        let result = try delete_all(.Freedesktop(test_folders(temp)?), paths)
+        let .Err(error) = result else { assert false; return }
+        let path = temp.join("missing")?
+        assert "$error" == "Error during a `trash` operation: FileSystem { path: \"$path\", source: Os { code: 2, kind: NotFound, message: \"No such file or directory\" } }"
+        assert std.sys.Fs.read_text(temp.join("data/Trash/files/first")?)? == "one"
+        assert !std.sys.Fs.exists(temp.join("first")?)?
+        assert !std.sys.Fs.exists(temp.join("data/Trash/info/missing.trashinfo")?)?
+        assert std.sys.Fs.read_text(temp.join("last")?)? == "three"
+    }
+}
+
+test "invalid parents and root stop the entire batch" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let context = Context.Freedesktop(test_folders(temp)?)
+        let first = test_file(temp, "file", "safe")?
+        let root = std.path.OsPath.from_str("/")
+        let missing = std.path.OsPath.from_str(temp.join("absent/a")?)
+        assert (try delete_all(context, [first.clone(), root])) is .Err(.TargetedRoot)
+        assert (try delete_all(context, [first.clone(), missing])) is .Err(.CanonicalizePath(_))
+        assert (try delete_all(context, [first, std.path.OsPath.new()])) is .Err(.CanonicalizePath(_))
+        assert std.sys.Fs.read_text(temp.join("file")?)? == "safe"
+    }
+}
+
+test "both an existing payload and an existing info file reserve names" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let root = temp.join("data/Trash")?
+        std.sys.Fs.make_dir_all(std.path.join(root, "files"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "info"))?
+        let file = std.path.join(root, "files/a")
+        let info = std.path.join(root, "info/a.2.trashinfo")
+        std.sys.write_text(file, "old")?
+        std.sys.write_text(info, "occupied")?
+        let source = test_file(temp, "a", "new")?
+        delete_all(.Freedesktop(test_folders(temp)?), [source])?
+        assert std.sys.Fs.read_text(file)? == "old"
+        assert std.sys.Fs.read_text(info)? == "occupied"
+        assert !std.sys.Fs.exists(std.path.join(root, "info/a.trashinfo"))?
+        assert std.sys.Fs.read_text(std.path.join(root, "files/a.3"))? == "new"
+        let original = temp.join("a")?
+        let text = std.sys.Fs.read_text(std.path.join(root, "info/a.3.trashinfo"))?
+        assert text == "[Trash Info]\nPath=$original\nDeletionDate=1970-01-01T00:00:00\n"
+    }
+}
+
+test "a symlink occupying an info name cannot redirect the write" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        std.sys.Fs.make_dir_all(temp.join("data/Trash/info")?)?
+        let blocked = temp.join("data/Trash/info/file.trashinfo")?
+        let destination = temp.join("untouched")?
+        std.sys.Fs.symlink(destination, blocked)?
+        delete_all(.Freedesktop(folders.clone()), [test_file(temp, "file", "first")?])?
+        assert !std.sys.Fs.exists(destination)?
+        assert std.sys.Fs.read_link(blocked)? == destination
+        let items = list(folders)?
+        assert items.len() == 1
+        assert items[0].id.ends_with_bytes("/file.2.trashinfo")
+        restore_all(items)?
+        assert std.sys.Fs.read_text(temp.join("file")?)? == "first"
+    }
+}

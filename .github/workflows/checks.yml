@@ -1,0 +1,32 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Does this processor have what Blood needs?
+        run: |
+          for flag in avx avx2 bmi1 bmi2 f16c fma abm movbe; do
+            grep -qw "$flag" /proc/cpuinfo || { echo "::error::This machine has no $flag. Run the job again."; exit 1; }
+          done
+          grep -m1 'model name' /proc/cpuinfo
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Blood and a compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-rt-18-dev lld llvm ripgrep
+          sudo tools/linux/install-blood /opt/blood
+          echo /opt/blood >> "$GITHUB_PATH"
+      - name: Run the checks
+        run: tools/linux/check

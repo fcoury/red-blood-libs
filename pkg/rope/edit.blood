@@ -1,0 +1,132 @@
+// In-place scalar-indexed edits, replacing ropey/src/rope.rs in red.
+namespace rope
+
+// Even four-byte scalars use less than half of retained storage at this ratio.
+priv const COMPACT_RATIO: u64 = 8
+
+/// Insert UTF-8 text before scalar `at`. At len_chars() this appends.
+/// A larger position traps, even for an empty insertion.
+pub fn Rope.insert(mut text: Rope, at: u64, inserted: str) {
+    assert at <= text.len_chars()
+    if inserted.is_empty() { return }
+    if inserted.len() <= TARGET_BLOCK_BYTES {
+        let _ = edit_leaf(mut text.tree, at, 0, inserted)
+        return
+    }
+    let byte: u64 = 0
+    let position = at
+    while byte < inserted.len() {
+        let end = block_boundary(inserted, std.num.min(byte + TARGET_BLOCK_BYTES, inserted.len()))
+        position += edit_leaf(mut text.tree, position, 0, inserted[byte..end])
+        byte = end
+    }
+}
+
+/// Insert one Unicode scalar before `at`, or append at len_chars().
+pub fn Rope.insert_char(mut text: Rope, at: u64, c: std.text.Char) {
+    text.insert(at, std.text.from_scalar(c))
+}
+
+/// Remove the half-open scalar range start..end. Equal bounds are valid.
+/// Trap if start > end or end > len_chars().
+pub fn Rope.remove(mut text: Rope, start: u64, end: u64) {
+    assert start <= end && end <= text.len_chars()
+    if start == end { return }
+    let remaining = end - start
+    // Rebuild from the survivors instead of visiting all the deleted blocks.
+    // Also release retained storage after many individually small deletions.
+    let retained = std.num.max(text.tree.original.len(), text.tree.blocks.len() * MIN_BLOCK_BYTES)
+    let kept_chars = text.len_chars() - remaining
+    if retained > MAX_BLOCK_BYTES && (remaining > kept_chars || kept_chars < retained / COMPACT_RATIO) {
+        let kept = survivors(text, start, end)
+        text.tree = build_tree(move kept)
+        return
+    }
+    while remaining > 0 {
+        remaining -= edit_leaf(mut text.tree, start, remaining, "")
+    }
+}
+
+priv fn survivors(text: Rope, start: u64, end: u64) -> str {
+    if start == 0 && end == text.len_chars() { return "" }
+    let left = text.slice(0, start)
+    let right = text.slice(end, text.len_chars())
+    let result = std.text.Builder.with_capacity(left.len_bytes() + right.len_bytes())
+    append_text(mut result, left)
+    append_text(mut result, right)
+    result.finish()
+}
+
+// Eight children per non-root branch means 24 levels cover even a u64
+// address space. Remember only the child slots, never borrow across a split.
+priv fn edit_leaf(mut tree: Tree, at: u64, remove: u64, inserted: str) -> u64 {
+    let path = [0u64; 24]
+    let leaf = tree.root
+    let local = at
+    for depth in 0..tree.height {
+        let (slot, offset) = child_slot(tree.branches[leaf.index], local)
+        path[depth] = leaf.index * MAX_CHILDREN + slot
+        leaf = tree.branches[leaf.index].children[slot]
+        local = offset
+    }
+    let count = std.num.min(remove, leaf.counts.chars - local)
+    if count == leaf.counts.chars && count > 0 && tree.height > 0 {
+        drop_block(mut tree, at, leaf.index)
+        repair(mut tree, at)
+        return count
+    }
+
+    let (updated, value) = splice(mut tree, leaf, local, count, inserted)
+    let added = updated.chars - (leaf.counts.chars - count)
+    if updated.bytes > MAX_BLOCK_BYTES {
+        repartition(mut tree, at - local, leaf.index, value)
+    } else {
+        store_block(mut tree, leaf.index, move value)
+        update_path(mut tree, path, leaf.counts, updated)
+    }
+    if tree.height > 0 {
+        if local == 0 || updated.bytes < MIN_BLOCK_BYTES { repair(mut tree, at) }
+        if local + count == leaf.counts.chars { repair(mut tree, at + added) }
+    }
+    added + count
+}
+
+priv fn update_path(mut tree: Tree, path: [u64], old: Counts, updated: Counts) {
+    tree.root.counts = plus(minus(tree.root.counts, old), updated)
+    for depth in 0..tree.height {
+        let index = path[depth] / MAX_CHILDREN
+        let slot = path[depth] % MAX_CHILDREN
+        let before = tree.branches[index].children[slot].counts
+        tree.branches[index].children[slot].counts = plus(minus(before, old), updated)
+    }
+}
+
+priv fn splice(
+    mut tree: Tree,
+    leaf: Child,
+    local: u64,
+    count: u64,
+    inserted: str
+) -> (Counts, str) {
+    let value = std.mem.take(mut tree.spare)
+    let chunk = contents(tree, leaf.index)
+    let start = local_byte(chunk, leaf.counts, local)
+    let end = if count == 0 || leaf.counts.bytes == leaf.counts.chars {
+        start + count
+    } else {
+        start + scalar_byte(chunk[start..], count)
+    }
+
+    value.clear()
+    value.reserve(chunk.len() - (end - start) + inserted.len())
+    value.push(chunk[..start])
+    value.push(inserted)
+    value.push(chunk[end..])
+
+    let updated = if count == 0 {
+        plus(leaf.counts, measure(inserted))
+    } else {
+        minus(leaf.counts, measure(chunk[start..end]))
+    }
+    (updated, move value)
+}

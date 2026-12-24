@@ -1,0 +1,90 @@
+// Bounded data conversion from red/src/plugin/lua/value.rs.
+namespace lua
+
+/// Editor data. Unit and missing go in as Nil. Null is red.json.null.
+/// Tuples use Array and structs use Object. Lua nil decodes to Null.
+pub enum Data {
+    Nil
+    Null
+    Bool(bool)
+    Int(i64)
+    Float(f64)
+    String(str)
+    Array(Vec<Data>)
+    Object(Vec<Field>)
+}
+
+/// A record member. Decoded records use Rust BTreeMap key order.
+pub struct Field {
+    /// UTF-8 key, which may contain zero bytes.
+    pub name: str
+    /// Data at this key.
+    pub value: Data
+}
+
+/// Turn arguments, results and individual fields. Tables stay rooted until
+/// explicitly decoded, so command and dialog handlers can contain functions.
+/// Bytes preserves invalid UTF-8 until conversion. Other keeps unsupported
+/// Lua values intact for raw field copies and type-specific refusals.
+pub enum Value {
+    Data(Data)
+    Bytes(Vec<u8>)
+    Function(Handle)
+    Table(Handle)
+    Other(Handle)
+}
+
+/// A step from the root to a refused value. Array indices start at one.
+pub enum Step {
+    Field(str)
+    Item(u64)
+}
+
+/// Keep anyhow's contexts separate from the underlying conversion failure.
+pub struct Refusal {
+    /// Outermost first. A hole is diagnosed on the array itself.
+    pub path: Vec<Step>
+    /// The dense-array check in red raises an mlua runtime error. The recorder
+    /// uses the bare reason in that case.
+    pub runtime: bool = false
+    /// Innermost diagnostic without the path or runtime prefix.
+    pub reason: str
+}
+
+/// Full context chain used by the recorder. Hosts can also show just the outer context.
+pub fn Refusal.message(refusal: Refusal) -> str {
+    let text = ""
+    for step in refusal.path {
+        match step {
+            .Field(name) => text.push("field $name: "),
+            .Item(index) => text.push("item [$index]: "),
+        }
+    }
+    text.push(refusal.reason)
+    text
+}
+
+/// Build one Lua value in a single protected traversal. Arrays receive the
+/// array metatable even when empty. Arguments and set also accept Data directly.
+pub fn State.to_lua(mut state: State, data: Data) -> Value needs { Vm } fails { Error } {
+    put_data(mut state.input, data)
+    run(mut state, RED_TO_LUA, 0)?
+    let at: u64 = 0
+    read_value(state.output[..state.length], mut at)
+}
+
+/// Decode one root. Charge Rust's HostValue size per node plus string and key
+/// bytes against 64 MiB. Reject non-finite numbers, invalid UTF-8, functions,
+/// ancestor cycles and more than 64 tables on a path. Repeated siblings are legal.
+/// Positive raw length or the array marker requires dense indices and no other keys.
+pub fn State.from_lua(
+    mut state: State,
+    value: Value
+) -> Data needs { Vm } fails { Error, Refusal } {
+    put_value(mut state.input, value)
+    let ok = execute(mut state, RED_FROM_LUA, 0)?
+    let reply = state.output[..state.length]
+    if !ok { fail read_refusal(reply) }
+    let at: u64 = 0
+    read_data(reply, mut at)
+}

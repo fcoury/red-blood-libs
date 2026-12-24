@@ -1,0 +1,141 @@
+// Predicate compilation from tree-sitter/reference/lib.rs, Query::from_raw_parts.
+namespace langpack
+
+// TSQueryPredicateStepType, as returned by lp_query_steps.
+priv const DONE: u32 = 0
+priv const CAPTURE: u32 = 1
+
+priv struct PredicateSource {
+    priv row: u64
+    priv operator: view str
+    priv args: [RawStep]
+    priv names: [str]
+    priv literals: [str]
+}
+
+priv fn compile_pattern(
+    mut data: Compiled,
+    steps: [RawStep],
+    literals: [str],
+    row: u64
+) fails { QueryError } {
+    let pattern = Pattern { settings: [], conditions: [], others: [] }
+    let tests: Vec<TextPredicate> = []
+    let at: u64 = 0
+    while at < steps.len() {
+        let head = steps[at]
+        at += 1
+        if head.kind == DONE { continue }
+        if head.kind == CAPTURE {
+            fail predicate_error(row, "Expected predicate to start with a function name. Got @${data.names[head.value_id]}.")
+        }
+        let start = at
+        while at < steps.len() && steps[at].kind != DONE { at += 1 }
+        let p = PredicateSource {
+            row, operator: literals[head.value_id], args: steps[start..at],
+            names: data.names.view_of(), literals
+        }
+        match p.operator {
+            "eq?" | "not-eq?" | "any-eq?" | "any-not-eq?" => tests.push(equality(p)?),
+            "match?" | "not-match?" | "any-match?" | "any-not-match?" =>
+                tests.push(expression(p, mut data.expressions)?),
+            "any-of?" | "not-any-of?" => tests.push(any_string(p)?),
+            "set!" => pattern.settings.push(property(p)?),
+            "is?" | "is-not?" => pattern.conditions.push((property(p)?, p.operator == "is?")),
+            _ => pattern.others.push(general_predicate(p)),
+        }
+    }
+    data.patterns.push(move pattern)
+    data.tests.push(move tests)
+}
+
+priv fn first_capture(p: PredicateSource, name: str) -> u32 fails { QueryError } {
+    let n = p.args.len()
+    if n == 0 || (name != "any-of?" && n != 2) {
+        let expected = if name == "any-of?" { "at least 1" } else { "2" }
+        fail predicate_error(p.row, "Wrong number of arguments to #$name predicate. Expected $expected, got $n.")
+    }
+    let arg = p.args[0]
+    if arg.kind != CAPTURE {
+        let text: view str = p.literals[arg.value_id]
+        fail predicate_error(p.row, "First argument to #$name predicate must be a capture name. Got literal \"$text\".")
+    }
+    arg.value_id
+}
+
+priv fn equality(p: PredicateSource) -> TextPredicate fails { QueryError } {
+    let capture = first_capture(p, "eq?")?
+    let positive = p.operator == "eq?" || p.operator == "any-eq?"
+    let all = !p.operator.starts_with("any-")
+    let arg = p.args[1]
+    if arg.kind == CAPTURE {
+        return .EqCapture { left: capture, right: arg.value_id, positive, all }
+    }
+    .EqString { capture, text: p.literals[arg.value_id].clone(), positive, all }
+}
+
+priv fn expression(p: PredicateSource, mut expressions: Vec<regex.Pike>) -> TextPredicate
+    fails { QueryError }
+{
+    let capture = first_capture(p, "match?")?
+    let arg = p.args[1]
+    if arg.kind == CAPTURE {
+        fail predicate_error(p.row, "Second argument to #match? predicate must be a literal. Got capture @${p.names[arg.value_id]}.")
+    }
+    let source: view str = p.literals[arg.value_id]
+    let compiled = regex.pike_unicode(source) catch {
+        regex.Refused { .. } => fail predicate_error(p.row, "Invalid regex '$source'"),
+    }
+    let regex_index = expressions.len()
+    expressions.push(move compiled)
+    let positive = p.operator == "match?" || p.operator == "any-match?"
+    .MatchString { capture, regex_index, positive, all: !p.operator.starts_with("any-") }
+}
+
+priv fn any_string(p: PredicateSource) -> TextPredicate fails { QueryError } {
+    let capture = first_capture(p, "any-of?")?
+    let choices: Vec<str> = []
+    for arg in p.args[1..] {
+        if arg.kind == CAPTURE {
+            fail predicate_error(p.row, "Arguments to #any-of? predicate must be literals. Got capture @${p.names[arg.value_id]}.")
+        }
+        choices.push(p.literals[arg.value_id].clone())
+    }
+    .AnyString { capture, choices, positive: p.operator == "any-of?" }
+}
+
+priv fn property(p: PredicateSource) -> QueryProperty fails { QueryError } {
+    let n = p.args.len()
+    if n < 1 || n > 3 {
+        fail predicate_error(p.row, "Wrong number of arguments to ${p.operator} predicate. Expected 1 to 3, got $n.")
+    }
+    let prefix = "Invalid arguments to ${p.operator} predicate."
+    let capture_id: Option<u32> = .None
+    let key: Option<str> = .None
+    let value: Option<str> = .None
+    for arg in p.args {
+        if arg.kind == CAPTURE {
+            if capture_id.is_some() {
+                fail predicate_error(p.row, "$prefix Unexpected second capture name @${p.names[arg.value_id]}")
+            }
+            capture_id = .Some(arg.value_id)
+        } else if key.is_none() {
+            key = .Some(p.literals[arg.value_id].clone())
+        } else if value.is_none() {
+            value = .Some(p.literals[arg.value_id].clone())
+        } else {
+            fail predicate_error(p.row, "$prefix Unexpected third argument @${p.literals[arg.value_id]}")
+        }
+    }
+    let .Some(name) = key else { fail predicate_error(p.row, "$prefix Missing key argument") }
+    QueryProperty { key: name, value, capture_id }
+}
+
+priv fn general_predicate(p: PredicateSource) -> QueryPredicate {
+    let args: Vec<QueryPredicateArg> = []
+    for arg in p.args {
+        if arg.kind == CAPTURE { args.push(.Capture(arg.value_id)) }
+        else { args.push(.String(p.literals[arg.value_id].clone())) }
+    }
+    QueryPredicate { operator: p.operator.to_owned(), args }
+}

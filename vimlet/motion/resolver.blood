@@ -1,0 +1,181 @@
+// Grapheme, opaque span and display column navigation over borrowed text.
+// From vimlet/src/motion.rs.
+namespace vimlet
+
+/// Resolve motions against a borrowed document without changing its text or cursor.
+@derive(Copy)
+pub struct MotionResolver<T, G> {
+    priv text: view T
+    priv cursor: u64
+    priv opaque: Option<[TextRange]>
+    priv geometry: Option<view G>
+}
+
+/// Start at a grapheme boundary using the default terminal geometry and no opaque spans.
+pub fn MotionResolver.new<T: TextSource>(
+    text: view T, cursor: ByteOffset
+) -> MotionResolver<T, TerminalGeometry> from { text } {
+    MotionResolver { text, cursor: cursor.value, opaque: .None, geometry: .None }
+}
+
+/// Use the supplied cursor, opaque spans and geometry. The view must be valid.
+pub fn MotionResolver.from_view<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>
+) -> MotionResolver<T, G> from { document } {
+    MotionResolver {
+        text: document.text,
+        cursor: document.cursor.value,
+        opaque: document.opaque,
+        geometry: document.geometry
+    }
+}
+
+/// Return the byte offset after the grapheme or opaque span at `p`, stopping at EOF.
+pub fn MotionResolver.next<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> u64 {
+    if span(resolver, p) is .Some(opaque) { return opaque.end.value }
+    resolver.text.next_grapheme(p)
+}
+
+/// Return the byte offset before `p`, treating each opaque span as a single unit.
+pub fn MotionResolver.previous<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> u64 {
+    let previous = resolver.text.prev_grapheme(p)
+    if span(resolver, previous) is .Some(opaque) { return opaque.start.value }
+    previous
+}
+
+/// Find the first non-whitespace byte on the line containing `p`, or its end if blank.
+pub fn MotionResolver.first_non_blank<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> u64 {
+    let pos = resolver.text.line_start(p)
+    let end = resolver.text.line_end(pos)
+    while pos < end && whitespace_at(resolver, pos) {
+        pos = resolver.next(pos)
+    }
+    pos
+}
+
+/// Clamp a Normal-mode cursor without allowing it inside an opaque element.
+pub fn MotionResolver.normal_cursor<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> u64 {
+    // Saved Visual endpoints can outlive edits that change a UTF-8 boundary.
+    let pos = std.num.min(p, resolver.text.len_bytes())
+    while !resolver.text.is_char_boundary(pos) { pos -= 1 }
+    if pos > 0 {
+        let previous = resolver.text.prev_grapheme(pos)
+        if resolver.text.next_grapheme(previous) > pos { pos = previous }
+    }
+    if span(resolver, pos) is .Some(opaque) { pos = opaque.start.value }
+    if !at_visible_line_end(resolver, pos) { return pos }
+    if pos == 0 { return 0 }
+    let previous = resolver.previous(pos)
+    if at_visible_line_end(resolver, previous) { pos } else { previous }
+}
+
+/// Return the zero-based display column at byte offset `p` using the host's geometry.
+pub fn MotionResolver.column<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> u64 {
+    let start = resolver.text.line_start(p)
+    let col: u64 = 0
+    while start < p {
+        let next = resolver.next(start)
+        let text = resolver.text.slice(start, next)
+        col += display_width(resolver.geometry, text.as_str(), col)
+        start = next
+    }
+    col
+}
+
+/// Map a display column on the line beginning at `start` to a Normal-mode byte offset.
+pub fn MotionResolver.at_column<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, start: u64, col: u64
+) -> u64 {
+    resolver.normal_cursor(at_visual_column(resolver, start, col))
+}
+
+priv fn span<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> Option<TextRange> {
+    let .Some(spans) = resolver.opaque else { return .None }
+    let index = spans.partition_point { item => item.end.value <= p }
+    if index < spans.len() && spans[index].start.value <= p { .Some(spans[index]) } else { .None }
+}
+
+// Only a line feed ends a line. A carriage return right before it belongs to
+// the ending, and any other is ordinary text (improvement 32).
+priv fn at_line_end<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> bool {
+    match resolver.text.byte_at(p) {
+        .None | .Some('\n') => true,
+        .Some('\r') => resolver.text.byte_at(p + 1) is .Some('\n'),
+        _ => false,
+    }
+}
+
+// Ignore line endings hidden inside an opaque span.
+priv fn at_visible_line_end<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> bool {
+    at_line_end(resolver, p) && span(resolver, p).is_none()
+}
+
+priv fn next_on_line<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> u64 {
+    if at_line_end(resolver, p) { return p }
+    if span(resolver, p) is .Some(opaque) {
+        return std.num.min(opaque.end.value, resolver.text.line_end(p))
+    }
+    resolver.text.next_grapheme(p)
+}
+
+priv fn head<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, p: u64
+) -> Option<std.text.Char> {
+    if span(resolver, p).is_some() { return .Some(0xfffc) }
+    resolver.text.char_at(p)
+}
+
+// As in Neovim, a carriage return inside a line isn't whitespace.
+priv fn whitespace_at<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> bool {
+    let .Some(c) = head(resolver, p) else { return false }
+    if c == '\r' { at_line_end(resolver, p) } else { std.text.is_whitespace(c) }
+}
+
+priv fn kind<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64, big: bool) -> u8 {
+    let .Some(c) = head(resolver, p) else { return 0 }
+    if c == '\r' && !at_line_end(resolver, p) { return if big { 1 } else { 2 } }
+    if std.text.is_whitespace(c) { return 0 }
+    if big || unicode.is_alphanumeric(c) || c == '_' { return 1 }
+    if motion_is_ascii_punctuation(c) { 2 } else { 3 }
+}
+
+priv fn column_span<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, position: u64
+) -> (u64, u64) {
+    let start = resolver.column(position)
+    let text = resolver.text.slice(position, resolver.next(position))
+    let width = display_width(resolver.geometry, text.as_str(), start)
+    (start, start + width.saturating_sub(1))
+}
+
+priv fn at_visual_column<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, start: u64, col: u64
+) -> u64 {
+    let end = resolver.text.line_end(start)
+    let pos = start
+    let column: u64 = 0
+    while column < col && pos < end {
+        let next = resolver.next(pos)
+        let text = resolver.text.slice(pos, next)
+        let width = display_width(resolver.geometry, text.as_str(), column)
+        if column + width > col { break }
+        column += width
+        pos = next
+    }
+    pos
+}
+
+priv fn motion_is_ascii_punctuation(c: std.text.Char) -> bool {
+    (c >= '!' && c <= '/') || (c >= ':' && c <= '@')
+        || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
+}

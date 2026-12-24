@@ -1,0 +1,1548 @@
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":0,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":56,"end":56,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":0,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":2,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":47,"end":56,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":26,"end":27,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":36,"end":37,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":36,"end":38,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":6,"end":6,"text":"9","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":13,"end":14,"text":"9","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":1,"end":2,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":3,"end":4,"text":"z","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":9,"end":10,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":54,"end":56,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":20,"end":21,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":44,"end":45,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":31,"end":31,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":23,"end":24,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":37,"end":39,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":31,"end":32,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":51,"end":52,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":4,"end":5,"text":"x","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":20,"end":22,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":22,"end":23,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":47,"end":48,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":50,"end":52,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":30,"end":31,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":9,"end":11,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":41,"end":42,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":7,"end":7,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":51,"end":52,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":36,"end":37,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":21,"end":30,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":15,"end":15,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":3,"end":4,"text":"0","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":32,"end":34,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":24,"end":25,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":40,"end":40,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":29,"end":29,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":19,"end":21,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":22,"end":31,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":1,"end":1,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":41,"end":42,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":16,"end":17,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":21,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":53,"end":54,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":47,"end":48,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":51,"end":52,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":34,"end":36,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":12,"end":21,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":22,"end":23,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":37,"end":38,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":15,"end":24,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":37,"end":38,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":25,"end":26,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":28,"end":28,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":24,"end":25,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":27,"end":29,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":10,"end":11,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":52,"end":56,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":42,"end":51,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":8,"end":9,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":52,"end":52,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":23,"end":24,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":18,"end":27,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":26,"end":26,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":23,"end":23,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":48,"end":50,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":19,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":15,"end":16,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":17,"end":18,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":34,"end":35,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":40,"end":41,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":19,"end":21,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":42,"end":51,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":23,"end":32,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":10,"end":19,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":4,"end":6,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":23,"end":25,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":42,"end":42,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":5,"end":6,"text":"/","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":54,"end":55,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":3,"end":4,"text":"1","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":41,"end":50,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":26,"end":28,"text":"9","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":4,"end":6,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":28,"end":30,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":21,"end":22,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":31,"end":32,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":22,"end":23,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":49,"end":50,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":12,"end":13,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":33,"end":42,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":49,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":9,"end":10,"text":"A","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":20,"end":21,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":21,"end":21,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":21,"end":30,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":17,"end":18,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":18,"end":18,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":12,"end":13,"text":"1","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":36,"end":37,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":54,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":28,"end":29,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":18,"end":27,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":17,"end":18,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":39,"end":39,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":7,"end":8,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":4,"end":6,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":52,"end":56,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":47,"end":48,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":15,"end":16,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":17,"end":19,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":27,"end":27,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":39,"end":40,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":3,"end":4,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":35,"end":44,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":27,"end":29,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":14,"end":23,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":53,"end":53,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":36,"end":45,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":14,"end":15,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":46,"end":47,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":2,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":22,"end":22,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":35,"end":36,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":13,"end":22,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":6,"end":7,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":5,"end":6,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"key","start":20,"end":21,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":47,"end":47,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":36,"end":45,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":2,"end":11,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":33,"end":42,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":19,"end":21,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":29,"end":30,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":19,"end":20,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":11,"end":20,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":13,"end":15,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":45,"end":47,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":38,"end":38,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":49,"end":51,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":25,"end":25,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":42,"end":42,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":13,"end":22,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":22,"end":23,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":0,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":"\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":287,"end":288,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":"\u000d\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":"\u000d\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":"=","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":"=","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":" ","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":" ","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":"é","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":"é","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":288,"end":288,"text":"\u0000","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":"\u0000","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":66,"end":68,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":62,"end":71,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":9,"end":10,"text":"1","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":260,"end":261,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":80,"end":89,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":114,"end":115,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":202,"end":204,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":215,"end":216,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":157,"end":157,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":119,"end":121,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":65,"end":65,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":129,"end":138,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":180,"end":181,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":148,"end":157,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":116,"end":117,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":181,"end":181,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":52,"end":52,"text":"y","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":69,"end":70,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":287,"end":287,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":73,"end":74,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":229,"end":230,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":265,"end":274,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":87,"end":96,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":258,"end":260,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":226,"end":226,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":117,"end":118,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":93,"end":94,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":65,"end":74,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":254,"end":255,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":89,"end":98,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":241,"end":250,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":268,"end":269,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":257,"end":257,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":224,"end":225,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":98,"end":99,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":99,"end":108,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":197,"end":206,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":273,"end":273,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":113,"end":114,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":227,"end":228,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":8,"end":9,"text":"+","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":125,"end":126,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":80,"end":81,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":207,"end":216,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":152,"end":153,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":119,"end":121,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":191,"end":193,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":198,"end":207,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":249,"end":249,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":214,"end":214,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":95,"end":96,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":259,"end":261,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":138,"end":139,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":160,"end":160,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":225,"end":226,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":95,"end":96,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":190,"end":191,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":31,"end":40,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":76,"end":78,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":206,"end":208,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":239,"end":240,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":2,"end":2,"text":"/","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":97,"end":106,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":82,"end":83,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":49,"end":51,"text":"A","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":104,"end":104,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":247,"end":248,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":232,"end":233,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":185,"end":186,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":110,"end":119,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":48,"end":50,"text":"B","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":212,"end":212,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":130,"end":131,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":245,"end":247,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":267,"end":268,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":2,"end":2,"text":" ","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":230,"end":239,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":33,"end":34,"text":"1","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":141,"end":142,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":35,"end":37,"text":"+","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":187,"end":188,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":242,"end":251,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":131,"end":131,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":33,"end":33,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":127,"end":128,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":26,"end":27,"text":"9","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":101,"end":102,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":213,"end":213,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":134,"end":135,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":231,"end":240,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":268,"end":268,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":14,"end":15,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":190,"end":191,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":206,"end":208,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":98,"end":107,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":21,"end":22,"text":"1","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":111,"end":112,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":237,"end":238,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":175,"end":176,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":206,"end":215,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":180,"end":189,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":162,"end":162,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":68,"end":70,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":144,"end":145,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":237,"end":246,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":165,"end":167,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":147,"end":147,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":181,"end":190,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":269,"end":270,"text":"A","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":120,"end":121,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":207,"end":208,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":173,"end":173,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":195,"end":204,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":141,"end":142,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":192,"end":201,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":62,"end":63,"text":"y","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"signature","start":280,"end":281,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":267,"end":268,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":45,"end":46,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":38,"end":40,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":107,"end":109,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":15,"end":17,"text":"=","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":201,"end":201,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":122,"end":123,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":102,"end":103,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":0,"end":1,"text":" ","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":210,"end":219,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":118,"end":119,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":242,"end":243,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":224,"end":225,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":269,"end":270,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":142,"end":142,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":54,"end":63,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":60,"end":69,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":1,"end":10,"text":"=","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":20,"end":29,"text":"+","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":262,"end":263,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":14,"end":16,"text":"B","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":62,"end":71,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":287,"end":288,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":53,"end":62,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":251,"end":252,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":275,"end":277,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":35,"end":36,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":245,"end":246,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":180,"end":182,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":166,"end":167,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":45,"end":54,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":99,"end":100,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":65,"end":66,"text":"/","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.17.0","part":"message","start":0,"end":1186,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1185,"end":1186,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":0,"end":0,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":0,"end":0,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":0,"end":0,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":"é","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":0,"end":0,"text":"é","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1186,"end":1186,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":0,"end":0,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":215,"end":224,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":460,"end":462,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":437,"end":438,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":994,"end":995,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":46,"end":48,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":695,"end":696,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":79,"end":80,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":551,"end":553,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":214,"end":214,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":145,"end":146,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":625,"end":625,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":688,"end":688,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":831,"end":833,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":652,"end":653,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":187,"end":187,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":145,"end":147,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":302,"end":304,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":324,"end":325,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":349,"end":351,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":658,"end":658,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":727,"end":728,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":756,"end":765,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1031,"end":1032,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":608,"end":617,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":814,"end":816,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":146,"end":147,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":641,"end":642,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":165,"end":174,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":306,"end":307,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1053,"end":1062,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":404,"end":405,"text":"1","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"message","start":347,"end":356,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":644,"end":646,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":994,"end":994,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":480,"end":481,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":77,"end":78,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":35,"end":36,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":745,"end":745,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":448,"end":449,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":262,"end":271,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1021,"end":1022,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":630,"end":632,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1170,"end":1172,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":650,"end":652,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":246,"end":247,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":526,"end":526,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1076,"end":1077,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":578,"end":587,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1164,"end":1164,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":337,"end":339,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":769,"end":770,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1139,"end":1140,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1170,"end":1170,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1061,"end":1062,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":487,"end":488,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":998,"end":1000,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1180,"end":1181,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":764,"end":773,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":387,"end":388,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1115,"end":1116,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":373,"end":374,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":80,"end":81,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":182,"end":183,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":671,"end":673,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":918,"end":918,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":552,"end":553,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":727,"end":729,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1159,"end":1168,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":656,"end":665,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":788,"end":790,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1146,"end":1155,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":202,"end":203,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":655,"end":655,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":596,"end":598,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":638,"end":640,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1161,"end":1162,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":190,"end":199,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":757,"end":766,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":350,"end":350,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":934,"end":936,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":519,"end":521,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":51,"end":52,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":613,"end":615,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":338,"end":339,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":257,"end":258,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1012,"end":1013,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":107,"end":108,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":450,"end":459,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":87,"end":96,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":353,"end":354,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":197,"end":198,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":142,"end":143,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":206,"end":206,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"message","start":359,"end":359,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":885,"end":894,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":218,"end":219,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":534,"end":536,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":491,"end":493,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1074,"end":1083,"text":"/","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1012,"end":1012,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":28,"end":37,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1130,"end":1131,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":327,"end":328,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1054,"end":1056,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1048,"end":1049,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":416,"end":418,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":428,"end":437,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":65,"end":74,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":274,"end":275,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":551,"end":552,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":307,"end":308,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":497,"end":498,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":709,"end":718,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1115,"end":1124,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":197,"end":198,"text":" ","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":978,"end":987,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1173,"end":1174,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":641,"end":650,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":43,"end":45,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":402,"end":402,"text":"","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"message","start":905,"end":907,"text":"x","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":209,"end":210,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":637,"end":638,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":51,"end":52,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":238,"end":239,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":467,"end":468,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":22,"end":23,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":472,"end":473,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":33,"end":42,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":760,"end":761,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1142,"end":1143,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":805,"end":814,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":818,"end":819,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":113,"end":114,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":897,"end":898,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":1104,"end":1106,"text":"z","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":941,"end":941,"text":"y","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":490,"end":499,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":908,"end":910,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":876,"end":878,"text":"","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":159,"end":160,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":598,"end":599,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":178,"end":178,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":808,"end":808,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":957,"end":958,"text":"A","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":555,"end":556,"text":"=","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":798,"end":800,"text":"+","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":815,"end":816,"text":"0","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":891,"end":900,"text":"1","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"message","start":16,"end":17,"text":"9","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"signature","start":0,"end":54,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":0,"end":0,"text":"untrusted comment: signature from minisign secret key\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":53,"end":54,"text":"\u000d\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":54,"end":155,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":54,"end":54,"text":"RURNnsasbTdAjgoaHTH+RLoNgr5rwYBOCW4dxmyGhnrl9xpQH8WaUcPtg6z5VI9MtmPsLB7gWyme2DCmFXderhn+vi+ZNfjXrA4=\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":154,"end":155,"text":"\u000d\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":155,"end":199,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":155,"end":155,"text":"trusted comment: red v0.17.0 SHA256SUMS.txt\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":198,"end":199,"text":"\u000d\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":199,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"signature","start":199,"end":199,"text":"beQhYDlN620g7qx43INdmm9TWknbCVnWyZTCA2nYIinaOtpDH+YwwU06wQcTczpO1rurVXAWl4RHq4B44VIFBA==\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":287,"end":288,"text":"\u000d\u000a","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"B","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"C","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"Q","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"g","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"w","result":"The signature verification failed"}
+{"release":"v0.17.0","part":"key","start":55,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.17.0","part":"key","start":0,"end":3,"text":"RWR","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":54,"end":57,"text":"RWR","result":"Unexpected signature algorithm"}
+{"release":"v0.17.0","part":"key","start":0,"end":3,"text":"RXR","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.17.0","part":"signature","start":54,"end":57,"text":"RXR","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.17.0","part":"key","start":0,"end":3,"text":"RUR","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"signature","start":54,"end":57,"text":"RUR","result":"signed: red v0.17.0 SHA256SUMS.txt"}
+{"release":"v0.17.0","part":"key","start":0,"end":3,"text":"AAA","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.17.0","part":"signature","start":54,"end":57,"text":"AAA","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":0,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":56,"end":56,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":0,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":33,"end":33,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":41,"end":42,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":1,"end":2,"text":"A","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"key","start":49,"end":50,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":9,"end":10,"text":"9","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":44,"end":45,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":45,"end":47,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":10,"end":10,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":46,"end":47,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":40,"end":41,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":25,"end":27,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":26,"end":35,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":14,"end":15,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":46,"end":48,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":22,"end":24,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":54,"end":55,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":36,"end":37,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":41,"end":41,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":1,"end":1,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":34,"end":36,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":38,"end":39,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":48,"end":49,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":7,"end":16,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":2,"end":4,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":36,"end":45,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":26,"end":27,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":44,"end":45,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":39,"end":40,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":29,"end":30,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":4,"end":5,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":9,"end":10,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":48,"end":48,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":45,"end":46,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":48,"end":49,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":21,"end":22,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":54,"end":56,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":49,"end":50,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":54,"end":54,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":39,"end":40,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":26,"end":27,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":3,"end":4,"text":"y","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":25,"end":26,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":30,"end":31,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":12,"end":12,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":44,"end":45,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":28,"end":29,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":28,"end":29,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":35,"end":36,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":20,"end":22,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":34,"end":35,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":48,"end":49,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":51,"end":52,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":33,"end":34,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":32,"end":34,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":11,"end":12,"text":"z","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":14,"end":23,"text":"9","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":19,"end":20,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":46,"end":47,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":35,"end":44,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":23,"end":25,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":40,"end":41,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":17,"end":18,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":30,"end":30,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":37,"end":37,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":34,"end":43,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":16,"end":17,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":36,"end":36,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":16,"end":17,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":17,"end":17,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":12,"end":14,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":9,"end":10,"text":"9","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":44,"end":45,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":17,"end":18,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":48,"end":48,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":15,"end":17,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":54,"end":55,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":30,"end":39,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":12,"end":21,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":42,"end":43,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":27,"end":28,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":5,"end":6,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":12,"end":21,"text":"9","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":29,"end":30,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":19,"end":19,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":43,"end":44,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":11,"end":20,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":28,"end":30,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":13,"end":15,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":16,"end":17,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":20,"end":22,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":37,"end":46,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":32,"end":33,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":31,"end":32,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":3,"end":4,"text":"A","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":16,"end":25,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":9,"end":11,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":54,"end":55,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":17,"end":18,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":47,"end":48,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":53,"end":54,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":28,"end":37,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":12,"end":14,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":10,"end":11,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":30,"end":39,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":51,"end":52,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":16,"end":18,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":41,"end":42,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":5,"end":6,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":3,"end":4,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":7,"end":8,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":1,"text":"/","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"key","start":21,"end":30,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":34,"end":43,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":16,"end":16,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":34,"end":36,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":21,"end":22,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":38,"end":39,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":54,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":25,"end":34,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":28,"end":30,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":11,"end":13,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":24,"end":25,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":15,"end":16,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":35,"end":35,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":9,"end":10,"text":"9","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":10,"end":11,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":14,"end":16,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":11,"end":13,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":14,"end":15,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":9,"end":11,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":9,"text":"9","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":19,"end":20,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":47,"end":48,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":31,"end":32,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":43,"end":44,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":27,"end":27,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":19,"end":28,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":4,"end":4,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":27,"end":29,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":21,"end":22,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":32,"end":33,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":48,"end":49,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":38,"end":39,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":36,"end":38,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":12,"end":13,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":11,"end":13,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":5,"end":6,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"key","start":24,"end":25,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":30,"end":31,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":0,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":"\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":287,"end":288,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":"\u000d\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":"\u000d\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":"=","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":"=","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":"é","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":"é","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":288,"end":288,"text":"\u0000","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":"\u0000","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":120,"end":120,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":149,"end":151,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":166,"end":175,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":195,"end":196,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":14,"end":15,"text":"z","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":186,"end":195,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":170,"end":171,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":170,"end":179,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":88,"end":89,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":114,"end":114,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":108,"end":117,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":178,"end":178,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":190,"end":191,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":5,"end":7,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":193,"end":194,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":8,"end":17,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":126,"end":127,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":239,"end":240,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":90,"end":91,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":136,"end":137,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":242,"end":243,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":157,"end":159,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":267,"end":268,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":44,"end":45,"text":"B","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":193,"end":194,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":45,"end":54,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":273,"end":282,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":49,"end":50,"text":"A","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":275,"end":276,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":218,"end":220,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":210,"end":211,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":251,"end":252,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":0,"end":1,"text":"1","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":151,"end":152,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":182,"end":183,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":49,"end":50,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":51,"end":60,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":168,"end":168,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":25,"end":25,"text":"1","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":80,"end":80,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":172,"end":173,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":56,"end":57,"text":"x","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"signature","start":250,"end":251,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":127,"end":129,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":279,"end":280,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":128,"end":129,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":2,"end":2,"text":"z","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":179,"end":181,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":166,"end":167,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":209,"end":218,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":33,"end":34,"text":"x","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":56,"end":56,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":90,"end":91,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":119,"end":120,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":208,"end":209,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":107,"end":116,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":267,"end":268,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":13,"end":14,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":225,"end":226,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":52,"end":53,"text":"B","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":143,"end":152,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":121,"end":130,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":176,"end":177,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":214,"end":223,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":17,"end":17,"text":"/","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":21,"end":23,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":45,"end":46,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":28,"end":37,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":172,"end":173,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":282,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":188,"end":189,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":285,"end":286,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":181,"end":183,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":165,"end":167,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":23,"end":24,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":29,"end":30,"text":"x","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":266,"end":275,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":79,"end":81,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":159,"end":160,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":71,"end":71,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":150,"end":150,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":69,"end":70,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":181,"end":182,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":31,"end":32,"text":"+","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":237,"end":246,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":157,"end":166,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":157,"end":159,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":18,"end":19,"text":" ","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":101,"end":102,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":249,"end":250,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":8,"end":10,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":89,"end":90,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":72,"end":73,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":244,"end":245,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":51,"end":52,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":99,"end":100,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":128,"end":128,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":248,"end":249,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":254,"end":255,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":167,"end":169,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":127,"end":129,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":32,"end":41,"text":"x","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":98,"end":107,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":257,"end":258,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":126,"end":126,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":66,"end":66,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":282,"end":282,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":125,"end":134,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":19,"end":20,"text":"C","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":97,"end":106,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":80,"end":81,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":36,"end":36,"text":"9","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":111,"end":112,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":274,"end":283,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":55,"end":57,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":222,"end":223,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":193,"end":202,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":92,"end":93,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":109,"end":110,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":79,"end":80,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":198,"end":200,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":246,"end":247,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":141,"end":142,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":112,"end":121,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":264,"end":265,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":54,"end":54,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":189,"end":191,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":0,"end":1,"text":"1","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":185,"end":186,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":5,"end":5,"text":"1","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":248,"end":249,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":112,"end":114,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":175,"end":184,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":67,"end":68,"text":"1","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.16.3","part":"signature","start":243,"end":243,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":266,"end":267,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":139,"end":139,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":207,"end":209,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":282,"end":283,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":75,"end":76,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":139,"end":140,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":158,"end":159,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":2,"end":3,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":134,"end":135,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":235,"end":236,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":118,"end":120,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":258,"end":259,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":271,"end":272,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":3,"end":4,"text":"=","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":157,"end":159,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"message","start":0,"end":991,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":990,"end":991,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":0,"end":0,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":0,"end":0,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":0,"end":0,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":"é","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":0,"end":0,"text":"é","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":991,"end":991,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":0,"end":0,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":75,"end":77,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":195,"end":195,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":637,"end":639,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":804,"end":804,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":56,"end":57,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":24,"end":26,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":802,"end":803,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":983,"end":984,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":159,"end":160,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":159,"end":159,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":249,"end":250,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":610,"end":611,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":167,"end":168,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":914,"end":915,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":982,"end":983,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":777,"end":778,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":281,"end":282,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":415,"end":417,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":833,"end":833,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":67,"end":68,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":321,"end":322,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":647,"end":647,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":395,"end":395,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":487,"end":487,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":368,"end":370,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":508,"end":508,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":859,"end":859,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":1,"end":2,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":512,"end":514,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":17,"end":18,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":939,"end":940,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":431,"end":432,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":960,"end":961,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":18,"end":18,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":555,"end":556,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":649,"end":650,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":908,"end":909,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":599,"end":599,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":518,"end":518,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":161,"end":162,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":719,"end":721,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":604,"end":605,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":427,"end":429,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":33,"end":34,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":761,"end":763,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":130,"end":132,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":522,"end":523,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":143,"end":143,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":641,"end":643,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":937,"end":946,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":32,"end":34,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":669,"end":678,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":266,"end":267,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":308,"end":317,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":730,"end":731,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":185,"end":185,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":268,"end":270,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":932,"end":932,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":885,"end":887,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":103,"end":104,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":57,"end":58,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":374,"end":383,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":6,"end":7,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":276,"end":277,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":98,"end":98,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":915,"end":917,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":468,"end":469,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":893,"end":893,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":198,"end":199,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":162,"end":164,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":115,"end":116,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":329,"end":329,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":118,"end":127,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":818,"end":827,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":264,"end":265,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":712,"end":713,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":6,"end":6,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":723,"end":724,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":327,"end":328,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":459,"end":468,"text":"A","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":448,"end":450,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":212,"end":212,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":46,"end":48,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":650,"end":659,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":662,"end":663,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":774,"end":775,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":161,"end":162,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":958,"end":958,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":437,"end":438,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":839,"end":840,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":534,"end":543,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":590,"end":591,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":556,"end":557,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":575,"end":584,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":275,"end":284,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":93,"end":95,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":540,"end":541,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":112,"end":113,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":591,"end":592,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":820,"end":829,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":347,"end":348,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":655,"end":664,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":251,"end":252,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":158,"end":159,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":257,"end":257,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":751,"end":752,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":545,"end":546,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":933,"end":935,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":215,"end":216,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":546,"end":555,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":436,"end":437,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":293,"end":294,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":846,"end":847,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":891,"end":892,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":575,"end":577,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":604,"end":605,"text":"z","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":70,"end":79,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":111,"end":120,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":898,"end":899,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":102,"end":103,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":844,"end":845,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":539,"end":540,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":815,"end":824,"text":"0","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":169,"end":178,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":215,"end":216,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":903,"end":905,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":971,"end":971,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":161,"end":162,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":773,"end":773,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":546,"end":547,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":759,"end":759,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":835,"end":844,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":234,"end":235,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":695,"end":696,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":895,"end":896,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":159,"end":160,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":340,"end":341,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":298,"end":298,"text":"","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"message","start":869,"end":870,"text":"y","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":426,"end":435,"text":"/","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":575,"end":576,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":952,"end":954,"text":"x","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":400,"end":402,"text":"+","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":868,"end":868,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":918,"end":919,"text":"9","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":421,"end":422,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":333,"end":333,"text":" ","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":602,"end":603,"text":"1","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":636,"end":637,"text":"","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"message","start":121,"end":123,"text":"=","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"signature","start":0,"end":54,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":0,"end":0,"text":"untrusted comment: signature from minisign secret key\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":53,"end":54,"text":"\u000d\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":54,"end":155,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":54,"end":54,"text":"RURNnsasbTdAjo8iGXSiPFhtJSCSMtQuZst5FH/f4JWQFSd3dCG6dds1mxFpHAXxJRpFGNyTAiXF7HKiwnxbDstIWuUr2vHn2Ak=\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":154,"end":155,"text":"\u000d\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":155,"end":199,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":155,"end":155,"text":"trusted comment: red v0.16.3 SHA256SUMS.txt\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":198,"end":199,"text":"\u000d\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":199,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"signature","start":199,"end":199,"text":"t2JYgM4kEWYCLRR/TxDQndFkyAzXsfRGAiQYo7+DaVAG0P2PyQpN4aVnGEtunxLyrzRfgZuS9thDSu3kPBBDBQ==\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":287,"end":288,"text":"\u000d\u000a","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"B","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"C","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"Q","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"g","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"w","result":"The signature verification failed"}
+{"release":"v0.16.3","part":"key","start":55,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.16.3","part":"key","start":0,"end":3,"text":"RWR","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":54,"end":57,"text":"RWR","result":"Unexpected signature algorithm"}
+{"release":"v0.16.3","part":"key","start":0,"end":3,"text":"RXR","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"signature","start":54,"end":57,"text":"RXR","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"key","start":0,"end":3,"text":"RUR","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"signature","start":54,"end":57,"text":"RUR","result":"signed: red v0.16.3 SHA256SUMS.txt"}
+{"release":"v0.16.3","part":"key","start":0,"end":3,"text":"AAA","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.16.3","part":"signature","start":54,"end":57,"text":"AAA","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":0,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":"\u000d\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":"é","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":56,"end":56,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":0,"text":"\u0000","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":28,"end":29,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":24,"end":25,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":9,"end":9,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":22,"end":22,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":36,"end":37,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":41,"end":42,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":11,"end":20,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":9,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":19,"end":20,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":2,"end":4,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":11,"end":12,"text":"1","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":49,"end":51,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":46,"end":55,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":35,"end":37,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":52,"end":54,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":13,"end":15,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":19,"end":20,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":27,"end":28,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":36,"end":37,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":43,"end":44,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":2,"end":3,"text":"1","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"key","start":27,"end":36,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":30,"end":32,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":1,"end":10,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":24,"end":26,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":6,"end":6,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":7,"end":16,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":41,"end":42,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":41,"end":41,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":44,"end":45,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":18,"end":19,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":12,"end":14,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":42,"end":43,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":9,"end":10,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":49,"end":50,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":13,"end":14,"text":"0","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":29,"end":31,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":32,"end":33,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":50,"end":51,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":46,"end":46,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":7,"end":8,"text":"0","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":52,"end":52,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":54,"end":55,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":33,"end":34,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":27,"end":29,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":53,"end":54,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":13,"end":13,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":4,"end":5,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":38,"end":39,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":8,"end":9,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":20,"end":21,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":9,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":1,"end":2,"text":"/","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"key","start":42,"end":43,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":6,"end":6,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":23,"end":25,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":36,"end":37,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":17,"end":18,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":48,"end":50,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":11,"end":12,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":14,"end":14,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":31,"end":33,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":23,"end":25,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":1,"end":1,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":29,"end":29,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":39,"end":40,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":34,"end":35,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":6,"end":8,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":12,"end":21,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":17,"end":19,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":27,"end":36,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":27,"end":27,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":49,"end":50,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":39,"end":40,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":27,"end":28,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":39,"end":40,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":2,"end":2,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":4,"end":5,"text":"z","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":40,"end":41,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":40,"end":41,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":2,"end":3,"text":"z","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"key","start":47,"end":48,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":25,"end":26,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":47,"end":48,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":36,"end":37,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":31,"end":32,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":34,"end":43,"text":"A","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":26,"end":28,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":50,"end":51,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":38,"end":39,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":7,"end":8,"text":"z","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":53,"end":54,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":10,"end":10,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":7,"end":7,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":13,"end":13,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":17,"end":19,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":13,"end":15,"text":"0","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":49,"end":50,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":13,"end":14,"text":"C","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":10,"end":11,"text":"9","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":54,"end":54,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":7,"end":7,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":21,"end":22,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":16,"end":25,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":49,"end":50,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":43,"end":44,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":41,"end":50,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":25,"end":26,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":15,"end":15,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":4,"end":13,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":47,"end":49,"text":"+","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":53,"end":54,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":43,"end":43,"text":"C","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":43,"end":44,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":51,"end":52,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":42,"end":44,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":15,"end":24,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":42,"end":44,"text":"B","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":54,"end":55,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":7,"end":8,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":49,"end":50,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":33,"end":34,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":13,"end":14,"text":"1","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"key","start":9,"end":18,"text":"x","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":33,"end":34,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":17,"end":18,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":48,"end":50,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":36,"end":37,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":26,"end":27,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":29,"end":30,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":37,"end":37,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":20,"end":29,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":21,"end":21,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":47,"end":48,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":48,"end":50,"text":"y","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":51,"end":52,"text":"\u000a","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":27,"end":28,"text":" ","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":26,"end":26,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":6,"end":8,"text":"z","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":12,"end":12,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":35,"end":36,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":10,"end":11,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":44,"end":44,"text":"1","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":2,"end":4,"text":"","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":41,"end":41,"text":"/","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":2,"end":2,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":"\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":287,"end":288,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":"\u000d\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":"\u000d\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":"=","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":"=","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":" ","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":" ","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":"é","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":"é","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":288,"end":288,"text":"\u0000","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":"\u0000","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":134,"end":136,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":143,"end":152,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":249,"end":249,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":130,"end":131,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":285,"end":286,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":46,"end":48,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":93,"end":102,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":281,"end":288,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":5,"end":7,"text":"z","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":211,"end":211,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":144,"end":146,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":7,"end":8,"text":"B","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":212,"end":213,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":163,"end":172,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":91,"end":92,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":124,"end":125,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":7,"end":8,"text":"z","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":156,"end":165,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":229,"end":230,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":207,"end":216,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":151,"end":152,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":262,"end":264,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":33,"end":34,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":198,"end":200,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":49,"end":58,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":21,"end":22,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":42,"end":43,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":186,"end":195,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":130,"end":131,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":11,"end":12,"text":"z","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":8,"end":9,"text":"y","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":214,"end":215,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":39,"end":40,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":282,"end":283,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":57,"end":57,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":114,"end":116,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":67,"end":76,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":114,"end":114,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":47,"end":47,"text":"1","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":225,"end":226,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":271,"end":272,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":20,"end":21,"text":"B","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":239,"end":248,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":260,"end":262,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":252,"end":261,"text":"C","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":189,"end":190,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":95,"end":96,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":75,"end":76,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":281,"end":283,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":264,"end":273,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":219,"end":219,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":216,"end":217,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":107,"end":108,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":75,"end":77,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":277,"end":286,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":185,"end":186,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":228,"end":230,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":239,"end":239,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":221,"end":222,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":254,"end":254,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":79,"end":88,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":68,"end":70,"text":"1","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":222,"end":223,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":230,"end":231,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":158,"end":159,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":170,"end":171,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":271,"end":271,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":74,"end":75,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":10,"end":11,"text":"0","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":23,"end":24,"text":"B","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":102,"end":111,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":123,"end":123,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":48,"end":48,"text":"0","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":87,"end":89,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":69,"end":70,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":38,"end":39,"text":"y","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":234,"end":235,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":72,"end":73,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":23,"end":24,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":34,"end":43,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":159,"end":160,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":200,"end":209,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":22,"end":22,"text":"/","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":135,"end":144,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":236,"end":245,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":40,"end":49,"text":"1","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":286,"end":287,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":152,"end":153,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":46,"end":47,"text":"1","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":211,"end":213,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":161,"end":163,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":100,"end":101,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":63,"end":65,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":236,"end":238,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":114,"end":115,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":200,"end":201,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":205,"end":206,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":77,"end":77,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":15,"end":15,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":71,"end":72,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":78,"end":78,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":156,"end":156,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":218,"end":218,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":284,"end":285,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":241,"end":242,"text":"y","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":122,"end":131,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":251,"end":252,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":102,"end":111,"text":"B","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":96,"end":97,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":143,"end":144,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":271,"end":272,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":274,"end":275,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":36,"end":38,"text":"x","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":200,"end":201,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":278,"end":280,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":247,"end":248,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":32,"end":33,"text":"z","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":155,"end":164,"text":"9","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":129,"end":130,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":21,"end":22,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":69,"end":69,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":155,"end":157,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":43,"end":52,"text":"C","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":68,"end":70,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":65,"end":66,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":108,"end":108,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":191,"end":200,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":170,"end":171,"text":"y","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":11,"end":12,"text":"+","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":43,"end":44,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":134,"end":135,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":287,"end":287,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":99,"end":100,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":57,"end":58,"text":"B","result":"The signature was created with a different key than the one provided"}
+{"release":"v0.15.1","part":"signature","start":59,"end":68,"text":"\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":240,"end":241,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":112,"end":113,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":277,"end":277,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":150,"end":152,"text":"x","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":187,"end":188,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":217,"end":219,"text":"/","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":281,"end":281,"text":"z","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":237,"end":237,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":137,"end":146,"text":" ","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":113,"end":114,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":110,"end":112,"text":"+","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":182,"end":183,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":284,"end":288,"text":"0","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":170,"end":171,"text":"A","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":151,"end":151,"text":"=","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"message","start":0,"end":991,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":990,"end":991,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":0,"end":0,"text":"\u000d\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":0,"end":0,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":0,"end":0,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":"é","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":0,"end":0,"text":"é","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":991,"end":991,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":0,"end":0,"text":"\u0000","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":493,"end":494,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":234,"end":236,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":806,"end":806,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":579,"end":588,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":348,"end":350,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":42,"end":43,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":821,"end":823,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":78,"end":78,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":550,"end":551,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":478,"end":479,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":699,"end":708,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":651,"end":653,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":43,"end":45,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":874,"end":875,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":238,"end":239,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":592,"end":594,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":737,"end":738,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":941,"end":950,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":369,"end":371,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":374,"end":375,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":647,"end":656,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":924,"end":925,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":279,"end":280,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":613,"end":615,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":32,"end":34,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":309,"end":310,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":860,"end":861,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":521,"end":522,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":2,"end":2,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":676,"end":678,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":183,"end":184,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":152,"end":154,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":387,"end":389,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":285,"end":286,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":254,"end":254,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":906,"end":907,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":835,"end":844,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":105,"end":106,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":888,"end":897,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":371,"end":380,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":861,"end":870,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":525,"end":526,"text":"9","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":200,"end":202,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":523,"end":525,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":58,"end":60,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":549,"end":549,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":958,"end":959,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":772,"end":774,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":414,"end":415,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":86,"end":87,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":296,"end":305,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":902,"end":903,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":125,"end":126,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":804,"end":805,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":85,"end":85,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":806,"end":808,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":847,"end":848,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":683,"end":685,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":196,"end":205,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":421,"end":422,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":496,"end":497,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":542,"end":543,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":333,"end":333,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":50,"end":52,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":620,"end":621,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":229,"end":229,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":15,"end":16,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":385,"end":394,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":50,"end":51,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":221,"end":230,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":288,"end":289,"text":" ","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":473,"end":474,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":117,"end":126,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":949,"end":951,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":447,"end":448,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":203,"end":212,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":507,"end":516,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":680,"end":681,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":976,"end":985,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":135,"end":136,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":2,"end":11,"text":"\u000a","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":522,"end":523,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":444,"end":446,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":667,"end":669,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":137,"end":146,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":867,"end":868,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":507,"end":508,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":16,"end":17,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":663,"end":664,"text":"/","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":231,"end":232,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":187,"end":196,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":835,"end":836,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":685,"end":686,"text":"0","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":131,"end":131,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":411,"end":413,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":736,"end":736,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":363,"end":372,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":448,"end":450,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":98,"end":107,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":649,"end":658,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":728,"end":737,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":487,"end":489,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":770,"end":779,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":281,"end":283,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":725,"end":726,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":288,"end":289,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":269,"end":270,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":663,"end":664,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":615,"end":615,"text":"","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"message","start":428,"end":429,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":345,"end":345,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":45,"end":45,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":968,"end":970,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":678,"end":687,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":601,"end":603,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":345,"end":346,"text":"z","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":374,"end":375,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":411,"end":420,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":724,"end":725,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":324,"end":324,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":162,"end":163,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":214,"end":215,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":509,"end":509,"text":"+","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":265,"end":266,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":401,"end":403,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":680,"end":681,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":407,"end":408,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":70,"end":79,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":417,"end":419,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":31,"end":32,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":220,"end":220,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":23,"end":24,"text":"1","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":263,"end":264,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":291,"end":292,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":162,"end":163,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":41,"end":43,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":177,"end":178,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":597,"end":599,"text":"x","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":130,"end":131,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":63,"end":64,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":308,"end":309,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":905,"end":914,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":747,"end":749,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":304,"end":304,"text":"=","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":757,"end":757,"text":"y","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":872,"end":881,"text":"A","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":628,"end":629,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":652,"end":661,"text":"0","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":668,"end":669,"text":"9","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"message","start":147,"end":148,"text":"","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"signature","start":0,"end":54,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":0,"end":0,"text":"untrusted comment: signature from minisign secret key\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":53,"end":54,"text":"\u000d\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":54,"end":155,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":54,"end":54,"text":"RURNnsasbTdAjsTSctjO1NyQ2uc5eQ7XMaT8ktcLDOPem/OLMuxxNukKwj2pmga82B1RDnESYGY/7F2FMIpa0F2mFuBAgFRrOgw=\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":154,"end":155,"text":"\u000d\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":155,"end":199,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":155,"end":155,"text":"trusted comment: red v0.15.1 SHA256SUMS.txt\u000a","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":198,"end":199,"text":"\u000d\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":199,"end":288,"text":"","result":"signature: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"signature","start":199,"end":199,"text":"2S5H99QIvJBGsu0m/uNxokg0jJIs+EJdWmx1L1TiIqyfROcG/pNIMG+RRYzTKjCDMYXezWi86xtM9FE6u4aeBQ==\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":287,"end":288,"text":"\u000d\u000a","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"B","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"C","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"Q","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"g","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"w","result":"The signature verification failed"}
+{"release":"v0.15.1","part":"key","start":55,"end":56,"text":"=","result":"key: Invalid encoding in minisign data"}
+{"release":"v0.15.1","part":"key","start":0,"end":3,"text":"RWR","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":54,"end":57,"text":"RWR","result":"Unexpected signature algorithm"}
+{"release":"v0.15.1","part":"key","start":0,"end":3,"text":"RXR","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"signature","start":54,"end":57,"text":"RXR","result":"signature: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"key","start":0,"end":3,"text":"RUR","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"signature","start":54,"end":57,"text":"RUR","result":"signed: red v0.15.1 SHA256SUMS.txt"}
+{"release":"v0.15.1","part":"key","start":0,"end":3,"text":"AAA","result":"key: This signature algorithm is not supported by this implementation"}
+{"release":"v0.15.1","part":"signature","start":54,"end":57,"text":"AAA","result":"signature: This signature algorithm is not supported by this implementation"}

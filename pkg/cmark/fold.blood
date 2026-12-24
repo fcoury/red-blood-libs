@@ -1,0 +1,28 @@
+// Link label comparison from unicase 2.9.0, mod.rs and map.rs.
+namespace cmark
+
+/// Two labels are the same if their folded forms are. One letter can become three.
+priv fn fold_label(label: str) -> str {
+    let folded = ""
+    folded.reserve(label.len())
+    for c in label.chars() {
+        if c < 128 {
+            folded.push_byte(std.text.ascii_lower(c.to_u8()))
+        } else {
+            push_label_fold(mut folded, c)
+        }
+    }
+    move folded
+}
+
+priv fn push_label_fold(mut folded: str, c: u32) {
+    let index = std.slice.binary_search_by(FOLD_KEYS) { key => key.cmp(c) } catch {
+        NotFound { .. } => {
+            folded.push_scalar(c)
+            return
+        }
+    }
+    for offset in FOLD_OFFSETS[index]..FOLD_OFFSETS[index + 1] {
+        folded.push_scalar(FOLD_VALUES[offset])
+    }
+}

@@ -1,0 +1,6 @@
+// Exercise the directory data linked in place of red/src/assets.rs's include_dir!.
+Package {
+    name: "embed_check"
+    deps: [Dep { name: "embed", allow_ffi: true }]
+    ffi: Ffi { common: Link { c_sources: ["files.c"] } }
+}

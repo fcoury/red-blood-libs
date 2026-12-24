@@ -1,0 +1,95 @@
+// The small scanners and their tables against tools/recorder/cmark/scanners.rs. The tests are in
+// scan_lines_tests, scan_words_tests and scan_links_tests.
+namespace cmark
+
+@derive(std.Json)
+priv struct ScannerRecording {
+    priv text: str
+    priv lines: LineAnswers
+    priv starts: Map<str, std.json.Value>
+    priv words: WordAnswers
+    priv links: LinkAnswers
+    priv html: HtmlAnswers
+}
+
+@derive(std.Json)
+priv struct LineAnswers {
+    priv rule: std.json.Value
+    priv table: std.json.Value
+    priv indent: std.json.Value
+    priv quote: std.json.Value
+    priv heading: std.json.Value
+    priv underline: std.json.Value
+    priv fence: std.json.Value
+    priv fence_end: std.json.Value
+    priv item: std.json.Value
+}
+
+@derive(std.Json)
+priv struct WordAnswers {
+    priv entity: std.json.Value
+    priv plain: std.json.Value
+    priv in_table: std.json.Value
+}
+
+@derive(std.Json)
+priv struct LinkAnswers {
+    priv destination: std.json.Value
+    priv shallow: std.json.Value
+    priv automatic: std.json.Value
+    priv label: std.json.Value
+    priv long_label: std.json.Value
+    priv table_label: std.json.Value
+}
+
+@derive(std.Json)
+priv struct HtmlAnswers {
+    priv guarded: std.json.Value
+    priv block: std.json.Value
+    priv alone: std.json.Value
+    priv tag: std.json.Value
+    priv long_tag: std.json.Value
+}
+
+@derive(std.Json)
+priv struct Tables {
+    priv punctuation: Vec<Vec<u32>>
+    priv folds: Vec<Fold>
+    priv entities: Vec<Entity>
+}
+
+@derive(std.Json)
+priv struct Fold { priv code: u32, priv text: str }
+
+@derive(std.Json)
+priv struct Entity { priv name: str, priv text: str }
+
+priv const SCANNER_RECORDINGS: str = "pkg/cmark/fixtures/scanners.jsonl"
+priv const SCANNER_COUNT: u64 = 2568
+
+// Compare one part of every recording. The callback lists the name, Rust's answer and ours.
+priv fn check_scanners(
+    compare: (ScannerRecording) -> Vec<(str, std.json.Value, std.json.Value)>
+) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let ran: u64 = 0
+    let different: u64 = 0
+    for line in std.sys.Fs.read_text(SCANNER_RECORDINGS)?.lines_views() {
+        let recording = std.json.decode<ScannerRecording>(line)?
+        ran += 1
+        for answer in compare(recording) {
+            if answer.1 == answer.2 { continue }
+            different += 1
+            if different <= FIRST_DIFFERENCES {
+                let input = std.json.encode(recording.text)
+                std.sys.Stdio.eprintln("scanners.jsonl:$ran $input\n  ${answer.0}\n  Rust  ${answer.1.encode()}\n  Blood ${answer.2.encode()}")
+            }
+        }
+    }
+    std.sys.Stdio.eprintln("$ran texts, $different answers differed")
+    assert ran == SCANNER_COUNT
+    assert different == 0
+}
+
+priv fn optional(value: Option<u64>) -> std.json.Value {
+    if value is .Some(n) { number(n) } else { .Null }
+}

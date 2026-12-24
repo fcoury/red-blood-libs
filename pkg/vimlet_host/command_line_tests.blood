@@ -1,0 +1,70 @@
+// Prompt and quoted-key checks from vimlet/tests/command_line.rs.
+namespace vimlet_host
+
+@derive(std.Json)
+priv struct PromptCase {
+    priv kind: str
+    priv keys: Vec<str>
+    priv initial: Option<str>
+    priv text: Option<str>
+    priv caret: Option<u64>
+    priv outcome: Option<str>
+}
+
+test "command line matches neovim fixtures" {
+    provide { std.sys.Host } {
+        let data = std.sys.Fs.read_text("vimlet/fixtures/command_line.json")?
+        let cases = std.json.decode<Vec<PromptCase>>(data)?
+        assert cases.len() == 14
+        for case in move cases {
+            let kind: vimlet.PromptKind = match case.kind {
+                "Ex" => .Ex,
+                "SearchForward" => .SearchForward,
+                "SearchBackward" => .SearchBackward,
+                "Field" => .Field,
+                _ => fail NotFound {},
+            }
+            let line = vimlet.CommandLine.new(kind, case.initial.unwrap_or(""))?
+            let outcome: Option<str> = .None
+            for key in case.keys {
+                let response = line.handle(prompt_key(key))
+                outcome = match move response {
+                    .Accepted(text) => .Some(move text),
+                    .Cancelled => .Some("cancelled"),
+                    _ => .None,
+                }
+            }
+            assert outcome == case.outcome
+            if case.text is .Some(text) {
+                assert line.text() == text
+                assert case.caret == .Some(line.caret().value)
+            }
+        }
+    }
+}
+
+test "rejected replacements and quoted keys cannot submit" {
+    let line = vimlet.CommandLine.new(.Ex, "e\u{301}")?
+    let draft = line.text().to_owned()
+    assert (try line.replace(move draft, offset(1))).is_err()
+    assert (try line.replace("one\ntwo", offset(0))).is_err()
+    assert line.handle(.Ctrl(std.text.Char('v'))) == .Consumed
+    assert line.handle(.Enter) == .Consumed
+    assert line.handle(.Text("x\x03\ny")) == .Edited
+    assert line.handle(.Enter) == .Accepted("e\u{301}x\x03")
+    assert line.handle(.Enter) == .Unhandled
+}
+
+priv fn prompt_key(key: str) -> vimlet.Key {
+    match key {
+        "Left" => .Left,
+        "Backspace" => .Backspace,
+        "Delete" => .Delete,
+        "Enter" => .Enter,
+        "Escape" => .Escape,
+        "Ctrl-u" => .Ctrl(std.text.Char('u')),
+        "Ctrl-w" => .Ctrl(std.text.Char('w')),
+        _ if key.starts_with("Paste:") => .Text(key[6..].clone()),
+        _ => character_key(key),
+    }
+}

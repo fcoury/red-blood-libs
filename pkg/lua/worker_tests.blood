@@ -1,0 +1,60 @@
+// Lua recurses in C, and a worker's stack can be smaller than the main thread's.
+namespace lua
+
+// string.gsub calls a Lua function that calls string.gsub. Lua refuses at 200 C calls.
+priv const NEST: str = """
+local function nest(n)
+  return (string.gsub("a", "a", function() if n > 0 then return nest(n - 1) end end))
+end
+return nest(depth)
+"""
+
+priv fn run_nested(depth: i64) -> str needs { Vm } fails { Error } {
+    let state = State.open(Limits {})?
+    defer State.close(move state)
+    let env = state.base_environment()?
+    state.set(env, .Data(.String("depth")), .Data(.Int(depth)), .Normal)?
+    let chunk = state.load(NEST, "@nest", env)?
+    state.begin_turn()?
+    let values = state.call(chunk, [])?
+    if values[0] is .Data(.String(text)) { text.clone() } else { "?" }
+}
+
+priv fn load_nested(depth: u64) needs { Vm } fails { Error } {
+    let source = "return ${"(".repeat(depth)}1${")".repeat(depth)}"
+    let state = State.open(Limits {})?
+    defer State.close(move state)
+    let env = state.base_environment()?
+    let _ = state.load(source, "@parentheses", env)?
+}
+
+test "the deepest recursion that Lua allows fits on a worker" {
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let worker = fork {
+                provide { Vm } {
+                    load_nested(190)?
+                    assert (try load_nested(300)).is_err()
+                    let refusal = try { run_nested(1000)? } catch { Error { message } => message }
+                    assert refusal.contains("C stack overflow")
+                    run_nested(90)?
+                }
+            }
+            let result = std.tasks.Task.join(move worker)
+            assert result is .Ok("a")
+        }
+    }
+}
+
+test "negative numbers survive both directions" {
+    provide { Vm } {
+        let state = State.open(Limits {})?
+        defer State.close(move state)
+        let env = state.base_environment()?
+        let chunk = state.load("local a, b = ...; return a - 1, b, math.mininteger", "@negative", env)?
+        let values = state.call(chunk, [.Data(.Int(-9007199254740993)), .Data(.Float(-0.5))])?
+        assert values[0] is .Data(.Int(less)) && less == -9007199254740994
+        assert values[1] is .Data(.Float(half)) && half == -0.5
+        assert values[2] is .Data(.Int(least)) && least == std.i64.MIN
+    }
+}

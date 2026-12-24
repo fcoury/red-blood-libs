@@ -1,0 +1,91 @@
+// Generate the field walk for red/src/config.rs from the schema, as in probes/deriveprobe.
+namespace fields
+
+priv struct Listing {
+    priv note: std.meta.Def
+    priv out: std.meta.Expr
+    priv prefix: std.meta.Expr
+    priv statements: Vec<std.meta.Expr> = []
+}
+
+/// Build one implementation per struct so shared settings tables reuse their own walk.
+// The compile-time budget covers large settings structs and their reachable types.
+@budget(max_steps: 2_000_000)
+pub fn derive_fields(schema: std.meta.Schema) -> std.meta.DerivePlan {
+    try {
+        let info = std.meta.def_info(schema, schema.target)
+        let .Struct { fields, .. } = info.shape else {
+            fail std.meta.Refused { field: info.name.clone(), reason: "Fields requires a struct" }
+        }
+
+        let builder = std.meta.builder(schema)
+        let listing = Listing {
+            note: std.meta.declared_use(schema, "fields.note")?,
+            out: std.meta.param(mut builder, 0),
+            prefix: std.meta.param(mut builder, 1)
+        }
+        let names = naming(schema, fields, info.name)?
+        let visited = Vec.filled(schema.types.len(), false)
+        for field in fields {
+            if reaches_target(schema, field.ty, mut visited) {
+                fail std.meta.Refused { field: field.name.clone(), reason: "recursive settings type" }
+            }
+            let path = field_path(schema, field)?
+            for name in field_names(field, names)? {
+                append_field(schema, mut builder, mut listing, path, name, field.doc)
+            }
+        }
+
+        let unit = std.meta.unit(mut builder)
+        let body = std.meta.block_tail(mut builder, listing.statements, unit)
+        std.meta.emit_one(builder, "list", .Default, body)
+    } catch {
+        std.meta.Refused { field, reason } => .Refuse { field, reason }
+    }
+}
+
+priv fn append_field(
+    schema: std.meta.Schema,
+    mut builder: std.meta.Builder,
+    mut listing: Listing,
+    path: FieldPath,
+    name: str,
+    description: str
+) {
+    let prefix = listing.prefix
+    if !name.is_empty() {
+        prefix = note_call(mut builder, listing, prefix, name, description)
+    }
+    for _ in 0..path.wildcards {
+        prefix = note_call(mut builder, listing, prefix, "*", "")
+    }
+
+    // Each note returns the prefix for the next call. Emit the chain just once.
+    if path.table is .Some(ty) {
+        listing.statements.push(std.meta.trait_call_typed(
+            mut builder, schema.trait_def, "list", [ty], [
+                std.meta.inout_arg(listing.out),
+                std.meta.read_arg(prefix)
+            ]
+        ))
+    } else if !name.is_empty() || path.wildcards > 0 {
+        listing.statements.push(prefix)
+    }
+}
+
+priv fn note_call(
+    mut builder: std.meta.Builder,
+    listing: Listing,
+    prefix: std.meta.Expr,
+    name: str,
+    description: str
+) -> std.meta.Expr {
+    let key = std.meta.str_lit(mut builder, name)
+    let doc = std.meta.str_lit(mut builder, description)
+    std.meta.fn_call(mut builder, listing.note, [
+        std.meta.inout_arg(listing.out),
+        std.meta.read_arg(prefix),
+        std.meta.read_arg(key),
+        std.meta.read_arg(doc)
+    ])
+}

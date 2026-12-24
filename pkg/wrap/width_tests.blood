@@ -1,0 +1,24 @@
+// Check third_party/textwrap/core.rs widths against unicode-width 0.1.12.
+namespace wrap
+
+test "every character has textwrap's width" {
+    provide { std.sys.Host } {
+        let next: u32 = 0
+        for row in std.sys.Fs.read_text("pkg/wrap/fixtures/char-widths.txt")?.lines() {
+            let fields = row.split(" ")
+            let start = std.num.parse_u64_radix(fields[0], 16)?.to_u32()
+            let end = std.num.parse_u64_radix(fields[1], 16)?.to_u32()
+            let expected: Option<u64> = if fields[2] == "-" {
+                .None
+            } else {
+                .Some(std.num.parse_u64(fields[2])?)
+            }
+            assert start == next
+            for code in start..=end {
+                assert char_width(code) == expected
+            }
+            next = end + 1
+        }
+        assert next == 0x110000
+    }
+}

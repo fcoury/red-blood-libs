@@ -1,0 +1,6 @@
+Package {
+    name: "jsonc"
+    deps: [Dep { name: "todo" }]
+    caps: []
+    test_caps: [.Fs]
+}

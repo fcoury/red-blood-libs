@@ -1,0 +1,86 @@
+// UTF-8 and line boundaries for ropey/src/str_utils.rs.
+// Kernel: scan skips groups of ASCII scalars with SIMD.
+// Reference: pkg/rope/scan.blood#scalar_counts
+// Test: pkg/rope/tree_tests.blood#block scans agree with scalar counts
+namespace rope
+
+// As in Ropey, no block or chunk ends between the halves of a CRLF.
+@inline
+priv fn inside_pair(text: str, at: u64) -> bool {
+    at > 0 && at < text.len() && text.byte(at - 1) == '\r' && text.byte(at) == '\n'
+}
+
+priv fn block_boundary(text: str, near: u64) -> u64 {
+    let cut = text.floor_char_boundary(near)
+    if inside_pair(text, cut) { cut - 1 } else { cut }
+}
+
+priv fn joins_pair(left: str, right: str) -> bool {
+    left.ends_with("\r") && right.starts_with("\n")
+}
+
+@inline
+priv fn scalar_counts(text: str, at: u64) -> Counts {
+    let first = text.byte(at)
+    if first < 128 {
+        return Counts { bytes: 1, chars: 1, breaks: if first == '\n' { 1 } else { 0 }, utf16_cu: 1 }
+    }
+    let decoded = text.decode_char(at)
+    Counts {
+        bytes: decoded.len, chars: 1, breaks: 0,
+        utf16_cu: if decoded.len == 4 { 2 } else { 1 }
+    }
+}
+
+priv fn measure(text: str) -> Counts {
+    scan(text, text.len(), std.u64.MAX)
+}
+
+// Stop after the requested break or at a scalar boundary, whichever
+// comes first.
+priv fn scan(text: str, end: u64, breaks: u64) -> Counts {
+    let found = ZERO
+    while found.bytes < end && found.breaks < breaks {
+        if end - found.bytes >= 16 {
+            let group = std.simd.u8x16.load(text, found.bytes)
+            if !(group >= 128).any() {
+                let mask = (group == '\n').bitmask()
+                let count = mask.popcount().to_u64()
+                if count < breaks - found.breaks {
+                    found = plus(found, Counts { bytes: 16, chars: 16, breaks: count, utf16_cu: 16 })
+                    continue
+                }
+                let rest = mask
+                for _ in 1..breaks - found.breaks { rest &= rest - 1 }
+                let n = rest.trailing_zeros().to_u64() + 1
+                return plus(found, Counts { bytes: n, chars: n, breaks: breaks - found.breaks, utf16_cu: n })
+            }
+        }
+        found = plus(found, scalar_counts(text, found.bytes))
+    }
+    found
+}
+
+// Most leaves are ASCII, even in documents containing Unicode. Their
+// weights make the scalar-to-byte conversion free.
+@inline
+priv fn local_byte(text: str, counts: Counts, index: u64) -> u64 {
+    if counts.chars == counts.bytes { return index }
+    scalar_byte(text, index)
+}
+
+priv fn scalar_byte(text: str, index: u64) -> u64 {
+    let at: u64 = 0
+    let remaining = index
+    // Each leading byte starts one scalar. The next group may start
+    // inside the last scalar, so skip its tail before decoding individually.
+    while remaining >= 16 {
+        let group = std.simd.u8x16.load(text, at)
+        let tails = group.in_range(0x80, 0xbf).bitmask().popcount()
+        remaining -= 16 - tails.to_u64()
+        at += 16
+    }
+    while !text.is_char_boundary(at) { at += 1 }
+    for _ in 0..remaining { at += text.decode_char(at).len }
+    at
+}

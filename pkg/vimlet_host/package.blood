@@ -1,0 +1,7 @@
+Package {
+    name: "vimlet_host"
+    deps: [
+        Dep { name: "vimlet" }
+        Dep { name: "todo" }
+    ]
+}

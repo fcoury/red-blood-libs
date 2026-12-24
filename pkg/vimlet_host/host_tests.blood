@@ -1,0 +1,114 @@
+// Checks of the example host and input data from vimlet/examples/support/mod.rs
+// and tools/recorder/vimlet.rs.
+namespace vimlet_host
+
+test "recorded key names round trip and all timed keys load" {
+    provide { std.sys.Host } {
+        let sequences = timed_sequences()?
+        assert sequences.len() == 393
+        let count: u64 = 0
+        for sequence in sequences { count += sequence.keys.len() }
+        assert count == 1540
+        for file in ["keys.jsonl", "random.jsonl"] {
+            for case in recordings(file)? {
+                for after in case.after { assert show_key(recorded_key(after.key)) == after.key }
+            }
+        }
+    }
+}
+
+test "support key names and literal angle brackets" {
+    let keys = parse_keys("é<Esc><Left><Up>")
+    assert keys.len() == 7
+    assert keys[0] == character_key("é")
+    assert keys[1] == .Escape
+    assert keys[2] == .Left
+    assert keys[3] == character_key("<")
+    assert recorded_key("<Up>") == .Up
+}
+
+test "an invalid replacement rejects the whole operation before mutation" {
+    let host = StringHost.new("aébc")
+    for range in [vimlet.TextRange.new(1, 2), vimlet.TextRange.new(2, 3),
+                  vimlet.TextRange.new(3, 1), vimlet.TextRange.new(0, 1), vimlet.TextRange.new(4, 6)] {
+        let operation = vimlet.HostOperation {
+            id: 12, expected: host.version,
+            kind: .Edit {
+                replacements: [
+                    vimlet.Replacement { range: vimlet.TextRange.new(0, 1), text: "A" },
+                    vimlet.Replacement { range, text: "" }
+                ],
+                cursor: offset(3), selection: .None, transaction: .Atomic
+            }
+        }
+        let result = host.execute(move operation)
+        assert result.outcome == .Rejected
+        assert result.operation == 12
+        assert result.before == result.after
+        assert host.text == "aébc"
+        assert host.cursor == offset(0)
+        assert host.undo_groups == 0
+    }
+}
+
+test "recorded searches count matches strictly on either side of the cursor" {
+    let host = StringHost.new("oéoo oo")
+    host.cursor = offset(4)
+    assert search_target(host, true, false, 2) == .RememberedTarget {
+        range: vimlet.ResolvedRange.character(0, 4), replay: .Search { backward: true, repeat: true }
+    }
+    assert search_target(host, false, true, 2) == .Target(vimlet.ResolvedRange.character(4, 7))
+    assert search_target(host, true, true, 3) == .Rejected
+    assert search_target(host, false, true, 3) == .Rejected
+}
+
+test "step differences distinguish an extra step from a missing one" {
+    let steps: Vec<str> = ["consumed", "awaiting input"]
+    assert step_difference(steps, ["consumed", "awaiting input"]) == .None
+    assert step_difference(steps, ["consumed"]) == .Some("step 2 awaiting input, expected <end>")
+    assert step_difference(["consumed"], steps) == .Some("step 2 <end>, expected awaiting input")
+    assert step_difference(steps, ["unhandled"]) == .Some("step 1 consumed, expected unhandled")
+}
+
+test "a host edit inside an insert group survives undo and redo" {
+    let original = "first line of a host-owned document"
+    let host = StringHost.new(original)
+    let begin = vimlet.HostOperation {
+        id: 1, expected: host.version,
+        kind: .Edit { replacements: [], cursor: offset(0), selection: .None, transaction: .Begin }
+    }
+    assert host.execute(move begin).outcome == .Applied { edits: [], changed: false }
+    host.text.push("!")
+    host.version.revision += 1
+    let finish = vimlet.HostOperation {
+        id: 2, expected: host.version,
+        kind: .Edit { replacements: [], cursor: offset(99), selection: .None, transaction: .BreakInsert }
+    }
+    assert host.execute(move finish).outcome == .Applied { edits: [], changed: false }
+    assert host.undo_groups == 1
+    assert host.cursor.value == host.text.len()
+    let undo = vimlet.HostOperation {
+        id: 3, expected: host.version, kind: .History { command: .Undo, count: 2 }
+    }
+    assert host.execute(move undo).outcome == .Applied { edits: [], changed: true }
+    assert host.text == original
+    assert host.cursor == offset(0)
+    let redo = vimlet.HostOperation {
+        id: 4, expected: host.version, kind: .History { command: .Redo, count: 1 }
+    }
+    assert host.execute(move redo).outcome == .Applied { edits: [], changed: true }
+    assert host.text == "$original!"
+    assert host.cursor.value == host.text.len()
+    assert host.version.revision == 3
+    assert host.undo_groups == 1
+}
+
+test "multiple edits use the original byte offsets including adjacent insertions" {
+    let edits: Vec<vimlet.AppliedEdit> = [
+        vimlet.AppliedEdit { range: vimlet.TextRange.new(1, 3), removed: "é", inserted: "XYZ" },
+        vimlet.AppliedEdit { range: vimlet.TextRange.new(3, 3), removed: "", inserted: "!" },
+        vimlet.AppliedEdit { range: vimlet.TextRange.new(3, 3), removed: "", inserted: "?" },
+        vimlet.AppliedEdit { range: vimlet.TextRange.new(4, 5), removed: "c", inserted: "" }
+    ]
+    assert edited_text("aébcd", edits) == "aXYZ!?bd"
+}

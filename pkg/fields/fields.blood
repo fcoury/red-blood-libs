@@ -1,0 +1,30 @@
+// Setting paths and descriptions for the key checks in red/src/config.rs.
+// A derived implementation replaces the handwritten list of names.
+namespace fields
+
+/// One setting and the doc comment on its declaration.
+pub struct Entry {
+    pub path: str
+    pub description: str
+}
+
+/// Implemented by `@derive(fields.Fields)` on each settings struct.
+@deriver(fields.derive_fields, attr_owner: std.Json, uses: [fields.note])
+pub trait Fields {
+    /// Append fields in declaration order, with children immediately after their parent.
+    fn list(mut out: Vec<Entry>, prefix: str)
+}
+
+/// List the settings of T without constructing a value.
+pub fn list<T: Fields>() -> Vec<Entry> {
+    let entries: Vec<Entry> = []
+    Fields.list<T>(mut entries, "")
+    move entries
+}
+
+/// Generated code uses the returned path as the prefix for a nested table.
+pub fn note(mut out: Vec<Entry>, prefix: str, name: str, description: str) -> str {
+    let path = if prefix.is_empty() { name.clone() } else { "$prefix.$name" }
+    out.push(Entry { path: path.clone(), description: description.clone() })
+    move path
+}

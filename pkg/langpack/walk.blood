@@ -1,0 +1,52 @@
+// Borrowed tree walks from tree-sitter/reference/lib.rs.
+namespace langpack
+
+/// An owned traversal stack. Its initial node is the root of the walk.
+pub linear struct TreeCursor {
+    priv handle: u64
+    priv tree: view Tree
+}
+
+/// Start a walk without copying the tree.
+pub fn Node.walk(move node: Node) -> TreeCursor from { node } needs { Runtime } {
+    TreeCursor { handle: Native.walk_new(node.tree.handle, node.raw), tree: node.tree }
+}
+
+/// Current node. Finish using it before moving the cursor.
+pub fn TreeCursor.node(cursor: view TreeCursor) -> Node from { cursor } needs { Runtime } {
+    let raw = RawNode.default()
+    Native.walk_node(cursor.handle, mut raw)
+    Node { tree: cursor.tree, raw }
+}
+
+/// Field of the current node in its parent, if any.
+pub fn TreeCursor.field_name(cursor: TreeCursor) -> Option<str> needs { Runtime } {
+    let absent = false
+    let field = native_text { out =>
+        let n = Native.walk_field(cursor.handle, mut out)
+        absent = n == std.u64.MAX
+        n
+    }
+    if absent { .None } else { .Some(field) }
+}
+
+/// Move down to the first child, returning false without moving if absent.
+pub fn TreeCursor.goto_first_child(mut cursor: TreeCursor) -> bool needs { Runtime } {
+    Native.walk_move(cursor.handle, 0) != 0
+}
+
+/// Advance to the next sibling, returning false without moving if absent.
+pub fn TreeCursor.goto_next_sibling(mut cursor: TreeCursor) -> bool needs { Runtime } {
+    Native.walk_move(cursor.handle, 1) != 0
+}
+
+/// Move up one level, returning false at the root of the walk.
+pub fn TreeCursor.goto_parent(mut cursor: TreeCursor) -> bool needs { Runtime } {
+    Native.walk_move(cursor.handle, 2) != 0
+}
+
+/// Release the traversal stack and its borrow of the tree.
+pub fn TreeCursor.close(move cursor: TreeCursor) needs { Runtime } {
+    let TreeCursor { handle, .. } = move cursor
+    Native.walk_delete(handle)
+}

@@ -1,0 +1,57 @@
+// JSON comment filter from third_party/json_comments/lib.rs (json_comments 0.2.2).
+// With the whole text available, we can scan straight to each closing delimiter.
+namespace jsonc
+
+/// Blanks out `//`, `#` and `/* */` comments, but not inside strings. Every other
+/// byte keeps its place, so a JSON parser can report errors at the original offsets.
+/// Fails on a stray slash, an unterminated string or an unterminated block comment.
+pub fn strip_comments(text: str) -> str fails { std.Malformed } {
+    let output = std.bytes.Bytes.with_capacity(text.len())
+    let cursor: u64 = 0
+    while cursor < text.len() {
+        let start = std.bytes.find_byte3(text, cursor, text.len(), '"', '/', '#')
+        if start == text.len() { break }
+        if text.byte(start) == '"' {
+            cursor = string_end(text, start)?
+            continue
+        }
+
+        // The output length is also the start of the next unchanged run.
+        let from = output.len()
+        cursor = comment_end(text, start)?
+        output.push_str_range(text, from, start - from)
+        output.resize(cursor, ' ')
+    }
+
+    let from = output.len()
+    output.push_str_range(text, from, text.len() - from)
+    std.bytes.Bytes.into_str(move output)?
+}
+
+priv fn string_end(text: str, start: u64) -> u64 fails { std.Malformed } {
+    let cursor = start + 1
+    while cursor < text.len() {
+        let next = std.bytes.find_byte2(text, cursor, text.len(), '"', '\\')
+        if next == text.len() { break }
+        if text.byte(next) == '"' { return next + 1 }
+        // A backslash shields exactly one byte, even for an invalid JSON escape.
+        cursor = next + 2
+    }
+    fail std.Malformed { at: text.len() }
+}
+
+priv fn comment_end(text: str, start: u64) -> u64 fails { std.Malformed } {
+    let next = start + 1
+    // Only LF ends a line comment. In CRLF the CR becomes a space.
+    if text.byte(start) == '#' || (next < text.len() && text.byte(next) == '/') {
+        return text.find_byte_in(next, text.len(), '\n')
+    }
+    if next == text.len() || text.byte(next) != '*' {
+        fail std.Malformed { at: next }
+    }
+
+    let .Some(close) = text.find_sub_in(next + 1, text.len(), "*/") else {
+        fail std.Malformed { at: text.len() }
+    }
+    close + 2
+}

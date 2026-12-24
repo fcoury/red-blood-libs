@@ -1,0 +1,167 @@
+// UTF-8 coordinates and host document views. Generic borrows replace trait objects.
+// From vimlet/src/types.rs.
+namespace vimlet
+
+/// Host display widths for logical-line motion and block selections.
+///
+/// The resolver passes one grapheme or one entire opaque span at a time.
+pub trait Geometry {
+    /// Return the number of display cells occupied at zero-based display `column`.
+    fn width(geometry: view Self, grapheme: str, column: u64) -> u64
+}
+
+/// Neovim-like default terminal cells and eight-column tabs.
+@derive(Copy)
+pub struct TerminalGeometry {
+    /// Columns between tab stops. Zero is treated as one.
+    pub tabstop: u64
+}
+
+/// Default terminal geometry with eight-column tab stops.
+pub const DEFAULT_GEOMETRY: TerminalGeometry = TerminalGeometry { tabstop: 8 }
+
+/// A zero-based UTF-8 byte offset from the beginning of a document.
+@derive(Copy, Eq, Ord, Hash, Default, Show)
+pub struct ByteOffset {
+    /// Number of bytes preceding this position.
+    pub value: u64
+}
+
+/// A half-open range in one document revision.
+@derive(Copy, Eq, Default, Show)
+pub struct TextRange {
+    /// Inclusive UTF-8 byte offset.
+    pub start: ByteOffset
+    /// Exclusive UTF-8 byte offset in the same revision.
+    pub end: ByteOffset
+}
+
+/// Shape retained in selections and registers.
+@derive(Copy, Eq, Default, Show)
+pub enum Shape {
+    /// Preserve the selected graphemes, including any intervening line breaks.
+    @std.Default(default)
+    Character
+    /// Preserve whole logical lines for linewise operations.
+    Line
+    /// Width in host display cells. Geometry is supplied by the host.
+    Block {
+        /// Horizontal extent of the block, measured in host display cells.
+        width: u64
+    }
+}
+
+/// Cursor and anchor are inclusive in Visual mode.
+/// An endpoint may occupy a logical line's end, including EOF on a trailing empty line.
+/// Display positions beyond that line end are not represented by these byte offsets.
+@derive(Copy, Eq, Show)
+pub struct Selection {
+    /// Inclusive UTF-8 byte offset where the selection began.
+    pub anchor: ByteOffset
+    /// Inclusive UTF-8 byte offset of the active end, which may precede the anchor.
+    pub cursor: ByteOffset
+    /// How to interpret the two endpoints when resolving an operation.
+    pub shape: Shape
+}
+
+/// A host identity and monotonically advancing revision.
+@derive(Copy, Eq, Hash, Default, Show)
+pub struct DocumentVersion {
+    /// Host-assigned document identity, shared by all revisions of that document.
+    pub id: u64
+    /// Host revision used to reject operations issued before a content change.
+    pub revision: u64
+}
+
+/// Immutable input for one engine step. Opaque spans must be sorted,
+/// non-overlapping, nonempty, and on grapheme boundaries.
+@derive(Copy)
+pub struct DocumentView<T, G> {
+    /// Borrowed UTF-8 text for this revision.
+    pub text: view T
+    /// Identity and revision of the supplied text.
+    pub version: DocumentVersion
+    /// Current UTF-8 byte offset on a grapheme boundary. EOF is valid.
+    pub cursor: ByteOffset
+    /// Active Visual selection in this revision, if present.
+    pub selection: Option<Selection> = .None
+    /// Sorted, non-overlapping byte ranges the resolver traverses as indivisible units.
+    /// None means there are no opaque spans.
+    pub opaque: Option<[TextRange]> = .None
+    /// Host display widths used by vertical movement and block selections.
+    /// None selects DEFAULT_GEOMETRY.
+    pub geometry: Option<view G> = .None
+}
+
+impl Geometry for TerminalGeometry {
+    fn width(geometry: view TerminalGeometry, grapheme: str, column: u64) -> u64 {
+        if grapheme == "\t" {
+            let tab = std.num.max(geometry.tabstop, 1)
+            return tab - column % tab
+        }
+        std.num.max(unicode.text_width(grapheme), 1)
+    }
+}
+
+/// Construct a half-open byte range. The caller supplies ordered endpoints.
+pub fn TextRange.new(start: u64, end: u64) -> TextRange {
+    TextRange { start: ByteOffset { value: start }, end: ByteOffset { value: end } }
+}
+
+/// Return whether the endpoints coincide.
+pub fn TextRange.is_empty(range: TextRange) -> bool {
+    range.start == range.end
+}
+
+/// Expose the byte offsets as a standard half-open byte range.
+pub fn TextRange.as_range(range: TextRange) -> std.Range {
+    std.iter.range(range.start.value, range.end.value)
+}
+
+/// Borrow a document with default terminal geometry, no selection and no opaque spans.
+pub fn DocumentView.new<T: TextSource>(
+    text: view T, version: DocumentVersion, cursor: ByteOffset
+) -> DocumentView<T, TerminalGeometry> from { text } {
+    DocumentView { text, version, cursor }
+}
+
+/// Borrow the host's geometry along with its text. Neither must be copyable.
+pub fn DocumentView.with_geometry<T: TextSource, G: Geometry>(
+    text: view T, version: DocumentVersion, cursor: ByteOffset, geometry: view G
+) -> DocumentView<T, G> from { text, geometry } {
+    DocumentView { text, version, cursor, geometry: .Some(geometry) }
+}
+
+/// Check bounds and span ordering before the engine touches host data.
+pub fn DocumentView.is_valid<T: TextSource, G: Geometry>(document: DocumentView<T, G>) -> bool {
+    if !valid_position(document.text, document.cursor) { return false }
+    if document.selection is .Some(selection) {
+        if !valid_position(document.text, selection.anchor) || !valid_position(document.text, selection.cursor) {
+            return false
+        }
+    }
+    if document.opaque is .Some(spans) {
+        for span in spans {
+            if !valid_position(document.text, span.start) || !valid_position(document.text, span.end) {
+                return false
+            }
+            if span.start >= span.end { return false }
+        }
+        for i in 1..spans.len() {
+            if spans[i - 1].end > spans[i].start { return false }
+        }
+    }
+    true
+}
+
+priv fn valid_position<T: TextSource>(text: view T, position: ByteOffset) -> bool {
+    let byte = position.value
+    byte <= text.len_bytes() && text.is_char_boundary(byte)
+        && (byte == 0 || text.next_grapheme(text.prev_grapheme(byte)) == byte)
+}
+
+// Both document and resolver use this fallback without borrowing a temporary.
+priv fn display_width<G: Geometry>(geometry: Option<view G>, grapheme: str, column: u64) -> u64 {
+    if geometry is .Some(host) { return host.width(grapheme, column) }
+    DEFAULT_GEOMETRY.width(grapheme, column)
+}

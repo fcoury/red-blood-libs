@@ -1,0 +1,12 @@
+#!/bin/sh
+# Sanitized bridge and unmodified Lua, with a fail-once allocator.
+set -eu
+dir=$(dirname "$0")
+work=$(mktemp -d "$dir/.memory.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+export TMPDIR="$PWD/$work"
+clang -std=gnu11 -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    '-Dluai_makeseed()=42u' -DRED_TEST_ALLOCATOR -DLUA_USE_APICHECK -DLUA_USE_POSIX \
+    "$dir"/*.c "$dir"/check/*.c "$dir"/vendor/*.c -lm -o "$work/check"
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+    tools/limited --gb 4 --seconds 60 -- "$work/check"

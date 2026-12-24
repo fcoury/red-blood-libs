@@ -1,0 +1,319 @@
+// Borrowed UTF-8 access for contiguous strings and chunked text.
+// From vimlet/src/text.rs. Pairwise std.text checks and local lookback replace GraphemeCursor.
+namespace vimlet
+
+/// A slice of one chunk or the joined contents of a range spanning several chunks.
+pub enum TextSlice {
+    Borrowed(view str)
+    Owned(str)
+}
+
+/// A document accessible as borrowed UTF-8 chunks.
+///
+/// Implement `TextSource.len_bytes` and `TextSource.chunk_at`. Chunks must cover the
+/// document without gaps or overlaps and end on Unicode scalar boundaries.
+/// Callers supply in-bounds byte offsets unless a method specifies otherwise.
+pub trait TextSource {
+    /// Return the length of the entire document in UTF-8 bytes.
+    fn len_bytes(text: view Self) -> u64
+
+    /// Borrow the chunk containing `byte` and return its absolute starting byte offset.
+    /// At EOF, return the final chunk. For an empty document return an empty chunk at zero.
+    fn chunk_at(text: view Self, byte: u64) -> (view str, u64) from { text }
+
+    /// Return whether the document contains zero bytes.
+    fn is_empty(text: view Self) -> bool {
+        text.len_bytes() == 0
+    }
+
+    /// Read one raw UTF-8 byte, or return `None` at or beyond EOF.
+    fn byte_at(text: view Self, byte: u64) -> Option<u8> {
+        if byte >= text.len_bytes() { return .None }
+        let (chunk, base) = text.chunk_at(byte)
+        .Some(chunk.byte(byte - base))
+    }
+
+    /// Test whether `byte` lies on a UTF-8 scalar boundary, including EOF.
+    fn is_char_boundary(text: view Self, byte: u64) -> bool {
+        if byte > text.len_bytes() { return false }
+        let (chunk, base) = text.chunk_at(byte)
+        chunk.is_char_boundary(byte - base)
+    }
+
+    /// Read the half-open byte range `start..end`.
+    ///
+    /// Both endpoints must be in bounds. The default borrows within a chunk
+    /// and allocates when the range crosses chunk boundaries.
+    ///
+    /// # Panics
+    ///
+    /// The default implementation panics if the endpoints split a UTF-8 scalar
+    /// or `start` is greater than `end`.
+    fn slice(text: view Self, start: u64, end: u64) -> TextSlice from { text } {
+        let (first, start_base) = text.chunk_at(start)
+        if end <= start_base + first.len() {
+            return .Borrowed(first[start - start_base..end - start_base])
+        }
+
+        let out = std.text.with_capacity(end - start)
+        out.push(first[start - start_base..])
+        let pos = start_base + first.len()
+        while pos < end {
+            let (chunk, base) = text.chunk_at(pos)
+            let stop = std.num.min(end, base + chunk.len())
+            out.push(chunk[..stop - base])
+            pos = stop
+        }
+        .Owned(move out)
+    }
+
+    /// Read the Unicode scalar beginning at `byte`, or return `None` at EOF.
+    /// Within the document, `byte` must be a UTF-8 scalar boundary.
+    fn char_at(text: view Self, byte: u64) -> Option<std.text.Char> {
+        if byte >= text.len_bytes() { return .None }
+        let (chunk, base) = text.chunk_at(byte)
+        .Some(chunk.decode_char(byte - base).c)
+    }
+
+    /// Find the next extended grapheme boundary in bytes, stopping at EOF.
+    fn next_grapheme(text: view Self, byte: u64) -> u64 {
+        boundary(text, byte, true)
+    }
+
+    /// Find the preceding extended grapheme boundary in bytes, stopping at zero.
+    fn prev_grapheme(text: view Self, byte: u64) -> u64 {
+        boundary(text, byte, false)
+    }
+
+    /// Start of the logical line containing `byte`.
+    fn line_start(text: view Self, byte: u64) -> u64 {
+        let pos = byte
+        while pos > 0 {
+            let (chunk, base) = text.chunk_at(pos - 1)
+            let bytes: [u8] = chunk
+            if bytes[..pos - base].rfind_byte('\n') is .Some(index) {
+                return base + index + 1
+            }
+            pos = base
+        }
+        0
+    }
+
+    /// End before LF or CRLF, with no synthetic trailing newline.
+    /// A carriage return anywhere else, including at EOF, is part of the line.
+    fn line_end(text: view Self, byte: u64) -> u64 {
+        let end = byte
+        while end < text.len_bytes() {
+            let (chunk, base) = text.chunk_at(end)
+            let index = chunk.find_byte_in(end - base, chunk.len(), '\n')
+            end = base + index
+            if index < chunk.len() { break }
+        }
+        if end > 0 && end < text.len_bytes() && text.byte_at(end - 1) is .Some('\r') { end - 1 } else { end }
+    }
+
+    /// Return the byte offset after the line terminator, or EOF on the final line.
+    fn next_line(text: view Self, byte: u64) -> u64 {
+        let end = text.line_end(byte)
+        match text.char_at(end) {
+            .Some('\r') => std.num.min(end + 2, text.len_bytes()),
+            .Some('\n') => end + 1,
+            _ => end,
+        }
+    }
+
+    /// Count LF separators before `byte` to obtain its zero-based logical line index.
+    fn line_index(text: view Self, byte: u64) -> u64 {
+        let pos: u64 = 0
+        let count: u64 = 0
+        while pos < byte {
+            let (chunk, base) = text.chunk_at(pos)
+            let end = std.num.min(byte, base + chunk.len())
+            let bytes: [u8] = chunk
+            count += bytes[..end - base].count_byte('\n')
+            pos = end
+        }
+        count
+    }
+
+    /// Return the starting byte offset of a zero-based logical line, clamped to EOF.
+    fn line_offset(text: view Self, line: u64) -> u64 {
+        let pos: u64 = 0
+        for _ in 0..line {
+            let next = text.next_line(pos)
+            if next <= pos { break }
+            pos = next
+        }
+        pos
+    }
+
+    /// Convert a zero-based Unicode scalar index to a byte offset, clamped to EOF.
+    fn scalar_to_byte(text: view Self, scalar: u64) -> u64 {
+        let pos: u64 = 0
+        let remaining = scalar
+        while remaining > 0 && pos < text.len_bytes() {
+            let (chunk, base) = text.chunk_at(pos)
+            while remaining > 0 && pos < base + chunk.len() {
+                pos += std.text.scalar_len(chunk.byte(pos - base))
+                remaining -= 1
+            }
+        }
+        pos
+    }
+
+    /// Count Unicode scalars before an in-bounds UTF-8 byte boundary.
+    fn byte_to_scalar(text: view Self, byte: u64) -> u64 {
+        let pos: u64 = 0
+        let count: u64 = 0
+        while pos < byte {
+            let (chunk, base) = text.chunk_at(pos)
+            let end = std.num.min(byte, base + chunk.len())
+            let prefix: view str = chunk[..end - base]
+            count += prefix.char_count()
+            pos = end
+        }
+        count
+    }
+}
+
+impl TextSource for str {
+    fn len_bytes(text: view str) -> u64 { text.len() }
+
+    fn chunk_at(text: view str, byte: u64) -> (view str, u64) { (text, 0) }
+}
+
+/// Borrow either representation without copying its contents.
+pub fn TextSlice.as_str(slice: TextSlice) -> view str from { slice } {
+    match slice {
+        .Borrowed(text) => text,
+        .Owned(text) => text,
+    }
+}
+
+/// Take ownership, copying only a borrowed slice.
+pub fn TextSlice.into_str(move slice: TextSlice) -> str {
+    match move slice {
+        .Borrowed(text) => text.to_owned(),
+        .Owned(text) => move text,
+    }
+}
+
+priv fn boundary<T: ?Discard + TextSource>(text: view T, byte: u64, forward: bool) -> u64 {
+    let len = text.len_bytes()
+    if forward && byte >= len { return len }
+
+    let pos = byte
+    let stop = if forward { len } else { 0 }
+    let previous: Option<std.text.Decoded> = .None
+    let paired = false
+    while pos != stop {
+        let (chunk, base) = text.chunk_at(if forward { pos } else { pos - 1 })
+        let limit = if forward { base + chunk.len() } else { base }
+        while pos != limit {
+            let offset = if forward { pos - base } else { chunk.char_start_before(pos - base) }
+            let current = chunk.decode_char(offset)
+            if previous is .Some(other) {
+                let (left, right) = if forward { (other, current) } else { (current, other) }
+                if left.c < 128 && right.c < 128 {
+                    if left.c != '\r' || right.c != '\n' { return pos }
+                } else if is_regional_indicator(left.c) && is_regional_indicator(right.c) {
+                    // GB12/13: a third indicator must break, even in a long run.
+                    if paired || !odd_regional_run(text, pos - left.len) { return pos }
+                    paired = true
+                } else if !grapheme_joins(text, pos - left.len, left.c, right.c) {
+                    return pos
+                }
+            }
+            previous = .Some(current)
+            pos = if forward { pos + current.len } else { pos - current.len }
+        }
+    }
+    pos
+}
+
+// Apart from flags, only GB11 and GB9c need more than the adjacent pair.
+// Both end in a mark or joiner followed by a base character.
+priv fn grapheme_joins<T: ?Discard + TextSource>(
+    text: view T, left_start: u64, left: std.text.Char, right: std.text.Char
+) -> bool {
+    if right >= 128 && attaches_to_letter(left) && !attaches_to_letter(right) {
+        if left == 0x200d && single_cluster("👩\u{200d}", right, "") {
+            return has_pictograph(text, left_start)
+        }
+        if single_cluster("क्", right, "") {
+            return has_indic_conjunct(text, left_start, left)
+        }
+    }
+    single_cluster(std.text.from_scalar(left), right, "")
+}
+
+// std.text exposes segmentation but keeps the Unicode property tables private.
+// Test a scalar in a known context. Even the longest sample fits in an inline str.
+priv fn single_cluster(prefix: str, scalar: std.text.Char, suffix: str) -> bool {
+    let sample = ""
+    sample.push(prefix)
+    sample.push_char(scalar)
+    sample.push(suffix)
+    std.text.next_grapheme(sample, 0) == sample.len()
+}
+
+// Only Extend, ZWJ and SpacingMark attach to an ordinary ASCII letter.
+priv fn attaches_to_letter(c: std.text.Char) -> bool {
+    c >= 128 && single_cluster("a", c, "")
+}
+
+priv fn is_regional_indicator(c: std.text.Char) -> bool {
+    c >= 0x1f1e6 && c <= 0x1f1ff
+}
+
+priv fn odd_regional_run<T: ?Discard + TextSource>(text: view T, left_start: u64) -> bool {
+    let odd = true
+    let _ = preceding_base(text, left_start) { c =>
+        if !is_regional_indicator(c) { return false }
+        odd = !odd
+        true
+    }
+    odd
+}
+
+// GB11 requires Extended_Pictographic Extend* before the joiner.
+priv fn has_pictograph<T: ?Discard + TextSource>(text: view T, joiner: u64) -> bool {
+    let base = preceding_base(text, joiner) { c => single_cluster("👩", c, "\u{200d}👩") }
+    base is .Some(c) && single_cluster("", c, "\u{200d}👩")
+}
+
+// GB9c requires a consonant and at least one linker among the intervening marks.
+// std.text alone also joins a bare virama to a following consonant.
+priv fn has_indic_conjunct<T: ?Discard + TextSource>(
+    text: view T, left_start: u64, left: std.text.Char
+) -> bool {
+    let linker = false
+    if !indic_mark(left, mut linker) { return false }
+    let base = preceding_base(text, left_start) { c => indic_mark(c, mut linker) }
+    linker && base is .Some(c) && !attaches_to_letter(c) && single_cluster("क्", c, "")
+}
+
+priv fn indic_mark(c: std.text.Char, mut linker: bool) -> bool {
+    if single_cluster("क", c, "क") {
+        linker = true
+        return true
+    }
+    single_cluster("क्", c, "क")
+}
+
+// Walk backwards one chunk at a time, stopping at the first non-matching scalar.
+priv fn preceding_base<T: ?Discard + TextSource>(
+    text: view T, byte: u64, skip: std.text.Char -> bool
+) -> Option<std.text.Char> {
+    let pos = byte
+    while pos > 0 {
+        let (chunk, base) = text.chunk_at(pos - 1)
+        while pos > base {
+            let offset = chunk.char_start_before(pos - base)
+            let c = chunk.decode_char(offset).c
+            if !skip(c) { return .Some(c) }
+            pos = base + offset
+        }
+    }
+    .None
+}

@@ -1,0 +1,243 @@
+// Block pass and dispatch from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+@derive(Copy)
+priv enum QuoteContinuation { OpenMore, ParseLeaf, Finished(u64) }
+
+priv struct FirstPass {
+    priv tree: Tree
+    priv allocs: Allocations
+    priv options: Options
+    priv begin_list_item: Option<u64>
+    priv last_line_blank: bool
+    priv lookup_table: [bool; 256]
+    priv brace_context_stack: Vec<u8>
+    priv brace_context_next: u64
+}
+
+// Alerts and lazy continuations can rebase the suffix that LineStart scans.
+@derive(Copy)
+priv struct BlockStart {
+    priv offset: u64
+    priv line: LineStart
+}
+
+/// Resolve the block structure and return the tree and its payloads before reset.
+priv fn run_first_pass(source: str, options: Options) -> (Tree, Allocations) {
+    // Rust estimates one arena node per 32 bytes, with room for 128 on short inputs.
+    let capacity = std.num.max(128, source.len() / 32)
+    let pass = FirstPass {
+        tree: tree_with_capacity(capacity), allocs: new_allocations(), options,
+        begin_list_item: .None, last_line_blank: false, lookup_table: special_bytes(options),
+        brace_context_stack: [], brace_context_next: 0
+    }
+    run_blocks(mut pass, source)
+    (move pass.tree, move pass.allocs)
+}
+
+priv fn run_blocks(mut pass: FirstPass, source: str) {
+    let index: u64 = 0
+    while index < source.len() { index = parse_block(mut pass, source, index) }
+    while !pass.tree.spine.is_empty() { pop_block(mut pass, index) }
+}
+
+/// Return the first byte after the block.
+priv fn parse_block(mut pass: FirstPass, source: str, start: u64) -> u64 {
+    let bytes: [u8] = source
+    let block = BlockStart { offset: start, line: LineStart.default() }
+    // Math spans and their brace contexts cannot cross a block boundary.
+    pass.brace_context_stack.clear()
+    pass.brace_context_next = 0
+
+    let depth = scan_containers(mut pass.tree, bytes[start..], mut block.line, true)
+    while pass.tree.spine.len() > depth { pop_block(mut pass, start) }
+    if open_containers(mut pass, source, mut block) is .Some(end) { return end }
+
+    let index = block.offset + block.line.ix
+    if scan_blank_line(bytes[index..]) is .Some(size) {
+        finish_blank_line(mut pass)
+        return index + size
+    }
+    parse_leaf_block(mut pass, source, block)
+}
+
+// Some means the block is finished. None continues dispatch at the updated line.
+priv fn open_containers(
+    mut pass: FirstPass,
+    source: str,
+    mut start: BlockStart
+) -> Option<u64> {
+    let bytes: [u8] = source
+    let suffix = bytes[start.offset..]
+    loop {
+        let save = start.line
+        let indent = scan_space_upto(mut start.line, suffix, CODE_INDENT)
+        if indent >= CODE_INDENT {
+            start.line = save
+            return .None
+        }
+        let marker_start = start.offset + start.line.ix
+        if scan_list_marker_with_indent(mut start.line, suffix, indent) is .Some(marker) {
+            let end = open_list_item(mut pass, source, mut start, marker_start - indent, marker)
+            if end.is_some() { return end }
+        } else if scan_blockquote_marker(mut start.line, suffix) {
+            match open_blockquote(mut pass, source, mut start, marker_start) {
+                .OpenMore => continue,
+                .ParseLeaf => return .None,
+                .Finished(end) => return .Some(end),
+            }
+        } else {
+            start.line = save
+            return .None
+        }
+    }
+}
+
+priv fn open_list_item(
+    mut pass: FirstPass,
+    source: str,
+    mut start: BlockStart,
+    marker_start: u64,
+    marker: (u8, u64, u64)
+) -> Option<u64> {
+    let bytes: [u8] = source
+    let after = start.offset + start.line.ix
+    let (ch, first, indent) = marker
+    continue_list(mut pass, marker_start, ch, first)
+    tree_append(mut pass.tree, Item { start: marker_start, end: after, body: .ListItem(indent) })
+    tree_push(mut pass.tree)
+    if scan_blank_line(bytes[after..]) is .Some(size) {
+        pass.begin_list_item = .Some(after + size)
+        return pass.begin_list_item
+    }
+    if !pass.options.tasks { return .None }
+    let checked = scan_task_list_marker(mut start.line, bytes[start.offset..])?
+    let end = start.offset + start.line.ix
+    let task = Item { start: after, end, body: .TaskListMarker(checked) }
+    if scan_blank_line(bytes[end..]) is .Some(size) {
+        tree_append(mut pass.tree, task)
+        pass.begin_list_item = .Some(end + size)
+        return pass.begin_list_item
+    }
+    scan_all_space(mut start.line, bytes[start.offset..])
+    .Some(parse_paragraph(mut pass, source, start.offset + start.line.ix, .Some(task)))
+}
+
+priv fn open_blockquote(
+    mut pass: FirstPass,
+    source: str,
+    mut start: BlockStart,
+    marker_start: u64
+) -> QuoteContinuation {
+    let bytes: [u8] = source
+    let kind: Option<BlockQuoteKind> = if pass.options.alerts {
+        scan_blockquote_tag(mut start.line, bytes[start.offset..])
+    } else { .None }
+    finish_list(mut pass, start.offset)
+    push_block(mut pass.tree, marker_start, .BlockQuote(kind))
+    if kind.is_none() { return .OpenMore }
+
+    // An alert acts like a paragraph for lazy continuation, even without a prefix.
+    let next = start.offset + start.line.ix
+    let line = LineStart.default()
+    let depth = scan_containers(mut pass.tree, bytes[next..], mut line, false)
+    let current = depth == pass.tree.spine.len()
+    if !scan_space(mut line, bytes[next..], CODE_INDENT)
+        && scan_paragraph_interrupt(mut pass, source, next + line.ix, current) {
+        return .Finished(next)
+    }
+    scan_all_space(mut line, bytes[next..])
+    start = BlockStart { offset: next, line }
+    .ParseLeaf
+}
+
+priv fn finish_blank_line(mut pass: FirstPass) {
+    let parent = peek_up(pass.tree)
+    let body = pass.tree.nodes[parent].item.body
+    if body is .BlockQuote(_) { return }
+    pass.last_line_blank = true
+    // An empty item can no longer nest content or consume its indentation.
+    if body is .ListItem(_) && pass.begin_list_item.is_some() {
+        pass.tree.nodes[parent].item.body = .ListItem(0)
+    }
+}
+
+priv fn parse_leaf_block(mut pass: FirstPass, source: str, start: BlockStart) -> u64 {
+    let bytes: [u8] = source
+    let block = start
+    let remaining = block.line.spaces_remaining
+    let indent = scan_space_upto(mut block.line, bytes[start.offset..], CODE_INDENT)
+    let index = start.offset + block.line.ix
+    if indent == CODE_INDENT {
+        finish_list(mut pass, start.offset)
+        return parse_indented_code_block(mut pass, source, index, block.line.spaces_remaining)
+    }
+    let suffix = bytes[index..]
+    if suffix[0] == '<' {
+        if get_html_end_tag(suffix[1..]) is .Some(tag) {
+            finish_list(mut pass, start.offset)
+            return parse_html_block_type_1_to_5(mut pass, source, index, tag, remaining, indent)
+        }
+        if starts_html_block_type_6(suffix[1..]) || scan_html_type_7(suffix).is_some() {
+            finish_list(mut pass, start.offset)
+            return parse_html_block_type_6_or_7(mut pass, source, index, remaining, indent)
+        }
+    }
+    if scan_hrule(suffix) is .Ok(size) {
+        finish_list(mut pass, start.offset)
+        return parse_hrule(mut pass, size, index)
+    }
+    if scan_atx_heading(suffix) is .Some(level) {
+        finish_list(mut pass, start.offset)
+        return parse_atx_heading(mut pass, source, index, level)
+    }
+    if scan_code_fence(suffix) is .Some((count, fence)) {
+        finish_list(mut pass, start.offset)
+        return parse_fenced_code_block(mut pass, source, index, indent, fence, count)
+    }
+    if parse_leading_definitions(mut pass, source, mut block) is .Some(end) { return end }
+    parse_paragraph(mut pass, source, block.offset + block.line.ix, .None)
+}
+
+priv fn parse_leading_definitions(
+    mut pass: FirstPass,
+    source: str,
+    mut start: BlockStart
+) -> Option<u64> {
+    let bytes: [u8] = source
+    loop {
+        let index = start.offset + start.line.ix
+        let (size, definition) = parse_refdef_total(mut pass, source, index)?
+        insert_definition(mut pass.allocs, source, move definition)
+        let end = index + size
+        if scan_blank_line(bytes[end..]) is .Some(newline) {
+            end += newline
+            if scan_next_line_or_lazy_continuation(mut pass, source, end) is .Some(line) {
+                start = BlockStart { offset: end, line }
+                continue
+            }
+        }
+        finish_list(mut pass, start.offset)
+        return .Some(end)
+    }
+}
+
+/// A reference definition or alert can be continued like a paragraph.
+priv fn scan_next_line_or_lazy_continuation(
+    mut pass: FirstPass,
+    source: str,
+    start: u64
+) -> Option<LineStart> {
+    let bytes: [u8] = source
+    let suffix = bytes[start..]
+    let line = LineStart.default()
+    let depth = scan_containers(mut pass.tree, suffix, mut line, false)
+    let current = depth == pass.tree.spine.len()
+    if !scan_space(mut line, suffix, CODE_INDENT)
+        && scan_paragraph_interrupt(mut pass, source, start + line.ix, current) {
+        return .None
+    }
+    if scan_blank_line(suffix[line.ix..]).is_some() { return .None }
+    scan_all_space(mut line, suffix)
+    .Some(line)
+}

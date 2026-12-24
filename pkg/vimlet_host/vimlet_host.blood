@@ -1,0 +1,233 @@
+// A deliberately small host shared by examples and contract tests, from
+// vimlet/examples/support/mod.rs. Applications keep their own storage,
+// layout, undo and service implementations.
+namespace vimlet_host
+
+pub struct StringHost {
+    pub text: str
+    pub cursor: vimlet.ByteOffset
+    pub selection: Option<vimlet.Selection> = .None
+    pub version: vimlet.DocumentVersion
+    pub opaque: Vec<vimlet.TextRange> = []
+    pub undo_groups: u64 = 0
+    priv history: Vec<Snapshot> = []
+    priv redo: Vec<Snapshot> = []
+    priv transaction: Option<Snapshot> = .None
+    priv line_before: Option<(u64, str)> = .None
+}
+
+pub fn StringHost.new(text: str) -> StringHost {
+    StringHost {
+        text: text.clone(), cursor: offset(0),
+        version: vimlet.DocumentVersion { id: 1, revision: 0 }
+    }
+}
+
+pub fn StringHost.view(host: view StringHost) -> vimlet.DocumentView<str, vimlet.TerminalGeometry> from { host } {
+    vimlet.DocumentView {
+        text: host.text, version: host.version, cursor: host.cursor,
+        selection: host.selection, opaque: .Some(host.opaque.view_of())
+    }
+}
+
+pub fn StringHost.execute(mut host: StringHost, move operation: vimlet.HostOperation) -> vimlet.HostResult {
+    let outcome = if operation.is_current(host.version) {
+        apply_operation(mut host, move operation.kind)
+    } else {
+        vimlet.HostOutcome.Rejected
+    }
+    vimlet.HostResult {
+        operation: operation.id, before: operation.expected, after: host.version,
+        cursor: host.cursor, selection: host.selection, outcome
+    }
+}
+
+pub fn StringHost.drive(
+    mut host: StringHost, mut session: vimlet.Session, mut state: vimlet.EditingState, move step: vimlet.Step
+) -> vimlet.Step {
+    loop (current: vimlet.Step = move step) {
+        match move current {
+            .HostOperation(operation) => {
+                let result = host.execute(move operation)
+                continue(session.resume(mut state, move result, host.view()))
+            }
+            .Replay(input) => continue(session.handle(mut state, move input, host.view())),
+            .Consumed | .AwaitingInput if session.is_playing() => {
+                continue(session.next_macro_input(state, host.version))
+            }
+            .Consumed => return .Consumed,
+            .AwaitingInput => return .AwaitingInput,
+            .Unhandled => return .Unhandled,
+            .Error(error) => return .Error(error),
+        }
+    }
+}
+
+pub fn StringHost.key(
+    mut host: StringHost, mut session: vimlet.Session, mut state: vimlet.EditingState, move key: vimlet.Key
+) -> vimlet.Step {
+    let step = session.handle(mut state, vimlet.Input.key(move key), host.view())
+    host.drive(mut session, mut state, move step)
+}
+
+pub fn StringHost.keys(
+    mut host: StringHost, mut session: vimlet.Session, mut state: vimlet.EditingState, keys: str
+) {
+    for key in move parse_keys(keys) {
+        let result = host.key(mut session, mut state, move key)
+        assert !(result is .Error(_))
+    }
+}
+
+priv struct Snapshot {
+    priv text: str
+    priv cursor: vimlet.ByteOffset
+    priv selection: Option<vimlet.Selection>
+}
+
+priv fn offset(value: u64) -> vimlet.ByteOffset {
+    vimlet.ByteOffset { value }
+}
+
+priv fn snapshot(host: StringHost) -> Snapshot {
+    Snapshot { text: host.text.clone(), cursor: host.cursor, selection: host.selection }
+}
+
+priv fn restore(mut host: StringHost, move saved: Snapshot) {
+    host.cursor = saved.cursor
+    host.selection = saved.selection
+    host.text = move saved.text
+}
+
+priv fn apply_operation(mut host: StringHost, move kind: vimlet.OperationKind) -> vimlet.HostOutcome {
+    match move kind {
+        .Move { cursor, selection } => {
+            host.cursor = cursor
+            host.selection = selection
+            .Applied { edits: [], changed: false }
+        }
+        .Edit { replacements, cursor, selection, transaction } => {
+            apply_edit(mut host, move replacements, cursor, selection, transaction)
+        }
+        .History { command, count } => apply_history(mut host, command, count),
+        .Resolve { request: .Block(selection), .. } => {
+            .Target(vimlet.MotionResolver.from_view(host.view()).block_range(selection))
+        }
+        _ => .Rejected,
+    }
+}
+
+priv fn apply_edit(
+    mut host: StringHost, move replacements: Vec<vimlet.Replacement>, cursor: vimlet.ByteOffset,
+    selection: Option<vimlet.Selection>, transaction: vimlet.Transaction
+) -> vimlet.HostOutcome {
+    if !valid_replacements(host.text, replacements) { return .Rejected }
+    let edits: Vec<vimlet.AppliedEdit> = []
+    let changed = false
+    for replacement in move replacements {
+        let range = replacement.range
+        let removed = host.text[range.start.value..range.end.value].clone()
+        if removed != replacement.text { changed = true }
+        edits.push(vimlet.AppliedEdit { range, removed, inserted: move replacement.text })
+    }
+
+    if transaction is .Begin { host.transaction = .Some(snapshot(host)) }
+    if transaction is .Atomic && changed {
+        let start = snapshot(host)
+        commit(mut host, move start)
+    }
+    if changed { remember_line(mut host) }
+    host.text = edited_text(host.text, edits)
+    host.cursor = offset(std.num.min(cursor.value, host.text.len()))
+    host.selection = selection
+    if transaction is .Atomic | .End {
+        let resolver = vimlet.MotionResolver.from_view(host.view())
+        host.cursor = offset(resolver.normal_cursor(host.cursor.value))
+    }
+    if changed {
+        host.version.revision += 1
+        host.redo.clear()
+    }
+    if transaction is .End | .BreakInsert {
+        if std.mem.take(mut host.transaction) is .Some(start) && start.text != host.text {
+            commit(mut host, move start)
+        }
+    }
+    .Applied { edits, changed }
+}
+
+priv fn valid_replacements(text: str, replacements: [vimlet.Replacement]) -> bool {
+    let previous_end: u64 = 0
+    for replacement in replacements {
+        let start = replacement.range.start.value
+        let end = replacement.range.end.value
+        if previous_end > start || start > end || end > text.len() { return false }
+        if !text.is_char_boundary(start) || !text.is_char_boundary(end) { return false }
+        previous_end = end
+    }
+    true
+}
+
+// The ranges are sorted and disjoint in the original text, so joining their
+// gaps in order gives the same result as replacing from the end in Rust.
+priv fn edited_text(text: str, edits: [vimlet.AppliedEdit]) -> str {
+    let result = ""
+    let at: u64 = 0
+    for edit in edits {
+        result.push(text[at..edit.range.start.value])
+        result.push(edit.inserted)
+        at = edit.range.end.value
+    }
+    result.push(text[at..])
+    result
+}
+
+priv fn remember_line(mut host: StringHost) {
+    let line = vimlet.TextSource.line_start(host.text, host.cursor.value)
+    if host.line_before is .Some(previous) && previous.0 == line { return }
+    let end = vimlet.TextSource.line_end(host.text, line)
+    host.line_before = .Some((line, host.text[line..end].clone()))
+}
+
+priv fn commit(mut host: StringHost, move start: Snapshot) {
+    host.history.push(move start)
+    host.undo_groups += 1
+}
+
+priv fn apply_history(mut host: StringHost, command: vimlet.HistoryCommand, count: u64) -> vimlet.HostOutcome {
+    let before = host.text.clone()
+    match command {
+        .Undo => {
+            for _ in 0..count {
+                let saved = host.history.pop() catch { NotFound { .. } => break }
+                let current = snapshot(host)
+                host.redo.push(move current)
+                restore(mut host, move saved)
+            }
+        }
+        .Redo => {
+            for _ in 0..count {
+                let saved = host.redo.pop() catch { NotFound { .. } => break }
+                let current = snapshot(host)
+                host.history.push(move current)
+                restore(mut host, move saved)
+            }
+        }
+        .UndoLine => undo_line(mut host),
+    }
+    let changed = host.text != before
+    if changed { host.version.revision += 1 }
+    .Applied { edits: [], changed }
+}
+
+priv fn undo_line(mut host: StringHost) {
+    let .Some((start, text)) = std.mem.take(mut host.line_before) else { return }
+    if start > host.text.len() { return }
+    let end = vimlet.TextSource.line_end(host.text, start)
+    let current = host.text[start..end].clone()
+    let saved = snapshot(host)
+    host.history.push(move saved)
+    host.text = "${host.text[..start]}${text}${host.text[end..]}"
+    host.line_before = .Some((start, current))
+    host.cursor = offset(start)
+}

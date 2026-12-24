@@ -1,0 +1,259 @@
+// HTML tags and guarded inline scans from pulldown-cmark/scanners.rs and parse.rs:2175.
+// Keep attribute lookahead so the tag loop need not scan the same whitespace twice.
+namespace cmark
+
+/// Each offset records how far an earlier scan ruled out a closing delimiter.
+@derive(Copy, Default)
+priv struct HtmlScanGuard {
+    priv cdata: u64
+    priv processing: u64
+    priv declaration: u64
+    priv comment: u64
+}
+
+priv struct HtmlBuffer {
+    priv bytes: Vec<u8>
+    priv start: u64
+    priv separator_end: Option<u64> = .None
+}
+
+// Sorted lowercase names that can start a type 6 block.
+priv const HTML_TAGS: [str; 62] = [
+    "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption",
+    "center", "col", "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt",
+    "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset",
+    "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "iframe",
+    "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes", "ol",
+    "optgroup", "option", "p", "param", "search", "section", "summary", "table",
+    "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul",
+]
+
+/// The initial angle bracket has already been consumed.
+priv fn starts_html_block_type_6(data: [u8]) -> bool {
+    let tail = data[scan_ch(data, '/')..]
+    let n = scan_while(tail) { c => is_ascii_alphanumeric(c) }
+    if !is_html_tag(tail[..n]) { return false }
+    n == tail.len() || tail[n] is ' ' | '\t' | '\r' | '\n' | '>' || tail[n..].starts_with(b"/>")
+}
+
+/// Assumes data starts with '<'. Return the offset directly after a standalone tag.
+priv fn scan_html_type_7(data: [u8]) -> Option<u64> {
+    // Block tags cannot contain newlines.
+    let (_, end) = scan_html_block_inner(data, { _ => .None })?
+    let _ = scan_blank_line(data[end..])?
+    .Some(end)
+}
+
+/// Assumes data starts with '<'. Return the HTML and the number of bytes scanned.
+/// An empty buffer means the tag is unchanged. When a tag spans multiple leaves
+/// the buffer holds the tag with the intervening container prefixes removed.
+priv fn scan_html_block_inner(
+    data: [u8],
+    newline: [u8] -> Option<u64>
+) -> Option<(Vec<u8>, u64)> {
+    let buffer = HtmlBuffer { bytes: [], start: 0 }
+    let close_tag_bytes = scan_ch(data[1..], '/')
+    let start = 1 + close_tag_bytes
+    let letters = scan_while(data[start..]) { c => is_ascii_alpha(c) }
+    if letters == 0 { return .None }
+    let i = start + letters
+    i += scan_while(data[i..]) { c => is_ascii_letterdigitdash(c) }
+
+    if close_tag_bytes == 0 {
+        i = scan_html_attributes(data, i, mut buffer, newline)?
+    }
+    i += scan_whitespace_no_nl(data[i..])
+    if close_tag_bytes == 0 { i += scan_ch(data[i..], '/') }
+    if i == data.len() || data[i] != '>' { return .None }
+    i += 1
+    if !buffer.bytes.is_empty() { buffer.bytes.push_bytes(data[buffer.start..i]) }
+    .Some((move buffer.bytes, i))
+}
+
+/// Scan a comment, declaration or CDATA section after '<!'. Return the end offset.
+priv fn scan_inline_html_comment(
+    bytes: [u8],
+    index: u64,
+    mut guard: HtmlScanGuard
+) -> Option<u64> {
+    if index >= bytes.len() { return .None }
+    let i = index + 1
+    match bytes[index] {
+        '-' if i > guard.comment => {
+            if i == bytes.len() || bytes[i] != '-' { return .None }
+            // Include the opener's hyphens in the search to accept <!--> and <!--->.
+            i = index
+            while bytes[i..].find_byte_opt('-') is .Some(offset) {
+                i += offset + 1
+                guard.comment = i
+                if bytes[i..].starts_with(b"->") { return .Some(i + 2) }
+            }
+            .None
+        },
+        '[' if bytes[i..].starts_with(b"CDATA[") && i > guard.cdata => {
+            i += b"CDATA[".len()
+            i = bytes.find_byte(i, bytes.len(), ']')
+            // Rust tests just the first run, and accepts even a single bracket.
+            let brackets = scan_ch_repeat(bytes[i..], ']')
+            i += brackets
+            if brackets == 0 || i == bytes.len() || bytes[i] != '>' {
+                guard.cdata = i
+                return .None
+            }
+            .Some(i + 1)
+        },
+        c if is_ascii_alpha(c) && i > guard.declaration => {
+            i = bytes.find_byte(i, bytes.len(), '>')
+            if i == bytes.len() {
+                guard.declaration = i
+                return .None
+            }
+            .Some(i + 1)
+        },
+        _ => .None,
+    }
+}
+
+/// Start after the processing instruction opener and return the next byte offset.
+priv fn scan_inline_html_processing(
+    bytes: [u8],
+    index: u64,
+    mut guard: HtmlScanGuard
+) -> Option<u64> {
+    if index <= guard.processing { return .None }
+    let i = index
+    while bytes[i..].find_byte_opt('?') is .Some(offset) {
+        i += offset + 1
+        if i < bytes.len() && bytes[i] == '>' { return .Some(i + 1) }
+    }
+    // A miss leaves i after the last question mark, including the opener's.
+    guard.processing = i
+    .None
+}
+
+priv fn is_html_tag(tag: [u8]) -> bool {
+    let tags: [str] = HTML_TAGS
+    let found = try tags.binary_search_by { probe => compare_html_tag(probe, tag) }
+    found.is_ok()
+}
+
+priv fn compare_html_tag(probe: str, tag: [u8]) -> Ordering {
+    for i in 0..std.num.min(probe.len(), tag.len()) {
+        // The probes are lowercase and the input contains only ASCII letters and digits.
+        let folded = tag[i] | 0x20
+        if probe.byte(i) != folded { return probe.byte(i).cmp(folded) }
+    }
+    probe.len().cmp(tag.len())
+}
+
+priv fn scan_html_attributes(
+    data: [u8],
+    index: u64,
+    mut buffer: HtmlBuffer,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    let i = index
+    loop {
+        let previous = i
+        let separator = buffer.separator_end.take()
+        i = separator ?? scan_whitespace_with_newline_handler(data, i, mut buffer, newline)?
+        if i == data.len() { return .None }
+        if data[i] is '/' | '>' { return .Some(i) }
+        // Each attribute must be preceded by whitespace.
+        if previous == i { return .None }
+        i = scan_attribute(data, i, mut buffer, newline)?
+    }
+}
+
+/// Return the offset after the attribute. buffer.start marks the next bytes to copy.
+priv fn scan_attribute(
+    data: [u8],
+    index: u64,
+    mut buffer: HtmlBuffer,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    let after_name = index + scan_attribute_name(data[index..])?
+    let i = scan_whitespace_with_newline_handler(data, after_name, mut buffer, newline)?
+    if i == data.len() || data[i] != '=' {
+        // Leave the whitespace for the next attribute, including any prefix skips.
+        buffer.separator_end = .Some(i)
+        return .Some(after_name)
+    }
+    i = scan_whitespace_with_newline_handler(data, i + 1, mut buffer, newline)?
+    scan_attribute_value(data, i, mut buffer, newline)
+}
+
+/// Return bytes scanned.
+priv fn scan_attribute_name(data: [u8]) -> Option<u64> {
+    if data.is_empty() || !(is_ascii_alpha(data[0]) || data[0] is '_' | ':') { return .None }
+    let tail = scan_while(data[1..]) { c => is_ascii_letterdigitdash(c) || c is '_' | '.' | ':' }
+    .Some(1 + tail)
+}
+
+/// Before skipping a prefix, append preceding bytes to the buffer.
+priv fn scan_whitespace_with_newline_handler(
+    data: [u8],
+    index: u64,
+    mut buffer: HtmlBuffer,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    scan_whitespace_with_newline_handler_without_buffer(data, index) { rest =>
+        let skipped = newline(rest)?
+        if skipped > 0 { skip_html_prefix(data, data.len() - rest.len(), skipped, mut buffer) }
+        .Some(skipped)
+    }
+}
+
+/// Scan whitespace and possible newlines without copying skipped bytes.
+priv fn scan_whitespace_with_newline_handler_without_buffer(
+    data: [u8],
+    index: u64,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    let i = index
+    while i < data.len() && is_ascii_whitespace(data[i]) {
+        if scan_eol(data[i..]) is .Some(length) {
+            i += length
+            i += newline(data[i..])?
+        } else {
+            i += 1
+        }
+    }
+    .Some(i)
+}
+
+/// Return the offset after the value.
+priv fn scan_attribute_value(
+    data: [u8],
+    index: u64,
+    mut buffer: HtmlBuffer,
+    newline: [u8] -> Option<u64>
+) -> Option<u64> {
+    if index == data.len() { return .None }
+    let quote = data[index]
+    if !(quote is '"' | '\'') {
+        let count = scan_attr_value_chars(data[index..])
+        if count == 0 { return .None }
+        return .Some(index + count)
+    }
+
+    let i = index + 1
+    while i < data.len() {
+        if data[i] == quote { return .Some(i + 1) }
+        if scan_eol(data[i..]) is .Some(length) {
+            i += length
+            let skipped = newline(data[i..])?
+            if skipped > 0 { skip_html_prefix(data, i, skipped, mut buffer) }
+            i += skipped
+        } else {
+            i += 1
+        }
+    }
+    .None
+}
+
+priv fn skip_html_prefix(data: [u8], index: u64, skipped: u64, mut buffer: HtmlBuffer) {
+    assert skipped <= data.len() - index
+    buffer.bytes.push_bytes(data[buffer.start..index])
+    buffer.start = index + skipped
+}

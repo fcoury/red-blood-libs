@@ -1,0 +1,94 @@
+// Cached code and math closers from pulldown-cmark/parse.rs. A head index replaces pop_front.
+namespace cmark
+
+priv struct DelimiterQueue<T> {
+    priv entries: Vec<T>
+    priv head: u64
+}
+
+priv struct CodeDelims {
+    priv inner: Map<u64, DelimiterQueue<u64>>
+    priv seen_first: bool
+}
+
+@derive(Copy)
+priv struct MathDelimiter {
+    priv node: u64
+    priv can_close: bool
+    priv display: bool
+}
+
+priv struct MathDelims {
+    priv inner: Map<u8, DelimiterQueue<MathDelimiter>>
+}
+
+priv fn insert_code_delim(mut delims: CodeDelims, count: u64, node: u64) {
+    // The first mismatched run will itself be an opener.
+    if !delims.seen_first {
+        delims.seen_first = true
+        return
+    }
+    let index = delims.inner.ensure(count, DelimiterQueue { entries: [], head: 0 })
+    delims.inner.with_value_mut(index) { queue => queue.entries.push(node) }
+}
+
+priv fn find_code_delim(mut delims: CodeDelims, open: u64, count: u64) -> u64 {
+    let .Some(index) = delims.inner.index_of_opt(count) else { return 0 }
+    let closer: u64 = 0
+    delims.inner.with_value_mut(index) { queue =>
+        while queue.head < queue.entries.len() {
+            let node = queue.entries[queue.head]
+            queue.head += 1
+            if node > open {
+                closer = node
+                break
+            }
+        }
+    }
+    closer
+}
+
+priv fn clear_code_delims(mut delims: CodeDelims) {
+    delims.inner.clear()
+    delims.seen_first = false
+}
+
+priv fn insert_math_delim(mut delims: MathDelims, context: u8, entry: MathDelimiter) {
+    let index = delims.inner.ensure(context, DelimiterQueue { entries: [], head: 0 })
+    delims.inner.with_value_mut(index) { queue => queue.entries.push(entry) }
+}
+
+priv fn find_math_delim(
+    mut delims: MathDelims,
+    tree: Tree,
+    open: u64,
+    display: bool,
+    context: u8
+) -> u64 {
+    let .Some(index) = delims.inner.index_of_opt(context) else { return 0 }
+    let closer: u64 = 0
+    delims.inner.with_value_mut(index) { queue =>
+        while queue.head < queue.entries.len() {
+            let entry = queue.entries[queue.head]
+            let node = entry.node
+            if node <= open || (display && tree.nodes[open].next == node) {
+                queue.head += 1
+                continue
+            }
+            let can_close = entry.can_close && tree.nodes[open].item.end != tree.nodes[node].item.start
+            if (!display && can_close) || (display && entry.display) {
+                closer = node
+                queue.head += 1
+            } else {
+                // Keep this delimiter as a tombstone, including the updated flag.
+                queue.entries[queue.head].can_close = can_close
+            }
+            break
+        }
+    }
+    closer
+}
+
+priv fn clear_math_delims(mut delims: MathDelims) {
+    delims.inner.clear()
+}

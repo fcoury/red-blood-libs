@@ -1,0 +1,15 @@
+Package {
+    name: "langpack"
+    deps: [Dep { name: "regex", source: .Blood }, Dep { name: "unicode" }]
+    caps: []
+    test_caps: [.Env, .Fs, .Process, .Stdio]
+    ffi: Ffi {
+        symbols: ["lp_*"]
+        common: Link {
+            c_sources: ["c/runtime.c", "c/load.c", "c/parse.c", "c/query.c"]
+            include_dirs: ["c", "vendor/tree-sitter/include", "vendor/tree-sitter/src"]
+            c_flags: ["-O3", "-std=gnu11"]
+        }
+        linux: Link { libs: ["dl"] }
+    }
+}

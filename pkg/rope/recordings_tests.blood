@@ -1,0 +1,152 @@
+/// Repeats random edits and compares every answer with Ropey's.
+/// `tools/recorder/record-rope` wrote fixtures/edits.jsonl. Run the tests from the project's root.
+namespace rope
+
+@derive(std.Json)
+priv struct Recording {
+    priv name: str
+    priv text: str
+    priv steps: Vec<Step>
+    priv after: str
+}
+
+@derive(std.Json)
+priv struct Step {
+    priv edit: Edit
+    priv answers: Answers
+}
+
+/// Removes the characters `at..end`, then inserts the text there.
+@derive(std.Json)
+priv struct Edit {
+    priv at: u64
+    priv end: u64
+    priv text: str
+}
+
+/// The lengths are in bytes, characters, lines and UTF-16 units. A list of numbers begins with the position asked for.
+@derive(std.Json)
+priv struct Answers {
+    priv lengths: Vec<u64>
+    priv bytes: Vec<Vec<u64>>
+    priv chars: Vec<Vec<Option<u64>>>
+    priv lines: Vec<LineAnswer>
+    priv utf16: Vec<Vec<u64>>
+    priv slices: Vec<SliceAnswer>
+}
+
+@derive(std.Json)
+priv struct LineAnswer {
+    priv line: u64
+    priv char: u64
+    priv byte: u64
+    priv text: Option<str>
+}
+
+/// What a slice says about itself, all counted from its own start.
+@derive(std.Json)
+priv struct SliceAnswer {
+    priv start: u64
+    priv end: u64
+    priv text: str
+    priv lengths: Vec<u64>
+    priv at: u64
+    priv byte: u64
+    priv line_of: u64
+    priv utf16: u64
+    priv line: u64
+    priv line_start: u64
+    priv line_text: Option<str>
+    priv backward: str
+}
+
+test "3,200 random edits give the same answers as Ropey" {
+    provide { std.sys.Host } {
+        let ran: u64 = 0
+        for line in std.sys.Fs.read_text("pkg/rope/fixtures/edits.jsonl")?.lines() {
+            let recording = std.json.decode<Recording>(line)?
+            let rope = Rope.from_str(recording.text)
+            for step in recording.steps {
+                apply(mut rope, step.edit)
+                check_lengths(rope, step.answers)
+                check_positions(rope, step.answers)
+                check_lines(rope, step.answers.lines)
+                for slice in step.answers.slices { check_slice(rope, slice) }
+                ran += 1
+            }
+            assert rope.to_str() == recording.after
+            assert rope.eq_str(recording.after)
+            assert rope == Rope.from_str(recording.after)
+        }
+        assert ran == 3200
+    }
+}
+
+priv fn apply(mut rope: Rope, edit: Edit) {
+    if edit.end > edit.at { rope.remove(edit.at, edit.end) }
+    if !edit.text.is_empty() { rope.insert(edit.at, edit.text) }
+}
+
+priv fn check_lengths(rope: Rope, answers: Answers) {
+    assert rope.len_bytes() == answers.lengths[0]
+    assert rope.len_chars() == answers.lengths[1]
+    assert rope.len_lines() == answers.lengths[2]
+    assert rope.len_utf16_cu() == answers.lengths[3]
+}
+
+priv fn check_positions(rope: Rope, answers: Answers) {
+    for answer in answers.bytes {
+        assert rope.byte_to_char(answer[0]) == answer[1]
+        assert rope.byte_to_line(answer[0]) == answer[2]
+    }
+    for answer in answers.chars {
+        let at = answer[0] ?? 0
+        assert answer[1] == .Some(rope.char_to_byte(at))
+        assert answer[2] == .Some(rope.char_to_line(at))
+        assert answer[3] == .Some(rope.char_to_utf16_cu(at))
+        assert scalar(rope.get_char(at)) == answer[4]
+    }
+    for answer in answers.utf16 {
+        assert rope.utf16_cu_to_char(answer[0]) == answer[1]
+    }
+}
+
+priv fn check_lines(rope: Rope, lines: Vec<LineAnswer>) {
+    for answer in lines {
+        assert rope.line_to_char(answer.line) == answer.char
+        assert rope.line_to_byte(answer.line) == answer.byte
+        assert owned(rope.get_line(answer.line)) == answer.text
+    }
+}
+
+priv fn check_slice(rope: Rope, answer: SliceAnswer) {
+    let slice = rope.slice(answer.start, answer.end)
+    assert slice.to_str() == answer.text
+    assert slice.len_bytes() == answer.lengths[0]
+    assert slice.len_chars() == answer.lengths[1]
+    assert slice.len_lines() == answer.lengths[2]
+    assert slice.len_utf16_cu() == answer.lengths[3]
+    assert slice.char_to_byte(answer.at) == answer.byte
+    assert slice.char_to_line(answer.at) == answer.line_of
+    assert slice.char_to_utf16_cu(answer.at) == answer.utf16
+    assert slice.line_to_char(answer.line) == answer.line_start
+    assert owned(slice.get_line(answer.line)) == answer.line_text
+
+    let backward = ""
+    let cursor = slice.chars_at(answer.at).reversed()
+    for _ in 0..5 {
+        if cursor.next() is .Some(c) { std.text.push_char(mut backward, c) }
+    }
+    assert backward == answer.backward
+}
+
+priv fn scalar(c: Option<std.text.Char>) -> Option<u64> {
+    let .Some(found) = c else { return .None }
+    let value: u32 = found
+    .Some(value.to_u64())
+}
+
+priv fn owned(slice: Option<Slice>) -> Option<str> {
+    let .Some(found) = slice else { return .None }
+    .Some(found.to_str())
+}

@@ -1,0 +1,70 @@
+// Line breaks and edge cases from third_party/textwrap/wrap.rs and core.rs.
+namespace wrap
+
+test "optimal fit balances gaps before the last line" {
+    let text = "To be, or not to be: that is the question"
+    assert lines(text, Options { width: 10, algorithm: .FirstFit }) == [
+        "To be, or", "not to be:", "that is", "the", "question"
+    ]
+    assert lines(text, Options { width: 10 }) == [
+        "To be,", "or not to", "be: that", "is the", "question"
+    ]
+}
+
+test "optimal fit keeps the earlier start on ties and penalizes short final words" {
+    let options = Options { width: 5 }
+    assert lines("aaa b ccc ddddd", options) == ["aaa", "b ccc", "ddddd"]
+    assert lines("aa aa a", options) == ["aa", "aa a"]
+}
+
+test "optimal fit can prefer a one-cell overflow to a large gap" {
+    let text = "short 12345678901234567890123456789012345678901234567890"
+    assert lines(text, Options { width: 55 }) == [text]
+}
+
+test "a zero width still consumes characters" {
+    assert lines("foo bar", Options { width: 0 }) == ["f", "o", "o", "b", "a", "r"]
+    assert lines("界a", Options { width: 0, algorithm: .FirstFit }) == ["界", "a"]
+    assert lines("foo bar", Options { width: std.u64.MAX }) == ["foo bar"]
+}
+
+test "only ASCII spaces and line feeds are removed at line ends" {
+    assert lines("a  \r\n  \nb\t  \n", Options { width: 20 }) == ["a  \r", "", "b\t", ""]
+    assert lines("  foo bar", Options { width: 4 }) == ["", "foo", "bar"]
+}
+
+test "a first indent may take the entire first line" {
+    let options = Options { width: 5, first_indent: "-->" }
+    assert lines("", options) == ["-->"]
+    assert lines("foobarbaz", options) == ["-->", "fooba", "rbaz"]
+}
+
+test "an explicit newline restarts widths but keeps the later indent" {
+    let options = Options { width: 5, later_indent: "> ", algorithm: .FirstFit }
+    assert lines("x\naa bb\n", options) == ["x", "> aa bb", ""]
+}
+
+test "only hyphens between alphanumeric characters split words" {
+    let options = Options { width: 4, break_words: false }
+    assert lines("foo--bar", options) == ["foo--bar"]
+    assert lines("éé-123", options) == ["éé-", "123"]
+    assert lines("foo-bar-baz", options) == ["foo-", "bar-", "baz"]
+    // A final hyphen suppresses even the preceding break after the space.
+    assert lines("foo bar-", options) == ["foo bar-"]
+}
+
+test "ANSI sequences stay in the original text at word boundaries" {
+    let green = "\x1b[0m\x1b[32mHello\x1b[0m"
+    let blue = "\x1b[0m\x1b[34mWorld!\x1b[0m"
+    assert lines("$green $blue", Options { width: 6 }) == [green, blue]
+    let link = "\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x07"
+    assert display_width(link) == 4
+    assert lines("a $link", Options { width: 4 }) == ["a", link]
+    assert lines("\x1b[0m", Options { width: 1 }) == ["\x1b[0m"]
+}
+
+test "an escape stays intact when splitting an oversized word" {
+    assert lines("ab\x1b[31mcd", Options { width: 2 }) == ["ab\x1b[31m", "cd"]
+    assert display_width("a\x1béb") == 2
+    assert display_width("a\x1b]unterminated") == 1
+}

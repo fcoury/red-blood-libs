@@ -1,0 +1,98 @@
+// Compare the keys for red/src/config.rs with the names written and read by std.Json.
+namespace fields
+
+@derive(Copy, std.Json, fields.Fields)
+@std.Json(rename_all: "camelCase")
+priv struct NamedSettings {
+    /// How long to wait.
+    @std.Json(rename: "delay-ms", alias: "timeout")
+    priv wait_time: u64
+    priv show_matches: bool
+}
+
+test "rename overrides rename_all and the alias follows the canonical name" {
+    let entries = list<NamedSettings>()
+    assert [e.path.clone() for e in entries] == ["delay-ms", "timeout", "showMatches"]
+    assert entries[0].description == "How long to wait."
+    assert entries[1].description == entries[0].description
+    let settings = std.json.decode<NamedSettings>(r#"{"timeout":10,"showMatches":true}"#)?
+    assert std.json.encode(settings) == r#"{"delay-ms":10,"showMatches":true}"#
+}
+
+@derive(fields.Fields)
+priv struct Overrides {
+    @std.Json(rename: "per-mode", alias: "modes")
+    priv settings: Option<Map<str, Option<Map<str, NamedSettings>>>>
+    priv history: Option<Vec<Map<str, NamedSettings>>>
+}
+
+test "each spelling of a table includes its map keys and nested settings" {
+    let entries = list<Overrides>()
+    assert [e.path.clone() for e in entries] == [
+        "per-mode", "per-mode.*", "per-mode.*.*",
+        "per-mode.*.*.delay-ms", "per-mode.*.*.timeout", "per-mode.*.*.showMatches",
+        "modes", "modes.*", "modes.*.*",
+        "modes.*.*.delay-ms", "modes.*.*.timeout", "modes.*.*.showMatches",
+        "history"
+    ]
+}
+
+@derive(Copy, std.Json, fields.Fields)
+priv struct Display {
+    @std.Json(rename_all: "kebab-case")
+    priv show_tabs: bool
+    priv line_numbers: bool
+}
+
+@derive(std.Json, fields.Fields)
+@std.Json(transparent)
+priv struct Theme {
+    priv value: str
+}
+
+@derive(std.Json, fields.Fields)
+priv struct Preferences {
+    @std.Json(flatten)
+    priv display: Display
+    priv theme: Theme
+}
+
+test "flattened and transparent settings omit the wrapper key" {
+    let entries = list<Preferences>()
+    assert [e.path.clone() for e in entries] == ["show-tabs", "line-numbers", "theme"]
+    let settings = Preferences {
+        display: Display { show_tabs: true, line_numbers: false },
+        theme: Theme { value: "dark" }
+    }
+    assert std.json.encode(settings) == r#"{"show-tabs":true,"line-numbers":false,"theme":"dark"}"#
+}
+
+@derive(fields.Fields)
+@std.Json(transparent)
+priv struct Profiles {
+    priv by_name: Map<str, Option<Display>>
+}
+
+@derive(fields.Fields)
+priv struct Editor {
+    @std.Json(rename: "per-profile")
+    priv profiles: Profiles
+}
+
+test "a transparent map keeps the renamed parent and adds a wildcard" {
+    let entries = list<Editor>()
+    assert [entry.path.clone() for entry in entries] == [
+        "per-profile", "per-profile.*", "per-profile.*.show-tabs", "per-profile.*.line-numbers"
+    ]
+}
+
+test "JSON case rules keep acronyms together and preserve separators for simple folding" {
+    let name = "HTTPServer_MaxIdle"
+    assert apply_case(name, "snake_case") == "http_server_max_idle"
+    assert apply_case(name, "SCREAMING_SNAKE_CASE") == "HTTP_SERVER_MAX_IDLE"
+    assert apply_case(name, "kebab-case") == "http-server-max-idle"
+    assert apply_case(name, "camelCase") == "httpServerMaxIdle"
+    assert apply_case(name, "PascalCase") == "HttpServerMaxIdle"
+    assert apply_case(name, "UPPERCASE") == "HTTPSERVER_MAXIDLE"
+    assert apply_case(name, "lowercase") == "httpserver_maxidle"
+}

@@ -1,0 +1,93 @@
+// Leaf replacement, links and slot reuse for ropey/src/tree/node.rs.
+// Slots stay stable when a branch moves, so sibling links need no parent pointers.
+namespace rope
+
+priv fn store_block(mut tree: Tree, index: u64, move value: str) {
+    tree.blocks[index].bytes = value.len()
+    match tree.blocks[index].storage {
+        .Edited(slot) => tree.spare = std.mem.replace(mut tree.edited[slot], move value),
+        .Original(_) => {
+            if (try tree.free_strings.pop()).ok() is .Some(slot) {
+                tree.blocks[index].storage = .Edited(slot)
+                tree.edited[slot] = move value
+            } else {
+                tree.blocks[index].storage = .Edited(tree.edited.len())
+                tree.edited.push(move value)
+            }
+        },
+    }
+}
+
+priv fn insert_after(mut tree: Tree, left: u64) -> u64 {
+    let next = tree.blocks[left].next
+    let block = Block { storage: .Original(0), bytes: 0, previous: .Some(left), next }
+    let index = tree.free_blocks.pop() ?? tree.blocks.len()
+    if index == tree.blocks.len() { tree.blocks.push(block) } else { tree.blocks[index] = block }
+    tree.blocks[left].next = .Some(index)
+    if next is .Some(right) { tree.blocks[right].previous = .Some(index) }
+    index
+}
+
+priv fn drop_block(mut tree: Tree, at: u64, index: u64) {
+    let block = tree.blocks[index]
+    if block.previous is .Some(left) { tree.blocks[left].next = block.next }
+    if block.next is .Some(right) { tree.blocks[right].previous = block.previous }
+    if block.storage is .Edited(slot) {
+        tree.spare = std.mem.replace(mut tree.edited[slot], move "")
+        tree.free_strings.push(slot)
+    }
+    tree.free_blocks.push(index)
+    replace_leaf(mut tree, at, .Remove)
+}
+
+priv fn write_block(mut tree: Tree, index: u64, text: str) -> Child {
+    store_block(mut tree, index, text.clone())
+    Child { index, counts: measure(text) }
+}
+
+// Two full blocks joined at an illegal boundary may need three leaves.
+// Split again if rounding the midpoint left made the right half too big.
+priv fn repartition(mut tree: Tree, at: u64, index: u64, text: str) {
+    if text.len() <= MAX_BLOCK_BYTES {
+        let child = write_block(mut tree, index, text)
+        replace_leaf(mut tree, at, .One(child))
+        return
+    }
+    let cut = block_boundary(text, text.len() / 2)
+    let other = insert_after(mut tree, index)
+    let left = write_block(mut tree, index, text[..cut])
+    let right = write_block(mut tree, other, text[cut..])
+    replace_leaf(mut tree, at, .Two(left, right))
+    if right.counts.bytes > MAX_BLOCK_BYTES {
+        repartition(mut tree, at + left.counts.chars, other, text[cut..])
+    }
+}
+
+// Only the two sides of the edit can have become sparse or formed a
+// terminator across blocks. Joining first also works across branch boundaries.
+priv fn repair(mut tree: Tree, at: u64) {
+    let found = seek(tree, at, .Char)
+    let index = found.block.index
+    let block = tree.blocks[index]
+    let sparse = block.bytes < MIN_BLOCK_BYTES
+    if block.previous is .Some(previous) {
+        if sparse || tree.blocks[previous].bytes < MIN_BLOCK_BYTES
+            || joins_pair(contents(tree, previous), contents(tree, index)) {
+            let left = seek(tree, found.before.chars - 1, .Char)
+            join_blocks(mut tree, left, index)
+            return
+        }
+    }
+    if block.next is .Some(next) {
+        if sparse || joins_pair(contents(tree, index), contents(tree, next)) {
+            join_blocks(mut tree, found, next)
+        }
+    }
+}
+
+priv fn join_blocks(mut tree: Tree, left: Found, right: u64) {
+    let joined = contents(tree, left.block.index).to_owned()
+    joined.push(contents(tree, right))
+    drop_block(mut tree, left.before.chars + left.block.counts.chars, right)
+    repartition(mut tree, left.before.chars, left.block.index, joined)
+}

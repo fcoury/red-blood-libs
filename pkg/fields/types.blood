@@ -1,0 +1,117 @@
+// Types used for settings in red/src/config.rs and the paths they contribute.
+namespace fields
+
+@derive(Copy)
+priv struct FieldPath {
+    priv wildcards: u64 = 0
+    priv table: Option<std.meta.Ty> = .None
+}
+
+@derive(Copy)
+priv enum FieldKind {
+    Leaf
+    Optional(std.meta.Ty)
+    Map(std.meta.Ty)
+    Table
+}
+
+// An option keeps its name and a map adds one wildcard per key level.
+// Resolve the type once, even if the field has several spellings.
+priv fn field_path(
+    schema: std.meta.Schema,
+    field: std.meta.Field
+) -> FieldPath fails { std.meta.Refused } {
+    let path = FieldPath {}
+    let ty = field.ty
+    let kind = field_kind(schema, ty, field.name)?
+    if std.meta.attr_bool(field.attrs, "flatten")? && !(kind is .Table) {
+        fail std.meta.Refused { field: field.name.clone(), reason: "flatten requires a struct field" }
+    }
+    loop {
+        match kind {
+            .Leaf => return path,
+            .Table => return FieldPath { table: .Some(ty), ..path },
+            .Optional(item) => ty = item,
+            .Map(value) => {
+                path.wildcards += 1
+                ty = value
+            }
+        }
+        kind = field_kind(schema, ty, field.name)?
+    }
+}
+
+priv fn field_kind(
+    schema: std.meta.Schema,
+    ty: std.meta.Ty,
+    field: str
+) -> FieldKind fails { std.meta.Refused } {
+    match std.meta.ty_node(schema, ty) {
+        .Bool | .Scalar(_) | .Str => return .Leaf,
+        .Named { def, args } => {
+            let info = std.meta.def_info(schema, def)
+            let path = if info.generic_path.is_empty() { info.path } else { info.generic_path }
+            let params = if info.generic_path.is_empty() { args } else { info.type_args }
+            if path == "std.Option" { return .Optional(params[0]) }
+            if path == "std.Vec" { return .Leaf }
+            if path == "std.Map" {
+                if !std.meta.is_str(schema, params[0]) {
+                    fail std.meta.Refused { field: field.clone(), reason: "settings maps need str keys" }
+                }
+                return .Map(params[1])
+            }
+            if info.shape is .Refined(_) { return .Leaf }
+            if info.shape is .Enum { variants, .. } {
+                for variant in variants {
+                    if !variant.fields.is_empty() {
+                        fail std.meta.Refused { field: field.clone(), reason: "expected a unit enum" }
+                    }
+                }
+                return .Leaf
+            }
+            if std.meta.has_impl(schema, ty) { return .Table }
+            fail std.meta.Refused { field: field.clone(), reason: "derive fields.Fields on ${info.name}" }
+        }
+        _ => fail std.meta.Refused { field: field.clone(), reason: "unsupported settings type" }
+    }
+}
+
+// A recursive type can hide behind a container or a second table. Check each
+// reachable type once, including list elements even though they have no paths.
+priv fn reaches_target(
+    schema: std.meta.Schema,
+    ty: std.meta.Ty,
+    mut visited: Vec<bool>
+) -> bool {
+    let pending: Vec<std.meta.Ty> = [ty]
+    while (try pending.pop()).ok() is .Some(current) {
+        if visited[current.id] { continue }
+        visited[current.id] = true
+        match std.meta.ty_node(schema, current) {
+            .Named { def, args } => {
+                if def.id == schema.target.id { return true }
+                if args.is_empty() {
+                    push_members(mut pending, std.meta.def_info(schema, def))
+                } else {
+                    pending.append_copy(args)
+                }
+            }
+            .Tuple(items) => pending.append_copy(items),
+            .Array { elem, .. } | .Buf(elem) | .Slice(elem) => pending.push(elem),
+            _ => ()
+        }
+    }
+    false
+}
+
+priv fn push_members(mut pending: Vec<std.meta.Ty>, info: std.meta.DefInfo) {
+    if !info.type_args.is_empty() {
+        pending.append_copy(info.type_args)
+    } else if info.shape is .Struct { fields, .. } {
+        for field in fields { pending.push(field.ty) }
+    } else if info.shape is .Enum { variants, .. } {
+        for variant in variants {
+            for field in variant.fields { pending.push(field.ty) }
+        }
+    }
+}

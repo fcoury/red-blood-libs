@@ -1,0 +1,83 @@
+// Project inclusive cursor pairs onto display cells of logical rows.
+// From vimlet/src/motion/block.rs.
+namespace vimlet
+
+/// Return the half-open display columns of the inclusive rectangle.
+///
+/// Both endpoint graphemes contribute their full width. A cursor at line end spans one cell.
+pub fn MotionResolver.block_columns<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, selection: Selection
+) -> std.Range {
+    let (a, end_a) = column_span(resolver, selection.anchor.value)
+    let (b, end_b) = column_span(resolver, selection.cursor.value)
+    std.iter.range(std.num.min(a, b), std.num.max(end_a, end_b) + 1)
+}
+
+/// Resolve a rectangular selection into one half-open UTF-8 byte range per logical line.
+///
+/// A partially covered grapheme is included in its row. A row ending at or before the left
+/// edge contributes an empty range at its end, so no operation can consume its newline.
+pub fn MotionResolver.block_range<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, selection: Selection
+) -> ResolvedRange {
+    let columns = resolver.block_columns(selection)
+    let line = resolver.text.line_start(std.num.min(selection.anchor.value, selection.cursor.value))
+    let last = resolver.text.line_start(std.num.max(selection.anchor.value, selection.cursor.value))
+    let ranges: Vec<TextRange> = []
+    loop {
+        let end = resolver.text.line_end(line)
+        let start = std.num.min(at_visual_column(resolver, line, columns.cur), end)
+        let to = at_visual_column(resolver, line, columns.end - 1)
+        ranges.push(TextRange.new(start, std.num.min(resolver.next(to), end)))
+        if line == last { break }
+        line = resolver.text.next_line(line)
+    }
+    ResolvedRange { ranges: move ranges, shape: .Block(columns.end - columns.cur) }
+}
+
+priv struct BlockRow {
+    priv selected: str
+    priv before: u64
+    priv after: u64
+    priv cells: u64
+    priv short: bool
+}
+
+priv fn block_row<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, range: TextRange, columns: std.Range
+) -> BlockRow {
+    let start = resolver.column(range.start.value)
+    let column = start
+    let selected = ""
+    let pos = range.start.value
+    while pos < range.end.value {
+        let next = std.num.min(resolver.next(pos), range.end.value)
+        let text = resolver.text.slice(pos, next)
+        let end = column + display_width(resolver.geometry, text.as_str(), column)
+        if (column >= columns.cur && end <= columns.end) || span(resolver, pos).is_some() {
+            selected.push(text.as_str())
+        } else {
+            selected.push_pad_end("", block_overlap(column, end, columns), std.text.Char(' '))
+        }
+        column = end
+        pos = next
+    }
+
+    // A row strictly shorter than the starting column yanks as virtual spaces.
+    let short = range.is_empty() && start < columns.cur
+    if short { selected = " ".repeat(columns.end.saturating_sub(columns.cur)) }
+    let atomic = resolver.opaque is .Some(spans) && spans.any({ item =>
+        item.start < range.end && range.start < item.end
+    })
+    BlockRow {
+        selected: move selected,
+        before: if atomic || range.is_empty() { 0 } else { columns.cur.saturating_sub(start) },
+        after: if atomic { 0 } else { column.saturating_sub(columns.end) },
+        cells: block_overlap(start, column, columns),
+        short
+    }
+}
+
+priv fn block_overlap(start: u64, end: u64, columns: std.Range) -> u64 {
+    std.num.min(end, columns.end).saturating_sub(std.num.max(start, columns.cur))
+}

@@ -1,0 +1,82 @@
+// Preorder trees and winning references from pulldown-cmark/firstpass.rs.
+// Row shapes follow tools/recorder/cmark/record.rs, before any inline edits.
+namespace cmark
+
+test "first pass matches all recorded blocks and definitions" {
+    provide { std.sys.Host } {
+        check_recordings("blocks and definitions", compare_blocks)?
+    }
+}
+
+priv fn compare_blocks(recording: Recording, options: Options) -> Option<str> {
+    let (tree, allocs) = run_first_pass(recording.text, options)
+    tree_reset(mut tree)
+    let blocks = block_rows(tree, allocs, recording.text)
+    let definitions = definition_rows(allocs.definitions, recording.text)
+    let block_error = row_difference("blocks", recording.blocks, blocks)
+    let definition_error = row_difference("definitions", recording.definitions, definitions)
+    if block_error.is_some() { return block_error }
+    definition_error
+}
+
+// Follow child and sibling links. Detached nodes left in the arena are not part of the tree.
+priv fn block_rows(tree: Tree, allocs: Allocations, source: str) -> Vec<std.json.Value> {
+    let rows: Vec<std.json.Value> = []
+    let pending: Vec<(u64, u64)> = []
+    if tree.cur != 0 { pending.push((tree.cur, 0)) }
+    while (try pending.pop()).ok() is .Some(entry) {
+        let (index, depth) = entry
+        let node = tree.nodes[index]
+        let item = node.item
+        let fields: Vec<std.json.Value> = [number(depth), number(item.start), number(item.end)]
+        fields.append_move(block_details(item.body, allocs, source))
+        rows.push(row(move fields))
+        // A cycle in a broken tree should fail here instead of exhausting memory.
+        assert rows.len() < tree.nodes.len()
+        if node.next != 0 { pending.push((node.next, depth)) }
+        if node.child != 0 { pending.push((node.child, depth + 1)) }
+    }
+    rows
+}
+
+priv fn block_details(body: ItemBody, allocs: Allocations, source: str) -> Vec<std.json.Value> {
+    match body {
+        .MaybeEmphasis(count, opens, closes) => [
+            .Str("MaybeEmphasis"), number(count), .Bool(opens), .Bool(closes),
+        ],
+        .MaybeMath(opens, closes, braces) => [
+            .Str("MaybeMath"), .Bool(opens), .Bool(closes), number(braces.to_u64()),
+        ],
+        .MaybeCode(count, escaped) => [.Str("MaybeCode"), number(count), .Bool(escaped)],
+        .MaybeLinkClose(reference) => [.Str("MaybeLinkClose"), .Bool(reference)],
+        .TaskListMarker(checked) => [.Str("TaskListMarker"), .Bool(checked)],
+        .SynthesizeText(i) => [.Str("SynthesizeText"), rendered(allocs.cows[i], source)],
+        .FencedCodeBlock(i) => [.Str("FencedCodeBlock"), rendered(allocs.cows[i], source)],
+        .SynthesizeChar(c) => [.Str("SynthesizeChar"), .Str(std.text.from_scalar(c))],
+        .Text(escaped) => [.Str("Text"), .Bool(escaped)],
+        .HardBreak(escaped) => [.Str("HardBreak"), .Bool(escaped)],
+        .Heading(level) => [.Str("Heading"), number(level.to_u64())],
+        .BlockQuote(kind) => [.Str("BlockQuote"), quote_name(kind)],
+        .List(flags, c, first) => [
+            .Str("List"), .Bool(flags.is_tight), .Bool(flags.last_line_empty),
+            .Str(std.text.from_scalar(c.to_u32())), number(first),
+        ],
+        .ListItem(indent) => [.Str("ListItem"), number(indent)],
+        .Table(i) => [.Str("Table"), alignment_text(allocs.alignments[i])],
+        .MaybeHtml => [.Str("MaybeHtml")],
+        .MaybeLinkOpen => [.Str("MaybeLinkOpen")],
+        .MaybeImage => [.Str("MaybeImage")],
+        .Html => [.Str("Html")],
+        .SoftBreak => [.Str("SoftBreak")],
+        .Paragraph => [.Str("Paragraph")],
+        .TightParagraph => [.Str("TightParagraph")],
+        .Rule => [.Str("Rule")],
+        .IndentCodeBlock => [.Str("IndentCodeBlock")],
+        .HtmlBlock => [.Str("HtmlBlock")],
+        .TableHead => [.Str("TableHead")],
+        .TableRow => [.Str("TableRow")],
+        .TableCell => [.Str("TableCell")],
+        // Resolved inlines and the dummy root must never appear in the first pass.
+        _ => [.Str("unexpected resolved item or root")],
+    }
+}

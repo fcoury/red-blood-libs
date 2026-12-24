@@ -1,0 +1,146 @@
+// Inclusive, exclusive and linewise operator ranges.
+// From vimlet/src/motion.rs.
+namespace vimlet
+
+/// Resolve an operator motion, including `cw`, end-of-line `dw`, and
+/// Vim's exclusive-motion-to-column-zero rule.
+pub fn MotionResolver.operator_range<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, motion: Motion, count: u64, operator: Operator
+) -> Option<ResolvedRange> {
+    let cursor = resolver.normal_cursor(resolver.cursor)
+    if cursor != resolver.cursor {
+        let normalized: MotionResolver<T, G> = MotionResolver { cursor, ..resolver }
+        return normalized.operator_range(motion, count, operator)
+    }
+
+    let change = operator == .Change
+    if motion == .Right {
+        return operator_right(resolver, std.num.max(count, 1), change)
+    }
+    if motion is .Word { destination: .NextStart, class } {
+        let big = class == .BigWord
+        let n = std.num.max(count, 1)
+        if change && kind(resolver, cursor, big) != 0 {
+            return .Some(change_word(resolver, n, big))
+        }
+        return operator_word(resolver, n, big, change)
+    }
+
+    let target = resolver.resolve(motion, count)?
+    if target.linewise { return .Some(resolver.lines(cursor, target.position.value)) }
+    // A backward T stopping on the cursor still lets c enter Insert mode.
+    if change && target.position.value == cursor && motion is .Character { kind: .TillBackward, .. } {
+        return .Some(ResolvedRange.character(cursor, cursor))
+    }
+    if !target.inclusive { return resolver.exclusive_range(target.position) }
+    inclusive_range(resolver, motion, target.position.value, change)
+}
+
+/// Convert a host-resolved exclusive motion into an operator range.
+///
+/// A motion ending in column zero on another line becomes linewise when it starts
+/// at or before the first nonblank. Otherwise it leaves the final line ending intact.
+pub fn MotionResolver.exclusive_range<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, target: ByteOffset
+) -> Option<ResolvedRange> {
+    let start = std.num.min(resolver.cursor, target.value)
+    let end = std.num.max(resolver.cursor, target.value)
+    if end > start && resolver.text.line_start(end) == end {
+        if start <= resolver.first_non_blank(start) {
+            let line = resolver.text.line_start(start)
+            return .Some(ResolvedRange { ranges: [TextRange.new(line, end)], shape: .Line })
+        }
+        end = resolver.text.line_end(end - 1)
+    }
+    if start >= end { return .None }
+    .Some(ResolvedRange.character(start, end))
+}
+
+/// Cover the complete lines containing byte offsets `a` and `b`, including intervening lines.
+pub fn MotionResolver.lines<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, a: u64, b: u64
+) -> ResolvedRange {
+    let start = resolver.text.line_start(std.num.min(a, b))
+    let end = resolver.text.next_line(std.num.max(a, b))
+    ResolvedRange { ranges: [TextRange.new(start, end)], shape: .Line }
+}
+
+/// Extend a range to cover every opaque span it intersects.
+pub fn MotionResolver.expand_opaque<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, range: TextRange
+) -> TextRange {
+    let .Some(spans) = resolver.opaque else { return range }
+    let expanded = range
+    for item in spans {
+        if item.start < expanded.end && expanded.start < item.end {
+            expanded.start = std.num.min(expanded.start, item.start)
+            expanded.end = std.num.max(expanded.end, item.end)
+        }
+    }
+    expanded
+}
+
+// An operator can consume the last grapheme where a normal l would stop.
+priv fn operator_right<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64, change: bool
+) -> Option<ResolvedRange> {
+    let end = resolver.cursor
+    for _ in 0..count {
+        if at_visible_line_end(resolver, end) { break }
+        end = resolver.next(end)
+    }
+    if end <= resolver.cursor && !change { return .None }
+    .Some(ResolvedRange.character(resolver.cursor, end))
+}
+
+// On a nonblank, cw counts word ends. The cursor may already be on the first one.
+priv fn change_word<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64, big: bool
+) -> ResolvedRange {
+    let next = resolver.next(resolver.cursor)
+    let at_end = kind(resolver, next, big) != kind(resolver, resolver.cursor, big)
+    let remaining = if at_end { count - 1 } else { count }
+    let end = word(resolver, remaining, false, true, big)
+    ResolvedRange.character(resolver.cursor, resolver.next(end))
+}
+
+// Only the final step of dw stops at EOL. Starting that step on an empty line
+// includes its separator.
+priv fn operator_word<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64, big: bool, change: bool
+) -> Option<ResolvedRange> {
+    let cursor = word(resolver, count - 1, false, false, big)
+    let last: MotionResolver<T, G> = MotionResolver { cursor, ..resolver }
+    let end = word(last, 1, false, false, big)
+    let line_end = resolver.text.line_end(cursor)
+    if end >= line_end && resolver.text.line_start(cursor) > resolver.cursor
+        && resolver.cursor <= resolver.first_non_blank(resolver.cursor) {
+        return .Some(resolver.lines(resolver.cursor, cursor))
+    }
+    if end > line_end {
+        end = if resolver.text.line_start(cursor) == line_end {
+            resolver.text.next_line(cursor)
+        } else {
+            line_end
+        }
+    }
+    if change && end == resolver.cursor {
+        return .Some(ResolvedRange.character(end, end))
+    }
+    resolver.exclusive_range(ByteOffset { value: end })
+}
+
+priv fn inclusive_range<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, motion: Motion, position: u64, change: bool
+) -> Option<ResolvedRange> {
+    let start = std.num.min(resolver.cursor, position)
+    let last = std.num.max(resolver.cursor, position)
+    // On an empty line, $ leaves the line separator intact.
+    let end = if motion == .LineEnd && last == resolver.text.line_end(last) {
+        last
+    } else {
+        resolver.next(last)
+    }
+    if start >= end && !change { return .None }
+    .Some(ResolvedRange.character(start, end))
+}

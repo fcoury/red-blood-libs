@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Check the linked files for red/src/assets.rs across an incremental release build."""
+
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+
+HERE = Path(__file__).resolve().parent
+FOLDERS = ("files", "other")
+
+
+def copy_workspace(root):
+    (root / "workspace.blood").write_text('Workspace { members: ["pkg/*"] }\n')
+    for package in ("embed", "embed_check"):
+        target = root / "pkg" / package
+        target.mkdir(parents=True)
+        for source in (HERE.parent / package).glob("*.blood"):
+            shutil.copy2(source, target)
+    for folder in FOLDERS:
+        shutil.copytree(HERE / folder, root / "pkg/embed_check" / folder)
+    shutil.copy2(HERE / "files.c", root / "pkg/embed_check")
+    shutil.copy2(HERE.parent / "embed" / "make-embed", root / "pkg/embed")
+
+
+def expected(package):
+    result = bytearray()
+    paths = [path for folder in FOLDERS for path in (package / folder).rglob("*") if path.is_file()]
+    for path in sorted(paths, key=lambda path: path.relative_to(package).as_posix()):
+        data = path.read_bytes()
+        result.extend(path.relative_to(package).as_posix().encode("utf-8") + b"\0")
+        result.extend(str(len(data)).encode("ascii") + b"\0")
+        result.extend(data)
+    return result
+
+
+def check(root):
+    deadline = time.monotonic() + 29
+
+    def run(*command, status=0):
+        result = subprocess.run(command, cwd=root, timeout=deadline - time.monotonic(),
+                                capture_output=True, env=dict(os.environ, TMPDIR=str(root)))
+        if result.returncode != status:
+            raise SystemExit(f"{command} exited {result.returncode}\n"
+                             + (result.stdout + result.stderr).decode(errors="replace"))
+        return result.stdout
+
+    def build_and_compare():
+        run("blood", "build", "--release", "embed_check.main", "-o", "probe")
+        if run("./probe") != expected(package):
+            raise SystemExit("release binary differs from the sorted paths, sizes or contents on disk")
+
+    package = root / "pkg/embed_check"
+    generate = ("pkg/embed/make-embed", "-o", "pkg/embed_check/files.c", *reversed(FOLDERS))
+    run(*generate, "--check")
+    # A same-sized file in Clang's working directory must never shadow the package.
+    (root / "files").mkdir()
+    (root / "files/zeros").write_bytes(b"shadow")
+    build_and_compare()
+
+    edit_and_regenerate(package, run, generate)
+    build_and_compare()
+
+
+def edit_and_regenerate(package, run, generate):
+    source = package / "files.c"
+    # Keep the path, size and timestamps fixed. Only the hash can change in the C file.
+    asset = package / "files/nested/item"
+    before = asset.read_bytes()
+    after = bytes([before[0] ^ 1]) + before[1:]
+    original = source.read_bytes()
+    source_time = source.stat().st_mtime_ns
+    asset_time = asset.stat().st_mtime_ns
+    asset.write_bytes(after)
+    os.utime(asset, ns=(asset_time, asset_time))
+    run(*generate, "--check", status=1)
+    if source.read_bytes() != original or source.stat().st_mtime_ns != source_time:
+        raise SystemExit("--check wrote the stale C file")
+
+    run(*generate)
+    old_hash = hashlib.sha256(before).hexdigest().encode()
+    new_hash = hashlib.sha256(after).hexdigest().encode()
+    if source.read_bytes() != original.replace(old_hash, new_hash, 1):
+        raise SystemExit("expected only the edited file's SHA-256 to change")
+    os.utime(source, ns=(source_time, source_time))
+    run(*generate, "--check")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=HERE, prefix=".check-") as directory:
+        root = Path(directory)
+        copy_workspace(root)
+        check(root)
+    print("ok: all linked files match before and after a same-size edit")

@@ -1,0 +1,193 @@
+// Editing and surface contracts from vimlet/tests/contracts.rs.
+namespace vimlet_host
+
+test "successful change and insert form one undo group" {
+    let (host, session, state) = run("one two", "cwhello<Esc>")
+    assert host.text == "hello two"
+    assert host.undo_groups == 1
+    host.keys(mut session, mut state, "u")
+    assert host.text == "one two"
+    host.keys(mut session, mut state, "<C-r>")
+    assert host.text == "hello two"
+}
+
+test "failed target never runs dot insertion tail" {
+    let (host, session, state) = run("one x two", "cfxYES<Esc>$.")
+    assert host.text == "YES two"
+    assert state.mode() == .Normal
+    assert session.has_last_change()
+    host.keys(mut session, mut state, "0.")
+    assert host.text == "YES two"
+}
+
+test "accepted empty insert becomes a noop repeat" {
+    let (host, session, state) = run("abcdef", "xi<Esc>.")
+    assert host.text == "bcdef"
+    host.keys(mut session, mut state, ".")
+    assert host.text == "bcdef"
+}
+
+test "dot uses semantic action after keymap change" {
+    let (host, session, state) = run("one two three", "dw")
+    let input = vimlet.Input {
+        key: character_key("z"), origin: .Typed,
+        binding: .Command(vimlet.Command.new(.Move(.LineEnd), 1))
+    }
+    let step = session.handle(mut state, move input, host.view())
+    let _ = host.drive(mut session, mut state, move step)
+    host.keys(mut session, mut state, "0.")
+    assert host.text == "three"
+}
+
+test "pending invalid suffix is consumed" {
+    let (host, session, state) = run("abc", "d")
+    assert host.key(mut session, mut state, .Enter) == .Consumed
+    assert !state.has_pending_input()
+    assert host.text == "abc"
+}
+
+test "literal target bypasses host binding" {
+    let (host, session, state) = run("abc", "f")
+    let input = vimlet.Input {
+        key: character_key("c"), origin: .Typed,
+        binding: .Host(vimlet.HostCommand { id: 99, repeatable: false })
+    }
+    let step = session.handle(mut state, move input, host.view())
+    let _ = host.drive(mut session, mut state, move step)
+    assert host.cursor == offset(2)
+}
+
+test "capability rejection does not half enter mode" {
+    let host = StringHost.new("abc")
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.new(.Normal, vimlet.Capabilities {
+        replace: false, visual: false, visual_block: false
+    })
+    for key in ["v", "V", "R"] {
+        assert host.key(mut session, mut state, character_key(key)) == .Error(.UnsupportedMode)
+        assert state.mode() == .Normal
+        assert !state.has_pending_input()
+    }
+}
+
+test "reset preserves registers but stops playback and pending" {
+    let (host, session, state) = run("abc", "qaxq")
+    host.keys(mut session, mut state, "d2")
+    session.lifecycle(mut state, .NewDraft)
+    assert state.mode() == .Insert
+    assert !state.has_pending_input()
+    assert !session.is_playing()
+    assert session.registers().get(std.text.Char('a')).is_some()
+    assert session.has_last_change()
+}
+
+test "replace backspace recovers original and repeats" {
+    let (host, session, state) = run("abcdef ghijkl", "RXY<BS>Z<Esc>w.")
+    assert host.text == "XZcdef XZijkl"
+    assert state.mode() == .Normal
+    host.keys(mut session, mut state, "u")
+    assert host.text == "XZcdef ghijkl"
+}
+
+test "visual block change uses host geometry" {
+    let (host, _, state) = run("abcd\nefgh\nijkl", "<C-v>jlcX<Esc>")
+    assert host.text == "Xcd\nXgh\nijkl"
+    assert state.mode() == .Normal
+}
+
+test "visual enter preserves the anchor and shape" {
+    let cases: Vec<(str, vimlet.Mode, vimlet.Shape)> = [
+        ("lv<CR>", .Visual, .Character),
+        ("lV<CR>", .VisualLine, .Line),
+        ("l<C-v><CR>", .VisualBlock, .Block(1))
+    ]
+    for case in cases {
+        let (host, _, state) = run("abc\n  def", case.0)
+        assert state.mode() == case.1
+        assert host.cursor == offset(6)
+        assert host.selection == .Some(vimlet.Selection { anchor: offset(1), cursor: offset(6), shape: case.2 })
+    }
+}
+
+test "block corner swap preserves endpoint lines and covers wide cells" {
+    let cases: Vec<(str, str, u64, u64)> = [
+        ("abcd\nefgh", "<C-v>jlO", 1, 5),
+        ("abcd\nefgh", "<C-v>jlo", 6, 0),
+        ("abcdefghi\n\tx", "ll<C-v>jO", 7, 10),
+        ("abcdef\n界xyz", "l<C-v>jO", 1, 7),
+        ("abcdef\nxy", "4l<C-v>jO", 4, 9)
+    ]
+    for case in cases {
+        let (host, _, state) = run(case.0, case.1)
+        assert state.mode() == .VisualBlock
+        assert host.cursor == offset(case.3)
+        assert host.selection == .Some(vimlet.Selection {
+            anchor: offset(case.2), cursor: offset(case.3), shape: .Block(1)
+        })
+    }
+}
+
+test "normal enter remains available to the host" {
+    let (host, session, state) = run("abc\ndef", "")
+    assert host.key(mut session, mut state, .Enter) == .Unhandled
+    assert host.cursor == offset(0)
+    assert host.selection == .None
+}
+
+test "same session shares dot but not pending mode" {
+    let (host, session, first) = run("abc", "x")
+    let second = vimlet.EditingState.default()
+    let other = StringHost.new("xyz")
+    other.version.id = 2
+    other.keys(mut session, mut second, ".")
+    assert other.text == "yz"
+    host.keys(mut session, mut first, "d")
+    assert first.has_pending_input()
+    assert !second.has_pending_input()
+}
+
+test "moving in insert starts a separate undo group" {
+    let (host, session, state) = run("abc", "iab<Left>X<Esc>u")
+    assert host.text == "ababc"
+    host.keys(mut session, mut state, "u")
+    assert host.text == "abc"
+}
+
+test "suspended dot tail stays with its surface" {
+    let (host, session, state) = run("abc def", "cwX<Esc>w")
+    let step = session.handle(mut state, typed("."), host.view())
+    let other = StringHost.new("other")
+    other.version.id = 2
+    let other_state = vimlet.EditingState.default()
+    other.keys(mut session, mut other_state, "l")
+    let _ = host.drive(mut session, mut state, move step)
+    assert host.text == "X X"
+    assert state.mode() == .Normal
+    assert other.text == "other"
+}
+
+test "backspace in replace mode restores one grapheme from batched input" {
+    let (host, session, state) = run("aβcd", "R")
+    let _ = host.key(mut session, mut state, .Text("X👩‍💻"))
+    let _ = host.key(mut session, mut state, .Backspace)
+    assert host.text == "Xβcd"
+    let _ = host.key(mut session, mut state, .Backspace)
+    assert host.text == "aβcd"
+}
+
+priv fn run(text: str, keys: str) -> (StringHost, vimlet.Session, vimlet.EditingState) {
+    let host = StringHost.new(text)
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, keys)
+    (move host, move session, move state)
+}
+
+priv fn expect_operation(move step: vimlet.Step) -> vimlet.HostOperation fails { NotFound } {
+    let .HostOperation(operation) = step else { fail NotFound {} }
+    move operation
+}
+
+priv fn typed(character: str) -> vimlet.Input {
+    vimlet.Input.key(character_key(character))
+}

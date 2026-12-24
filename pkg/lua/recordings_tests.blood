@@ -1,0 +1,279 @@
+// Differential tests from tools/recorder/crates/src/lua.rs for red/src/plugin/lua.
+// Compare parsed JSON. Value equality preserves numeric spelling (including
+// -0.0), member order and every byte of decoded diagnostic strings.
+namespace lua
+
+@derive(std.Json)
+priv struct Recording {
+    priv name: str
+    priv script: str
+    priv replies: Vec<std.json.Value>
+    priv results: std.json.Value
+}
+
+priv const SCRIPTS: u64 = 110
+priv const FIRST_DIFFERENCES: u64 = 5
+priv const RECORDINGS: str = "pkg/lua/fixtures/scripts.jsonl"
+
+test "mlua turns and recovery in the same state" {
+    provide { Vm, std.sys.Host } {
+        let ran: u64 = 0
+        let differences: u64 = 0
+        for line in std.sys.Fs.read_text(RECORDINGS)?.lines() {
+            let recording = std.json.decode<Recording>(line)?
+            check_script(recording, mut differences) catch {
+                Error { message } => report_difference(mut differences, recording.name, message),
+                _ => ?,
+            }
+            ran += 1
+        }
+        assert ran == SCRIPTS
+        assert differences == 0
+    }
+}
+
+priv fn check_script(
+    recording: Recording,
+    mut differences: u64
+) needs { Vm, std.sys.Stdio } fails { Error, std.json.Bad } {
+    let state = State.open(Limits {})?
+    defer State.close(move state)
+    let environment = recording_environment(mut state)?
+    let results = try record_turns(mut state, environment, recording.script, recording.replies)
+    // Probe even after a mismatch, a compile error or an exhausted budget.
+    let after = try record_turns(mut state, environment, "return 'alive'", [])
+    compare_results(mut differences, recording.name, recording.results, results)?
+    let alive = std.json.Value.parse(r#"[{"values":["alive"],"finished":true}]"#)?
+    compare_results(mut differences, "${recording.name} (recovery)", alive, after)?
+}
+
+priv fn recording_environment(mut state: State) -> Handle needs { Vm } fails { Error } {
+    let env = state.base_environment()?
+    let red = state.create_table()?
+    state.install_data(red)?
+    state.set(env, .Data(.String("red")), .Table(red), .Normal)?
+    state.release(red)?
+
+    let globals = state.globals()?
+    let .Table(coroutine) = state.get(globals, .Data(.String("coroutine")), .Normal)? else {
+        fail Error { message: "missing coroutine library" }
+    }
+    let ask = state.get(coroutine, .Data(.String("yield")), .Normal)?
+    state.set(env, .Data(.String("ask")), ask, .Normal)?
+    release_recorded(mut state, ask)?
+    state.release(coroutine)?
+    state.release(globals)?
+    env
+}
+
+priv fn record_turns(
+    mut state: State,
+    environment: Handle,
+    source: str,
+    replies: Vec<std.json.Value>
+) -> str needs { Vm } fails { Error } {
+    let writer = std.json.Writer.new()
+    writer.begin_array()
+    match (try state.load(source, "@test.lua", environment)) {
+        .Err(error) => write_error(mut writer, error),
+        .Ok(function) => {
+            state.begin_turn()?
+            let first = try state.start(function, [])
+            state.release(function)?
+            record_replies(mut state, mut writer, move first, replies)?
+        },
+    }
+    writer.end_array()
+    writer.finish()
+}
+
+priv fn record_replies(
+    mut state: State,
+    mut writer: std.json.Writer,
+    move first: Result<Turn, Error>,
+    replies: Vec<std.json.Value>
+) needs { Vm } fails { Error } {
+    let turn = move first
+    let index: u64 = 0
+    loop {
+        let thread = match turn {
+            .Err(error) => {
+                write_error(mut writer, error)
+                return
+            },
+            .Ok(.Finished(values)) => {
+                write_values(mut state, mut writer, values, true)?
+                return
+            },
+            .Ok(.Waiting { thread, values }) => {
+                write_values(mut state, mut writer, values, false)?
+                thread
+            },
+        }
+        let .Some(reply) = replies.get_view(index) else {
+            state.release(thread)?
+            return
+        }
+        index += 1
+        let arguments: Vec<Value> = []
+        if !reply.is_null() { arguments.push(.Data(reply_data(reply))) }
+        state.begin_turn()?
+        turn = try state.resume(thread, arguments)
+    }
+}
+
+priv fn write_values(
+    mut state: State,
+    mut writer: std.json.Writer,
+    values: Vec<Value>,
+    finished: bool
+) needs { Vm } fails { Error } {
+    writer.begin_object()
+    writer.key("values")
+    writer.begin_array()
+    for value in values {
+        if value is .Function(_) {
+            writer.begin_object()
+            writer.field_bool("function", true)
+            writer.end_object()
+        } else {
+            write_plain_value(mut state, mut writer, value)?
+        }
+        release_recorded(mut state, value)?
+    }
+    writer.end_array()
+    writer.field_bool("finished", finished)
+    writer.end_object()
+}
+
+priv fn write_plain_value(
+    mut state: State,
+    mut writer: std.json.Writer,
+    value: Value
+) needs { Vm } fails { Error } {
+    let data = state.from_lua(value) catch {
+        Refusal { path, reason, .. } => {
+            let refusal = Refusal { path, reason }
+            writer.begin_object()
+            writer.field_str("refused", refusal.message())
+            writer.end_object()
+            return
+        },
+        _ => ?,
+    }
+    write_data(mut writer, data)
+}
+
+priv fn release_recorded(mut state: State, value: Value) needs { Vm } fails { Error } {
+    match value {
+        .Function(handle) | .Table(handle) | .Other(handle) => state.release(handle)?,
+        .Data(_) | .Bytes(_) => (),
+    }
+}
+
+priv fn write_error(mut writer: std.json.Writer, error: Error) {
+    writer.begin_object()
+    writer.field_str("error", recorded_address(error.message))
+    writer.end_object()
+}
+
+// The recorder replaces only the first 0x and its consecutive hex digits.
+priv fn recorded_address(message: str) -> str {
+    let at = message.find("0x") ?? message.len()
+    if at == message.len() { return message.clone() }
+    let end = at + 2
+    while end < message.len() && std.text.is_ascii_hexdigit(message.byte(end)) { end += 1 }
+    "${message[..at]}ADDRESS${message[end..]}"
+}
+
+priv fn compare_results(
+    mut differences: u64,
+    name: str,
+    expected: std.json.Value,
+    actual: Result<str, Error>
+) needs { std.sys.Stdio } fails { std.json.Bad } {
+    match actual {
+        .Err(error) => report_difference(mut differences, name, error.message),
+        .Ok(text) => {
+            if std.json.Value.parse(text)? != expected {
+                report_difference(mut differences, name, "expected ${expected.encode()}\ngot $text")
+            }
+        },
+    }
+}
+
+priv fn report_difference(mut count: u64, name: str, detail: str) needs { std.sys.Stdio } {
+    count += 1
+    if count <= FIRST_DIFFERENCES { std.sys.Stdio.eprintln("$name\n$detail") }
+}
+
+priv fn reply_data(json: std.json.Value) -> Data {
+    match json {
+        .Null => .Null,
+        .Bool(flag) => .Bool(flag),
+        .Number(number) => {
+            if json.as_i64() is .Some(integer) && number.text != "-0" { return .Int(integer) }
+            let .Some(real) = json.as_f64() else {
+                assert false
+                return .Null
+            }
+            .Float(real)
+        },
+        .Str(text) => .String(text.clone()),
+        .List(items) => {
+            let array: Vec<Data> = []
+            for i in 0..items.len() { array.push(reply_data(items.get(i))) }
+            .Array(array)
+        },
+        .Object { keys, values } => {
+            let fields: Vec<Field> = []
+            for i in 0..keys.len() {
+                fields.push(Field { name: keys.get(i).clone(), value: reply_data(values.get(i)) })
+            }
+            .Object(fields)
+        },
+    }
+}
+
+priv fn write_data(mut writer: std.json.Writer, data: Data) {
+    match data {
+        .Nil | .Null => writer.null(),
+        .Bool(flag) => writer.bool(flag),
+        .Int(integer) => writer.i64(integer),
+        .Float(real) => {
+            assert real.is_finite()
+            writer.f64(real)
+        },
+        .String(text) => writer.str(text),
+        .Array(items) => {
+            writer.begin_array()
+            for item in items { write_data(mut writer, item) }
+            writer.end_array()
+        },
+        .Object(fields) => {
+            writer.begin_object()
+            for field in fields {
+                writer.key(field.name)
+                write_data(mut writer, field.value)
+            }
+            writer.end_object()
+        },
+    }
+}
+
+test "recording codec preserves exact values and messages" {
+    provide { std.sys.Host } {
+        let count: u64 = 0
+        for line in std.sys.Fs.read_text(RECORDINGS)?.lines() {
+            let recording = std.json.decode<Recording>(line)?
+            let writer = std.json.Writer.new()
+            write_data(mut writer, reply_data(recording.results))
+            assert std.json.Value.parse(writer.finish())? == recording.results
+            count += 1
+        }
+        assert count == SCRIPTS
+    }
+    assert recorded_address("table: 0x1Fa!0x23") == "table: ADDRESS!0x23"
+    let refused = Refusal { path: [.Field("a"), .Item(2)], reason: "cyclic table" }
+    assert refused.message() == "field a: item [2]: cyclic table"
+}

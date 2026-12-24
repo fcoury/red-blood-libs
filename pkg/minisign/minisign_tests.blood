@@ -1,0 +1,73 @@
+// Compares us with minisign-verify on red's releases. See tools/recorder/crates/src/minisign.rs.
+namespace minisign
+
+@derive(std.Json)
+priv struct Recording {
+    priv release: str
+    priv part: str
+    priv start: u64
+    priv end: u64
+    priv text: str
+    priv result: str
+}
+
+test "whole and damaged signatures get the same answer as in Rust" {
+    provide { std.sys.Host, Monocypher } {
+        let ran: u64 = 0
+        let differences: Vec<str> = []
+        for line in std.sys.Fs.read_text("pkg/minisign/fixtures/signatures.jsonl")?.lines() {
+            let row = std.json.decode<Recording>(line)?
+            let folder = "pkg/minisign/fixtures/releases"
+            let key = std.sys.Fs.read_text("$folder/release-signing.pub")?.lines()[1].clone()
+            let signature = std.sys.Fs.read_text("$folder/${row.release}.minisig")?
+            let message = std.sys.Fs.read_text("$folder/${row.release}.txt")?
+            match row.part {
+                "key" => key = damaged(key, row),
+                "signature" => signature = damaged(signature, row),
+                _ => message = damaged(message, row),
+            }
+            let result = answer(key, signature, message)
+            if result != row.result { differences.push("$line\ngot $result") }
+            ran += 1
+        }
+        assert ran == 1548
+        for difference in differences.slice(0, std.num.min(5, differences.len())) { std.sys.Stdio.eprintln(difference) }
+        assert differences.is_empty()
+    }
+}
+
+priv fn damaged(text: str, row: Recording) -> str {
+    "${text[..row.start]}${row.text}${text[row.end..]}"
+}
+
+priv fn answer(key_text: str, signature_text: str, message: str) -> str needs { Monocypher } {
+    let key = Key.from_base64(key_text) catch { error => return "key: ${error.message()}" }
+    let signature = Signature.parse(signature_text) catch { error => return "signature: ${error.message()}" }
+    key.verify(message, signature) catch { error => return error.message() }
+    "signed: ${signature.trusted_comment}"
+}
+
+test "only LF or CRLF terminates the last signature line" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("pkg/minisign/fixtures/releases/v0.17.0.minisig")?
+        let bare = text.trim()
+        let crlf = bare.replace("\n", "\r\n")
+        let signature = Signature.parse(bare)?
+        let terminated = Signature.parse("$crlf\r\nignored")?
+        assert terminated.trusted_comment == signature.trusted_comment
+        assert (try Signature.parse("$bare\r")) is .Err(.InvalidEncoding)
+    }
+}
+
+test "base64 requires exact padding and zero unused bits" {
+    let one: [u8; 1] = [0]
+    decode_packet("AA==", mut one)?
+    assert (try decode_packet("AA", mut one)) is .Err(.InvalidEncoding)
+    assert (try decode_packet("AA=", mut one)) is .Err(.InvalidEncoding)
+    assert (try decode_packet("AB==", mut one)) is .Err(.InvalidEncoding)
+
+    let two: [u8; 2] = [0; 2]
+    decode_packet("AAA=", mut two)?
+    assert (try decode_packet("AAA", mut two)) is .Err(.InvalidEncoding)
+    assert (try decode_packet("AAB=", mut two)) is .Err(.InvalidEncoding)
+}

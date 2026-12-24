@@ -1,0 +1,10 @@
+// Finder and FreeDesktop backends from trash 5.2.6 (lib.rs).
+Package {
+    name: "trash"
+    caps: [.Fs, .Clock, .Process]
+    test_caps: [.Env, .Scheduler]
+    ffi: Ffi {
+        symbols: ["red_trash_*"]
+        common: Link { c_sources: ["unix.c"] }
+    }
+}

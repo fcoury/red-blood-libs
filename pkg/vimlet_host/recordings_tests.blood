@@ -1,0 +1,153 @@
+// Replay tools/recorder/vimlet.rs and compare the final state with Neovim
+// as in vimlet/examples/trace.rs and vimlet/scripts/conformance.py.
+namespace vimlet_host
+
+test "each key agrees with the Rust recordings" {
+    provide { std.sys.Host } {
+        check_recordings("keys.jsonl", 393, compare_recording)?
+    }
+}
+
+test "random sequences agree with the Rust recordings" {
+    provide { std.sys.Host } {
+        check_recordings("random.jsonl", 327, compare_recording)?
+    }
+}
+
+test "final states agree with Neovim" {
+    provide { std.sys.Host } {
+        check_recordings("keys.jsonl", 393, compare_neovim)?
+    }
+}
+
+test "only a line feed ends a line" {
+    provide { std.sys.Host } {
+        check_recordings("line_endings.jsonl", 417, compare_recording)?
+        check_recordings("line_endings.jsonl", 417, compare_neovim)?
+    }
+}
+
+priv fn check_recordings(
+    file: str, expected: u64, compare: Recording -> Option<str>
+) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let ran: u64 = 0
+    let different: u64 = 0
+    let examples = ""
+    for case in recordings(file)? {
+        ran += 1
+        if compare(case) is .Some(message) {
+            different += 1
+            if different <= 5 { examples.push("\n${case.name} $message") }
+        }
+    }
+    if different > 0 { std.sys.Stdio.eprintln("$different of $ran cases differ in $file$examples") }
+    assert ran == expected
+    assert different == 0
+}
+
+priv fn compare_recording(case: Recording) -> Option<str> {
+    let host = StringHost.new(case.text)
+    host.cursor = offset(case.cursor)
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    for index in 0..case.after.len() {
+        let after: view After = case.after[index]
+        let before = host.text.clone()
+        let steps = press(mut host, mut session, mut state, recorded_key(after.key))
+        let key = key_label(case, index)
+        if step_difference(steps, after.steps) is .Some(difference) {
+            return .Some("$key $difference")
+        }
+        let changed: Option<str> = if before == host.text { .None } else { .Some(host.text.clone()) }
+        if changed != after.text {
+            return .Some("$key changed text ${std.json.encode(changed)}, expected ${std.json.encode(after.text)}")
+        }
+        let shown = show_state(host, session, state)
+        if shown != after.state { return .Some("$key state $shown, expected ${after.state}") }
+    }
+    let registers = show_registers(session)
+    if registers != case.registers {
+        let key = last_key(case)
+        return .Some("$key registers ${std.json.encode(registers)}, expected ${std.json.encode(case.registers)}")
+    }
+    .None
+}
+
+// A counted macro can have hundreds of steps. Show the first mismatch
+// so the relevant operation is visible even in truncated test output.
+priv fn step_difference(actual: Vec<str>, expected: Vec<str>) -> Option<str> {
+    for index in 0..std.num.max(actual.len(), expected.len()) {
+        let got = actual.get_view(index)
+        let want = expected.get_view(index)
+        if got != want {
+            let output = if got is .Some(step) { step.to_owned() } else { "<end>" }
+            let recorded = if want is .Some(step) { step.to_owned() } else { "<end>" }
+            return .Some("step ${index + 1} $output, expected $recorded")
+        }
+    }
+    .None
+}
+
+priv fn key_label(case: Recording, index: u64) -> str {
+    "key ${index + 1} ${std.json.encode(case.after[index].key)}"
+}
+
+priv fn last_key(case: Recording) -> str {
+    if case.after.is_empty() { return "before any keys" }
+    key_label(case, case.after.len() - 1)
+}
+
+priv fn compare_neovim(case: Recording) -> Option<str> {
+    let .Some(expected) = case.neovim else { return .Some("missing Neovim observation") }
+    let host = StringHost.new(case.text)
+    host.cursor = offset(case.cursor)
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    for index in 0..case.after.len() {
+        let key = recorded_key(case.after[index].key)
+        if host.key(mut session, mut state, move key) is .Error(error) {
+            return .Some("${key_label(case, index)} error $error, expected no error")
+        }
+    }
+
+    let key = last_key(case)
+    if expected.text is .Some(text) && host.text != text {
+        return .Some("$key text ${std.json.encode(host.text)}, expected ${std.json.encode(text)}")
+    }
+    if expected.cursor is .Some(cursor) && host.cursor.value != cursor {
+        return .Some("$key cursor ${host.cursor.value}, expected $cursor")
+    }
+    let mode = neovim_mode(state)
+    if expected.mode is .Some(want) && mode != want {
+        return .Some("$key mode ${std.json.encode(mode)}, expected ${std.json.encode(want)}")
+    }
+    let (register, register_type) = neovim_register(session)
+    if expected.register is .Some(want) && register != want {
+        return .Some("$key register ${std.json.encode(register)}, expected ${std.json.encode(want)}")
+    }
+    if expected.register_type is .Some(want) && register_type != want {
+        return .Some("$key register type ${std.json.encode(register_type)}, expected ${std.json.encode(want)}")
+    }
+    .None
+}
+
+priv fn neovim_mode(state: vimlet.EditingState) -> str {
+    match state.mode() {
+        .Normal => if state.binding_context() == .OperatorPending { "no" } else { "n" },
+        .Insert => "i",
+        .Replace => "R",
+        .Visual => "v",
+        .VisualLine => "V",
+        .VisualBlock => "\x16",
+    }
+}
+
+priv fn neovim_register(session: vimlet.Session) -> (str, str) {
+    let .Some(register) = session.registers().get(std.text.Char('"')) else { return ("", "") }
+    let kind = match register.shape() {
+        .Character => "v",
+        .Line => "V",
+        .Block(width) => "\x16$width",
+    }
+    (register.text().to_owned(), kind)
+}

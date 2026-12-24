@@ -1,0 +1,32 @@
+// One-based cursor and mouse coordinates from vendor/crossterm/src/event/sys/unix/parse.rs.
+namespace tty
+
+test "one-based coordinates wrap only at zero" {
+    assert report_coordinate(0) == 65535
+    assert report_coordinate(1) == 0
+    assert report_coordinate(65535) == 65534
+}
+
+test "decimal fields reject overflow before multiplication or narrowing" {
+    assert parse_decimal(b"+0004294967295", std.u32.MAX)? == std.u32.MAX
+    assert (try parse_decimal(b"4294967296", std.u32.MAX)).is_err()
+    assert (try parse_decimal(b"100000000000000000000", std.u32.MAX)).is_err()
+    assert (try parse_decimal(b"+", 255)).is_err()
+    assert (try parse_event(b"\x1b[27;256;97~", false)).is_err()
+    assert (try parse_event(b"\x1b[1;65536R", false)).is_err()
+}
+
+test "ignored CSI fields still have to be valid UTF-8" {
+    assert parse_event(b"\x1b[1;+2;extraR", false)? == .Some(.CursorPosition(1, 0))
+    assert (try parse_event(b"\x1b[1;+2;\xffR", false)).is_err()
+}
+
+test "an invalid alternate leaves the shifted base key intact" {
+    let event = parse_event(b"\x1b[97:55296;2u", false)?
+    let .Some(.Event(.Key(key))) = event else {
+        assert false
+        return
+    }
+    assert key.code == .Char(std.text.Char('a'))
+    assert key.modifiers == KeyModifiers.SHIFT
+}

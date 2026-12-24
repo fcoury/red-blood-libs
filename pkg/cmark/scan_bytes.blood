@@ -1,0 +1,82 @@
+// Byte classes and line endings from pulldown-cmark/scanners.rs.
+namespace cmark
+
+priv fn is_ascii_whitespace(c: u8) -> bool {
+    (c >= '\t' && c <= '\r') || c == ' '
+}
+
+priv fn is_ascii_whitespace_no_nl(c: u8) -> bool {
+    c == '\t' || c == 0x0b || c == 0x0c || c == ' '
+}
+
+priv fn is_ascii_alpha(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+priv fn is_ascii_alphanumeric(c: u8) -> bool {
+    is_ascii_alpha(c) || is_digit(c)
+}
+
+priv fn is_ascii_letterdigitdash(c: u8) -> bool {
+    c == '-' || is_ascii_alphanumeric(c)
+}
+
+priv fn is_digit(c: u8) -> bool {
+    c >= '0' && c <= '9'
+}
+
+priv fn is_valid_unquoted_attr_value_char(c: u8) -> bool {
+    match c {
+        '\'' | '"' | ' ' | '=' | '>' | '<' | '`' | '\n' | '\r' => false,
+        _ => true,
+    }
+}
+
+priv fn scan_ch(data: [u8], c: u8) -> u64 {
+    if !data.is_empty() && data[0] == c { 1 } else { 0 }
+}
+
+priv fn scan_while(data: [u8], predicate: u8 -> bool) -> u64 {
+    let n: u64 = 0
+    while n < data.len() && predicate(data[n]) { n += 1 }
+    n
+}
+
+priv fn scan_rev_while(data: [u8], predicate: u8 -> bool) -> u64 {
+    let n: u64 = 0
+    while n < data.len() && predicate(data[data.len() - 1 - n]) { n += 1 }
+    n
+}
+
+priv fn scan_ch_repeat(data: [u8], c: u8) -> u64 {
+    scan_while(data) { x => x == c }
+}
+
+priv fn scan_whitespace_no_nl(data: [u8]) -> u64 {
+    scan_while(data) { c => is_ascii_whitespace_no_nl(c) }
+}
+
+priv fn scan_attr_value_chars(data: [u8]) -> u64 {
+    scan_while(data) { c => is_valid_unquoted_attr_value_char(c) }
+}
+
+priv fn scan_eol(bytes: [u8]) -> Option<u64> {
+    if bytes.is_empty() { return .Some(0) }
+    match bytes[0] {
+        '\n' => .Some(1),
+        '\r' if bytes.len() > 1 && bytes[1] == '\n' => .Some(2),
+        '\r' => .Some(1),
+        _ => .None,
+    }
+}
+
+priv fn scan_blank_line(bytes: [u8]) -> Option<u64> {
+    let i = scan_whitespace_no_nl(bytes)
+    let .Some(n) = scan_eol(bytes[i..]) else { return .None }
+    .Some(i + n)
+}
+
+priv fn scan_nextline(bytes: [u8]) -> u64 {
+    let i = scan_while(bytes) { c => c != '\n' }
+    if i < bytes.len() { i + 1 } else { i }
+}

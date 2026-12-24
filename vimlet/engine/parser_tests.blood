@@ -1,0 +1,78 @@
+/// Feeds the same keys to the parser as the Rust did, and compares every command and the state after each key.
+namespace vimlet
+
+@derive(std.Json)
+priv struct ParserCase {
+    priv name: str
+    priv mode: str
+    priv steps: Vec<ParserStep>
+}
+
+@derive(std.Json)
+priv struct ParserStep {
+    priv key: str
+    priv parsed: str
+    priv context: str
+    priv pending: bool
+    priv prefix: Option<str>
+    priv motion_count: bool
+    priv last: Option<str>
+}
+
+test "every key is parsed as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<ParserCase>("parser.jsonl")?
+        for case in cases {
+            let state = EditingState.new(mode_from_name(case.mode), Capabilities.default())
+            for step in case.steps {
+                let parsed = parsed_words(parse(mut state, key_from_name(step.key)))
+                let answer = "$parsed; ${state_words(state)}"
+                let expected = "${step.parsed}; ${expected_state_words(step)}"
+                if answer != expected {
+                    differences.push("${case.name}, ${step.key}: $answer, not $expected")
+                    break // Later keys only repeat the same mistake.
+                }
+            }
+        }
+        assert cases.len() == 400
+        assert first_differences(differences) == ""
+    }
+}
+
+priv fn mode_from_name(name: str) -> Mode {
+    match name {
+        "Visual" => .Visual,
+        "VisualLine" => .VisualLine,
+        "VisualBlock" => .VisualBlock,
+        _ => .Normal,
+    }
+}
+
+priv fn parsed_words(parsed: Parsed) -> str {
+    match parsed {
+        .Command(command) => words_of(command),
+        .Pending => "Pending",
+        .Consumed => "Consumed",
+        .Unhandled => "Unhandled",
+        .Record(name) => "Record ${name.to_u64()}",
+        .Play(name, count) => "Play ${name.to_u64()} $count",
+        .Escape => "Escape",
+    }
+}
+
+priv fn state_words(state: EditingState) -> str {
+    let prefix = if state.target_prefix() is .Some(c) { char_text(c) } else { "none" }
+    let last = if state.last_character_motion() is .Some(search) {
+        "${words_of(search.0)} ${search.1.to_u64()}"
+    } else { "none" }
+    state_line(words_of(state.binding_context()), state.has_pending_input(), prefix, state.has_motion_count(), last)
+}
+
+priv fn expected_state_words(step: ParserStep) -> str {
+    state_line(step.context, step.pending, step.prefix ?? "none", step.motion_count, step.last ?? "none")
+}
+
+priv fn state_line(context: str, pending: bool, prefix: str, motion_count: bool, last: str) -> str {
+    "context $context, pending $pending, prefix $prefix, motion count $motion_count, last $last"
+}

@@ -1,0 +1,91 @@
+// Working nodes from pulldown-cmark/parse.rs. Variable-length payloads live in Allocations.
+namespace cmark
+
+@derive(Copy, Eq)
+priv struct ListFlags {
+    priv is_tight: bool
+    priv last_line_empty: bool
+}
+
+@derive(Copy, Eq)
+priv enum ItemBody {
+    MaybeEmphasis(u64, bool, bool)
+    MaybeMath(bool, bool, u8)
+    MaybeCode(u64, bool)
+    MaybeHtml
+    MaybeLinkOpen
+    MaybeLinkClose(bool)
+    MaybeImage
+    Emphasis
+    Strong
+    Strikethrough
+    Math(u64, bool)
+    Code(u64)
+    Link(u64)
+    Image(u64)
+    TaskListMarker(bool)
+    InlineHtml
+    OwnedInlineHtml(u64)
+    SynthesizeText(u64)
+    SynthesizeChar(u32)
+    Html
+    Text(bool)
+    SoftBreak
+    HardBreak(bool)
+    Root
+    Paragraph
+    TightParagraph
+    Rule
+    Heading(HeadingLevel)
+    FencedCodeBlock(u64)
+    IndentCodeBlock
+    HtmlBlock
+    BlockQuote(Option<BlockQuoteKind>)
+    List(ListFlags, u8, u64)
+    ListItem(u64)
+    Table(u64)
+    TableHead
+    TableRow
+    TableCell
+}
+
+@derive(Copy)
+priv struct Item {
+    priv start: u64
+    priv end: u64
+    priv body: ItemBody
+}
+
+priv fn is_maybe_inline(body: ItemBody) -> bool {
+    body is .MaybeEmphasis(_, _, _) | .MaybeMath(_, _, _) | .MaybeCode(_, _)
+        | .MaybeHtml | .MaybeLinkOpen | .MaybeLinkClose(_) | .MaybeImage
+}
+
+priv fn is_inline(body: ItemBody) -> bool {
+    is_maybe_inline(body) || body is .Emphasis | .Strong | .Strikethrough | .Math(_, _)
+        | .Code(_) | .Link(_) | .Image(_) | .TaskListMarker(_) | .InlineHtml | .OwnedInlineHtml(_)
+        | .SynthesizeText(_) | .SynthesizeChar(_) | .Html | .Text(_) | .SoftBreak | .HardBreak(_)
+}
+
+/// Extend an adjacent text node, which keeps its own flag, or append a new one.
+priv fn append_text(mut tree: Tree, start: u64, end: u64, backslash_escaped: bool) {
+    if end <= start { return }
+    let cur = tree.cur
+    if tree.nodes[cur].item.body is .Text(_) && tree.nodes[cur].item.end == start {
+        tree.nodes[cur].item.end = end
+        return
+    }
+    let _ = tree_append(mut tree, Item { start, end, body: .Text(backslash_escaped) })
+}
+
+/// Only ancestors count, so the table itself is outside, but its rows and cells are inside.
+priv fn is_in_table(tree: Tree) -> bool {
+    let depth = tree.spine.len()
+    while depth > 0 {
+        depth -= 1
+        let body = tree.nodes[tree.spine[depth]].item.body
+        if body is .Table(_) { return true }
+        if !(body is .TableHead | .TableRow | .TableCell) && !is_inline(body) { return false }
+    }
+    false
+}

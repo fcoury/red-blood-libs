@@ -1,0 +1,26 @@
+// Plain keys and prefix deadlines from vendor/crossterm/src/event/{sys/unix/parse,source/unix}.rs.
+namespace tty
+
+test "plain keys use Rust Unicode 17 uppercase for Shift" {
+    // Titlecase DZ, mathematical bold A, and a Unicode 18 case pair.
+    assert char_code_to_event(.Char(std.text.Char(0x01c5))).modifiers == KeyModifiers.NONE
+    assert char_code_to_event(.Char(std.text.Char(0x1d400))).modifiers == KeyModifiers.SHIFT
+    assert char_code_to_event(.Char(std.text.Char(0xa7dd))).modifiers == KeyModifiers.NONE
+}
+
+test "even impossible scalar prefixes wait for the advertised number of bytes" {
+    assert parse_event(b"\xf7\xbf\xbf", true)?.is_none()
+    assert (try parse_event(b"\xf7\xbf\xbf\xbf", true)).is_err()
+    assert (try parse_event(b"\xf7\xbfA", true)).is_err()
+}
+
+test "prefix deadlines saturate and respect a shorter caller timeout" {
+    let parser = Parser.new()
+    let start = std.u64.MAX - 10
+    parser.advance(b"\x1b", false, start)
+    assert parser.poll_timeout(.None, start) == .Some(10)
+    assert parser.poll_timeout(.Some(4), start) == .Some(4)
+    assert parser.next_after_timeout(start + 9).is_none()
+    assert parser.next_after_timeout(std.u64.MAX) == .Some(.Event(.Key(KeyEvent { code: .Esc })))
+    assert parser.poll_timeout(.Some(4), std.u64.MAX) == .Some(4)
+}

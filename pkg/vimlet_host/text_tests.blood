@@ -1,0 +1,160 @@
+// TextSource and local motion checks from vimlet/tests/text.rs. The Ropey
+// comparisons use a source that splits the text at every scalar boundary.
+namespace vimlet_host
+
+test "graphemes cross every possible scalar chunk boundary" {
+    for text in [
+        "", "abc", "a👩‍💻z", "x🇧🇷🇦🇷y", "aहिz", "e\u{301}\u{302}x",
+        "a\r\nb\nc", "\u{600}a", "각x"
+    ] {
+        check_source(text, text)
+        check_source(Chunks { text }, text)
+    }
+}
+
+test "rope chunks and strings agree on unicode and lines" {
+    let texts: Vec<str> = [
+        "a👩‍💻z\r\nb\n".repeat(1000),
+        "${"x".repeat(1023)}e\u{301}${"z".repeat(1000)}",
+        "a\rb\u{85}c\u{2028}d\n"
+    ]
+    for text in texts {
+        let chunks = Chunks { text }
+        check_source(chunks, text)
+        for pair in text.char_indices() {
+            let at = pair.0
+            assert chunks.line_index(at) == vimlet.TextSource.line_index(text, at)
+            assert chunks.line_start(at) == vimlet.TextSource.line_start(text, at)
+            assert chunks.line_end(at) == vimlet.TextSource.line_end(text, at)
+        }
+    }
+}
+
+test "whitespace objects and counts are adapter independent" {
+    let text = "one  two three"
+    check_whitespace(text)?
+    check_whitespace(Chunks { text })?
+}
+
+test "opaque elements are not searchable delimiters or find targets" {
+    let text = "a[not(a)word] (real)z"
+    let spans: [vimlet.TextRange; 1] = [vimlet.TextRange.new(1, 13)]
+    let document: vimlet.DocumentView<str, vimlet.TerminalGeometry> = vimlet.DocumentView {
+        text, version: vimlet.DocumentVersion.default(), cursor: offset(0), opaque: .Some(spans[..])
+    }
+    let resolver = vimlet.MotionResolver.from_view(document)
+    let find = vimlet.Motion.Character { kind: .Find, character: std.text.Char('a') }
+    let .Some(found) = resolver.resolve(find, 1) else { fail NotFound {} }
+    assert found.position == offset(17)
+    let .Some(delimiter) = resolver.resolve(.MatchDelimiter, 1) else { fail NotFound {} }
+    assert delimiter.position == offset(19)
+    assert resolver.next(1) == 13
+    assert resolver.previous(13) == 1
+    assert resolver.expand_opaque(vimlet.TextRange.new(2, 5)) == spans[0]
+}
+
+test "invalid utf8 coordinates are rejected" {
+    let text = "éx"
+    let document = vimlet.DocumentView.new(text, vimlet.DocumentVersion.default(), offset(1))
+    assert !document.is_valid()
+}
+
+test "local motion does not materialize a document" {
+    let text = "a".repeat(3 * 1024 * 1024)
+    let source = Counted { text, reads: std.cell.Cell.new(0) }
+    let position = text.len() / 2
+    for _ in 0..100 {
+        let resolver = vimlet.MotionResolver.new(source, offset(position))
+        let .Some(target) = resolver.resolve(.Left, 1) else { fail NotFound {} }
+        position = target.position.value
+    }
+    assert source.reads.get() < 1000
+}
+
+test "local character edits do not scan the line" {
+    let source = Counted { text: "abcd", reads: std.cell.Cell.new(0) }
+    let document = vimlet.DocumentView.new(source, vimlet.DocumentVersion.default(), offset(2))
+    for keys in ["x", "X", "rz", "a"] {
+        let state = vimlet.EditingState.default()
+        let session = vimlet.Session.new()
+        let step = vimlet.Step.Unhandled
+        for key in keys.chars() {
+            let input = vimlet.Input.key(.Char(std.text.Char(key)))
+            step = session.handle(mut state, move input, document)
+        }
+        assert step is .HostOperation(_)
+    }
+}
+
+@derive(Copy)
+priv struct Chunks {
+    priv text: view str
+}
+
+impl vimlet.TextSource for Chunks {
+    fn len_bytes(source: view Chunks) -> u64 { source.text.len() }
+
+    fn chunk_at(source: view Chunks, byte: u64) -> (view str, u64) {
+        if source.text.is_empty() { return (source.text, 0) }
+        let start = source.text.floor_char_boundary(std.num.min(byte, source.text.len() - 1))
+        let end = start + source.text.decode_char(start).len
+        (source.text[start..end], start)
+    }
+}
+
+priv fn check_source<T: vimlet.TextSource>(source: view T, text: str) {
+    let start: u64 = 0
+    while start < text.len() {
+        let end = std.text.next_grapheme(text, start)
+        assert vimlet.TextSource.next_grapheme(source, start) == end
+        assert vimlet.TextSource.prev_grapheme(source, end) == start
+        start = end
+    }
+    let scalar: u64 = 0
+    for pair in text.char_indices() {
+        assert source.scalar_to_byte(scalar) == pair.0
+        assert source.byte_to_scalar(pair.0) == scalar
+        scalar += 1
+    }
+    assert source.slice(0, source.len_bytes()).as_str() == text
+}
+
+priv fn check_whitespace<T: vimlet.TextSource>(source: view T) fails { NotFound } {
+    let resolver = vimlet.MotionResolver.new(source, offset(3))
+    let .Some(inner) = resolver.text_object(.Inner, .Word, 1) else { fail NotFound {} }
+    let word = inner.ranges[0]
+    assert source.slice(word.start.value, word.end.value).as_str() == "  "
+    let .Some(around) = resolver.text_object(.Around, .Word, 1) else { fail NotFound {} }
+    let outer = around.ranges[0]
+    assert source.slice(outer.start.value, outer.end.value).as_str() == "  two"
+}
+
+priv struct Counted {
+    priv text: view str
+    priv reads: std.cell.Cell<u64>
+}
+
+impl vimlet.TextSource for Counted {
+    fn len_bytes(source: view Counted) -> u64 { source.text.len() }
+
+    fn chunk_at(source: view Counted, byte: u64) -> (view str, u64) {
+        source.reads.set(source.reads.get() + 1)
+        (source.text, 0)
+    }
+
+    // Local operations must never scan to a line boundary.
+    fn line_start(source: view Counted, byte: u64) -> u64 {
+        assert false
+        0
+    }
+
+    fn line_end(source: view Counted, byte: u64) -> u64 {
+        assert false
+        0
+    }
+
+    fn slice(source: view Counted, start: u64, end: u64) -> vimlet.TextSlice {
+        assert end - start < 100
+        .Borrowed(source.text[start..end])
+    }
+}

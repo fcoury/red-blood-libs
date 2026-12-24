@@ -1,0 +1,25 @@
+// Stored keyboard bits and key defaults from vendor/crossterm/src/event.rs.
+namespace tty
+
+test "combined modifiers keep crossterm's Control and Alt bit positions" {
+    let both = KeyModifiers.CONTROL.union(KeyModifiers.ALT)
+    assert KeyModifiers.CONTROL.bits == 2
+    assert KeyModifiers.ALT.bits == 4
+    assert both.contains(KeyModifiers.ALT)
+    assert both.intersects(KeyModifiers.CONTROL.union(KeyModifiers.SHIFT))
+    assert !both.contains(KeyModifiers.CONTROL.union(KeyModifiers.SHIFT))
+    assert both.difference(KeyModifiers.ALT) == KeyModifiers.CONTROL
+    both.set(KeyModifiers.CONTROL.union(KeyModifiers.ALT), false)
+    assert both.is_empty()
+    both.set(KeyModifiers.SUPER, true)
+    assert both == KeyModifiers.SUPER
+}
+
+test "lock states share a bit and are independent of the keypad" {
+    let state = KeyEventState.KEYPAD.union(KeyEventState.NUM_LOCK)
+    assert state.bits == 9
+    assert state.contains(KeyEventState.CAPS_LOCK)
+    let key = KeyEvent.new(.Enter, KeyModifiers.SHIFT)
+    assert key.kind == .Press
+    assert key.state == KeyEventState.NONE
+}

@@ -1,0 +1,137 @@
+// Scalar special-byte loop and line termination from pulldown-cmark/firstpass.rs.
+// LineState carries Rust's callback locals across the handlers in line_markers.blood.
+namespace cmark
+
+@derive(Copy)
+priv struct LineState {
+    priv mode: TableParseMode
+    priv start: u64
+    priv pipes: u64
+    priv last_pipe: u64
+    priv begin_text: u64
+    priv backslash_escaped: bool
+}
+
+// Skip counts bytes beyond the current one. Break carries an absolute offset.
+@derive(Copy)
+priv enum LineStep {
+    Skip(u64)
+    Break(u64, Option<Item>)
+}
+
+/// Append text and potential inlines. Return the byte after the line and its break item.
+priv fn parse_line(
+    mut pass: FirstPass,
+    source: str,
+    start: u64,
+    mode: TableParseMode
+) -> (u64, Option<Item>) {
+    let line = LineState {
+        mode, start, pipes: 0, last_pipe: start, begin_text: start, backslash_escaped: false
+    }
+    let (end, brk) = iterate_special_bytes(mut pass, source, mut line)
+    if brk.is_none() {
+        let bytes: [u8] = source
+        let trailing = scan_rev_while(bytes[line.begin_text..end], is_ascii_whitespace_no_nl)
+        append_text(mut pass.tree, line.begin_text, end - trailing, line.backslash_escaped)
+    }
+    (end, brk)
+}
+
+priv fn parse_special_byte(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let byte = source.byte(index)
+    match byte {
+        '\n' | '\r' => parse_line_end(mut pass, source, mut line, index),
+        '\\' => parse_backslash(mut pass, source, mut line, index),
+        '*' | '_' | '~' => parse_emphasis_run(mut pass, source, mut line, index),
+        '$' => parse_dollar(mut pass, source, mut line, index),
+        '{' | '}' => {
+            update_brace_context(mut pass, byte)
+            .Skip(0)
+        }
+        '`' | '<' => parse_code_or_html_marker(mut pass, source, mut line, index),
+        '!' | '[' | ']' => parse_link_marker(mut pass, source, mut line, index),
+        '&' | '|' => parse_entity_or_pipe(mut pass, source, mut line, index),
+        _ => .Skip(0),
+    }
+}
+
+priv fn parse_line_end(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    if line.mode == .Active { return .Break(index, .None) }
+    let bytes: [u8] = source
+    let end = index + (scan_eol(bytes[index..]) ?? 0)
+    let backslashes = scan_rev_while(bytes[..index]) { b => b == '\\' }
+    if backslashes % 2 == 1 && end < bytes.len() {
+        append_text(mut pass.tree, line.begin_text, index - 1, line.backslash_escaped)
+        line.backslash_escaped = false
+        return .Break(end, .Some(Item { start: index - 1, end, body: .HardBreak(true) }))
+    }
+
+    if line.mode == .Scan && line.pipes > 0 {
+        if detect_table_header(mut pass, source, line, index, end) is .Some(table) {
+            return .Break(table.end, .Some(table))
+        }
+    }
+    let trailing = scan_rev_while(bytes[..index], is_ascii_whitespace_no_nl)
+    append_text(mut pass.tree, line.begin_text, index - trailing, line.backslash_escaped)
+    line.backslash_escaped = false
+    if trailing >= 2 {
+        .Break(end, .Some(Item { start: index - trailing, end, body: .HardBreak(false) }))
+    } else {
+        .Break(end, .Some(Item { start: index, end, body: .SoftBreak }))
+    }
+}
+
+priv fn detect_table_header(
+    mut pass: FirstPass,
+    source: str,
+    line: LineState,
+    index: u64,
+    next_line: u64
+) -> Option<Item> {
+    let (end, columns) = scan_table_separator(
+        mut pass.tree, source, line.start, line.pipes, line.last_pipe, next_line
+    )?
+    let alignment = allocate_alignment(mut pass.allocs, move columns)
+    .Some(Item { start: index, end, body: .Table(alignment) })
+}
+
+priv fn special_bytes(options: Options) -> [bool; 256] {
+    let bytes = [false; 256]
+    for byte in b"\n\r*_&\\[]<!`" { bytes[byte] = true }
+    bytes['|'] = options.tables
+    bytes['~'] = options.strikethrough
+    bytes['$'] = options.math
+    bytes['{'] = options.math
+    bytes['}'] = options.math
+    bytes
+}
+
+priv fn iterate_special_bytes(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState
+) -> (u64, Option<Item>) {
+    let bytes: [u8] = source
+    let index = line.start
+    while index < bytes.len() {
+        if pass.lookup_table[bytes[index]] {
+            match parse_special_byte(mut pass, source, mut line, index) {
+                .Skip(count) => index += count,
+                .Break(end, brk) => return (end, brk),
+            }
+        }
+        index += 1
+    }
+    (index, .None)
+}

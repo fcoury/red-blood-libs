@@ -1,0 +1,171 @@
+// Tree ownership, edits and borrowed nodes from tree-sitter/reference/lib.rs.
+namespace langpack
+
+/// Zero-based position in UTF-8 input.
+@repr(C)
+@derive(Copy, Eq, Show, Default)
+pub struct Point {
+    /// Number of preceding line feeds.
+    pub row: u32
+    /// Bytes since the last line feed.
+    pub column: u32
+}
+
+/// Half-open extent of a node.
+@repr(C)
+@derive(Copy, Eq, Show, Default)
+pub struct Range {
+    /// First byte.
+    pub start_byte: u32
+    /// Byte immediately after the node.
+    pub end_byte: u32
+    /// Position of start_byte.
+    pub start_position: Point
+    /// Position of end_byte.
+    pub end_position: Point
+}
+
+/// A single replacement, described in both bytes and points.
+@repr(C)
+@derive(Copy, Eq, Show)
+pub struct InputEdit {
+    /// Start of the replacement in both texts.
+    pub start_byte: u32
+    /// Exclusive end in the original text.
+    pub old_end_byte: u32
+    /// Exclusive end in the edited text.
+    pub new_end_byte: u32
+    /// Common starting point.
+    pub start_position: Point
+    /// Old ending point.
+    pub old_end_position: Point
+    /// New ending point.
+    pub new_end_position: Point
+}
+
+/// An owned syntax tree. Give each concurrent reader a shallow duplicate.
+pub linear struct Tree {
+    priv handle: u64
+    priv language: Language
+}
+
+/// A position in a live tree. Copying the descriptor preserves the borrow,
+/// which excludes editing or closing the tree while a node is in use.
+@derive(Copy)
+pub struct Node {
+    priv tree: view Tree
+    priv raw: RawNode
+}
+
+/// Node details retrieved together outside the capture hot path.
+pub struct NodeInfo {
+    /// Grammar name or literal token.
+    pub kind: str
+    /// True for a named grammar rule.
+    pub named: bool
+    /// Inserted by error recovery.
+    pub missing: bool
+    /// Outside the grammar's ordinary productions, such as a comment.
+    pub extra: bool
+    /// This node or a descendant contains a syntax error.
+    pub has_error: bool
+    /// Number of children, including anonymous tokens.
+    pub child_count: u32
+}
+
+/// Get the root of this syntax tree.
+pub fn Tree.root_node(tree: view Tree) -> Node from { tree } needs { Runtime } {
+    let raw = RawNode.default()
+    Native.root(tree.handle, mut raw)
+    Node { tree, raw }
+}
+
+/// Make a cheap, independently editable copy for another reader.
+pub fn Tree.duplicate(tree: Tree) -> Tree needs { Runtime } {
+    Tree { handle: Native.tree_copy(tree.handle), language: tree.language }
+}
+
+/// Adjust the tree to keep its ranges in sync with an edit before reparsing.
+pub fn Tree.edit(mut tree: Tree, edit: InputEdit) needs { Runtime } {
+    Native.tree_edit(tree.handle, edit)
+}
+
+/// Release this tree's reference to its shared subtrees.
+pub fn Tree.close(move tree: Tree) needs { Runtime } {
+    let Tree { handle, .. } = move tree
+    Native.tree_delete(handle)
+}
+
+/// Byte and point extent cached with the node, including for query captures.
+pub fn Node.range(node: Node) -> Range {
+    node.raw.range
+}
+
+/// Read the kind, flags and child count.
+pub fn Node.info(node: Node) -> NodeInfo needs { Runtime } {
+    let flags: u32 = 0
+    let children: u32 = 0
+    let kind = native_text { out =>
+        Native.info(node.tree.handle, node.raw, mut flags, mut children, mut out)
+    }
+    NodeInfo {
+        kind, named: flags & 1 != 0, missing: flags & 2 != 0,
+        extra: flags & 4 != 0, has_error: flags & 8 != 0, child_count: children
+    }
+}
+
+/// Compare node identities as the Rust binding does, including reused subtrees.
+pub fn Node.same(node: Node, other: Node) -> bool {
+    node.raw.id == other.raw.id
+}
+
+/// Get the immediate parent.
+pub fn Node.parent(move node: Node) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 0, 0, 0, "")
+}
+
+/// Get a child by index, counting anonymous tokens.
+pub fn Node.child(move node: Node, index: u32) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 1, index, 0, "")
+}
+
+/// Get the first child with this field name.
+pub fn Node.child_by_field_name(
+    move node: Node,
+    name: str
+) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 2, 0, 0, name)
+}
+
+/// Get the next sibling, including anonymous nodes.
+pub fn Node.next_sibling(move node: Node) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 3, 0, 0, "")
+}
+
+/// Get the previous named sibling.
+pub fn Node.prev_named_sibling(move node: Node) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 4, 0, 0, "")
+}
+
+/// Find the smallest named node spanning the byte range.
+pub fn Node.named_descendant_for_byte_range(
+    move node: Node,
+    start: u32,
+    end: u32
+) -> Option<Node> from { node } needs { Runtime } {
+    relative(move node, 5, start, end, "")
+}
+
+priv fn relative(
+    move node: Node,
+    relation: u32,
+    a: u32,
+    b: u32,
+    field: str
+) -> Option<Node> from { node } needs { Runtime } {
+    let raw = RawNode.default()
+    if Native.relative(node.tree.handle, node.raw, relation, a, b, field, mut raw) == 0 {
+        return .None
+    }
+    .Some(Node { tree: node.tree, raw })
+}

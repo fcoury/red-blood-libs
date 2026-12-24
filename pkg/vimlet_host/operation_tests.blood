@@ -1,0 +1,140 @@
+// Host acknowledgement and replay contracts from vimlet/tests/contracts.rs.
+namespace vimlet_host
+
+test "stale operation is rejected before mutation" {
+    let (host, session, state) = run("abc", "")
+    let operation = expect_operation(session.handle(mut state, typed("x"), host.view()))?
+    host.text = "new draft"
+    host.version.revision += 1
+    let result = host.execute(move operation)
+    assert result.outcome == .Rejected
+    assert host.text == "new draft"
+    assert session.resume(mut state, move result, host.view()) == .Consumed
+    assert !session.has_last_change()
+}
+
+test "wrong ack does not consume the real operation" {
+    let (host, session, state) = run("abc", "")
+    let operation = expect_operation(session.handle(mut state, typed("x"), host.view()))?
+    let result = host.execute(move operation)
+    let wrong = result.clone()
+    wrong.operation += 1
+    assert session.resume(mut state, move wrong, host.view()) == .Error(.UnexpectedResult)
+    assert session.resume(mut state, move result, host.view()) == .Consumed
+    assert host.text == "bc"
+}
+
+test "second key cannot overtake host operation" {
+    let (host, session, state) = run("abc", "")
+    assert session.handle(mut state, typed("x"), host.view()) is .HostOperation(_)
+    assert session.handle(mut state, typed("i"), host.view()) == .Error(.AwaitingHost)
+}
+
+test "host adjusted insert is what dot replays" {
+    let (host, session, state) = run("abc def", "i")
+    let operation = expect_operation(session.handle(mut state, typed("x"), host.view()))?
+    adjust_edit(mut operation) { replacements, cursor =>
+        replacements[0].text = "FILTERED"
+        cursor = offset(8)
+    }
+    let result = host.execute(move operation)
+    let _ = session.resume(mut state, move result, host.view())
+    host.keys(mut session, mut state, "<Esc>w.")
+    assert host.text == "FILTEREDabc FILTEREDdef"
+}
+
+test "host adjusted delete populates actual register" {
+    let (host, session, state) = run("abc def", "")
+    let operation = expect_operation(session.handle(mut state, typed("x"), host.view()))?
+    adjust_edit(mut operation) { replacements, _ =>
+        replacements[0].range.end = offset(3)
+    }
+    let result = host.execute(move operation)
+    let _ = session.resume(mut state, move result, host.view())
+    let .Some(register) = session.registers().get(std.text.Char('"')) else { fail NotFound {} }
+    assert register.text() == "abc"
+}
+
+test "line undo is a distinct host request" {
+    let (host, session, state) = run("abc", "")
+    let operation = expect_operation(session.handle(mut state, typed("U"), host.view()))?
+    assert operation.kind is .History { command: .UndoLine, .. }
+}
+
+test "mapped search target completes an operator and replays at the new cursor" {
+    let (host, session, state) = run("one two three", "d")
+    let search = vimlet.TargetRequest.Search { backward: false, repeat: false }
+    let input = vimlet.Input {
+        key: character_key("z"), origin: .Typed,
+        binding: .Command(vimlet.Command.new(.Target(search), 1))
+    }
+    let operation = expect_operation(session.handle(mut state, move input, host.view()))?
+    assert operation.kind is .Resolve { request, .. } && request == search
+    let remembered = vimlet.TargetRequest.Syntax(7)
+    let result = vimlet.HostResult {
+        operation: operation.id, before: host.version, after: host.version,
+        cursor: host.cursor, selection: .None,
+        outcome: .RememberedTarget { range: vimlet.ResolvedRange.character(0, 4), replay: remembered }
+    }
+    let step = session.resume(mut state, move result, host.view())
+    let _ = host.drive(mut session, mut state, move step)
+    assert host.text == "two three"
+    let fresh = expect_operation(session.handle(mut state, typed("."), host.view()))?
+    assert fresh.kind is .Resolve { request, .. } && request == remembered
+    assert fresh.expected == host.version
+}
+
+test "externally committed change replaces the previous dot recipe" {
+    let (host, session, state) = run("abc", "x")
+    session.record_host_change(17)
+    let input = typed(".")
+    state.set_count(2)
+    let operation = expect_operation(session.handle(mut state, move input, host.view()))?
+    assert operation.kind == .Host { command: vimlet.HostCommand { id: 17, repeatable: true }, count: 2 }
+}
+
+test "dot replays a host insert edit in the same insertion" {
+    let (host, session, state) = run("abc", "iX")
+    let command = vimlet.HostCommand { id: 11, repeatable: true }
+    let input = vimlet.Input.key(.Ctrl(std.text.Char('w')))
+    input.binding = .Host(command)
+    let request = expect_operation(session.handle(mut state, move input, host.view()))?
+    let before = host.version
+    host.text = host.text[1..].clone()
+    host.cursor = offset(0)
+    host.version.revision += 1
+    let result = vimlet.HostResult {
+        operation: request.id, before, after: host.version, cursor: host.cursor, selection: .None,
+        outcome: .Applied {
+            edits: [vimlet.AppliedEdit { range: vimlet.TextRange.new(0, 1), removed: "X", inserted: "" }],
+            changed: true
+        }
+    }
+    assert session.resume(mut state, move result, host.view()) == .Consumed
+    host.keys(mut session, mut state, "<Esc>")
+    let step = session.handle(mut state, typed("."), host.view())
+    while move step is .HostOperation(next) {
+        if next.kind == (vimlet.OperationKind.Host { command, count: 1 }) {
+            assert host.text == "Xabc"
+            return
+        }
+        let answer = host.execute(move next)
+        step = session.resume(mut state, move answer, host.view())
+    }
+    assert false
+}
+
+priv fn adjust_edit(
+    mut operation: vimlet.HostOperation, adjust: (mut Vec<vimlet.Replacement>, mut vimlet.ByteOffset) -> ()
+) {
+    let kind = std.mem.replace(mut operation.kind, move .Move { cursor: offset(0), selection: .None })
+    operation.kind = match move kind {
+        .Edit { replacements, cursor, selection, transaction } => {
+            let edits = move replacements
+            let position = cursor
+            adjust(mut edits, mut position)
+            .Edit { replacements: move edits, cursor: position, selection, transaction }
+        }
+        other => move other,
+    }
+}

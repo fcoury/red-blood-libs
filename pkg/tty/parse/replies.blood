@@ -1,0 +1,49 @@
+// OSC and CSI terminal reports from vendor/crossterm/src/event/sys/unix/parse.rs.
+namespace tty
+
+/// OSC 11 describes a color. Only CSI ?997 reports light or dark appearance.
+priv const BACKGROUND_REPORT_PREFIX: [u8; 5] = b"\x1b]11;"
+
+/// Discard an unterminated OSC 11 once the entire buffer reaches this length.
+priv const BACKGROUND_REPORT_LIMIT: u64 = 64
+
+/// Wait for BEL or ST, then discard the report as InvalidEvent.
+priv fn discard_background_report(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    if std.bytes.starts_with(BACKGROUND_REPORT_PREFIX, buffer) { return .None }
+    if buffer.starts_with(BACKGROUND_REPORT_PREFIX) && buffer.len() < BACKGROUND_REPORT_LIMIT
+        && !buffer.ends_with(b"\x07") && !buffer.ends_with(b"\x1b\\") {
+        return .None
+    }
+    fail InvalidEvent {}
+}
+
+/// Accept only CSI ?997;1n (dark) and CSI ?997;2n (light).
+priv fn parse_csi_appearance(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    if buffer.eq(b"\x1b[?997;1n") { return .Some(.Event(.TerminalAppearance(.Dark))) }
+    if buffer.eq(b"\x1b[?997;2n") { return .Some(.Event(.TerminalAppearance(.Light))) }
+    fail InvalidEvent {}
+}
+
+/// Read row then column, applying report_coordinate to both. Return column first.
+priv fn parse_csi_cursor_position(buffer: [u8]) -> Option<InternalEvent> fails { InvalidEvent } {
+    let (row, column) = coordinate_pair(csi_parameters(buffer, 2)?)?
+    .Some(.CursorPosition(column, row))
+}
+
+/// Crossterm masks the first reply byte even for multi-digit flags.
+priv fn parse_csi_keyboard_enhancement_flags(
+    buffer: [u8]
+) -> Option<InternalEvent> fails { InvalidEvent } {
+    if !buffer.starts_with(b"\x1b[?") || !buffer.ends_with(b"u") { fail InvalidEvent {} }
+    if buffer.len() < 5 { return .None }
+    let flags = KeyboardEnhancementFlags { bits: buffer[3] & 0x0f }
+    .Some(.KeyboardEnhancementFlags(flags))
+}
+
+/// Only the presence of a primary device attributes reply matters.
+priv fn parse_csi_primary_device_attributes(
+    buffer: [u8]
+) -> Option<InternalEvent> fails { InvalidEvent } {
+    if !buffer.starts_with(b"\x1b[?") || !buffer.ends_with(b"c") { fail InvalidEvent {} }
+    .Some(.PrimaryDeviceAttributes)
+}

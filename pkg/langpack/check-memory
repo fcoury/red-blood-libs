@@ -1,0 +1,23 @@
+#!/bin/sh
+# Exercise the native boundary independently of Blood's borrow checker.
+set -eu
+p=pkg/langpack
+build=$(mktemp -d "$p/.memory.XXXXXX")
+trap 'rm -rf "$build"' EXIT
+export TMPDIR="$PWD/$build"
+runtime="$p/vendor/tree-sitter"
+grammars=third_party/grammars
+cc=${CC:-clang}
+"$cc" -std=gnu11 -shared -fPIC -I"$runtime/src" "$p/check/bad.c" -o "$build/bad.so"
+for sanitizer in address,undefined thread; do
+    set -- -O1 -g -fno-omit-frame-pointer -fno-sanitize-recover=all -fsanitize="$sanitizer"
+    # The scanner declares functions with `()`. Only since C23 that means `(void)`, the type they are called with.
+    "$cc" -std=gnu2x "$@" -c "$grammars/rust/src/scanner.c" -o "$build/scanner.o"
+    "$cc" -std=gnu11 "$@" -DLP_CHECK -DTREE_SITTER_REUSE_ALLOCATOR \
+        -I"$p/c" -I"$runtime/include" -I"$runtime/src" \
+        "$p/c/runtime.c" "$p/c/load.c" "$p/c/parse.c" "$p/c/query.c" \
+        "$p/check/memory.c" "$p/check/linked.c" \
+        "$grammars/json/src/parser.c" "$grammars/rust/src/parser.c" \
+        "$build/scanner.o" -lpthread -ldl -o "$build/check"
+    TSAN_OPTIONS=halt_on_error=1 "$build/check" "$build/bad.so" "$sanitizer"
+done

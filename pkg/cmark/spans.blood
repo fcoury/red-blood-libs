@@ -1,0 +1,193 @@
+// Delimiter search and code and math span normalization from pulldown-cmark/parse.rs.
+namespace cmark
+
+priv fn resolve_math(mut state: InlineState, block: str, mut cursor: InlineCursor) {
+    let open = cursor.current
+    let .MaybeMath(can_open, _, context) = state.tree.nodes[open].item.body else {
+        assert false
+        return
+    }
+    let close: u64 = 0
+    if can_open {
+        let display = doubled_math(state.tree, open)
+        close = if !state.math_delims.inner.is_empty() {
+            find_math_delim(mut state.math_delims, state.tree, open, display, context)
+        } else {
+            search_math_closer(mut state, open, display, context)
+        }
+    }
+    if close == 0 { state.tree.nodes[open].item.body = .Text(false) }
+    else { make_math_span(mut state, block, open, close) }
+    advance_inline(state.tree, mut cursor)
+}
+
+priv fn search_math_closer(
+    mut state: InlineState,
+    open: u64,
+    display: bool,
+    context: u8
+) -> u64 {
+    let scan = state.tree.nodes[open].next
+    if display { scan = state.tree.nodes[scan].next }
+    let invalid = false
+    while scan != 0 {
+        if state.tree.nodes[scan].item.body is .MaybeMath(_, can_close, brace_context) {
+            let doubled = doubled_math(state.tree, scan)
+            if !invalid && brace_context == context {
+                if (!display && can_close) || (display && doubled) {
+                    clear_math_delims(mut state.math_delims)
+                    return scan
+                }
+                // Math cannot contain another dollar in this context. Finish filling the cache.
+                invalid = true
+            }
+            let entry = MathDelimiter { node: scan, can_close, display: doubled }
+            insert_math_delim(mut state.math_delims, brace_context, entry)
+        }
+        scan = state.tree.nodes[scan].next
+    }
+    0
+}
+
+priv fn resolve_code(mut state: InlineState, block: str, mut cursor: InlineCursor) {
+    let open = cursor.current
+    let .MaybeCode(length, escaped) = state.tree.nodes[open].item.body else {
+        assert false
+        return
+    }
+    let count = if escaped { length - 1 } else { length }
+    let cached = !state.code_delims.inner.is_empty()
+    let close: u64 = if count == 0 { 0 }
+        else if cached { find_code_delim(mut state.code_delims, open, count) }
+        else { search_code_closer(mut state, open, count) }
+    if close == 0 {
+        state.tree.nodes[open].item.body = .Text(false)
+    } else {
+        make_code_span(mut state, block, open, close, escaped)
+        if !cached { clear_code_delims(mut state.code_delims) }
+    }
+    advance_inline(state.tree, mut cursor)
+}
+
+priv fn search_code_closer(mut state: InlineState, open: u64, count: u64) -> u64 {
+    let scan = state.tree.nodes[open].next
+    while scan != 0 {
+        if state.tree.nodes[scan].item.body is .MaybeCode(length, _) {
+            if count == length { return scan }
+            insert_code_delim(mut state.code_delims, length, scan)
+        }
+        scan = state.tree.nodes[scan].next
+    }
+    0
+}
+
+priv fn make_math_span(mut state: InlineState, block: str, open: u64, close: u64) {
+    let display = state.tree.nodes[open].next != close
+        && doubled_math(state.tree, open) && doubled_math(state.tree, close)
+    let last = close
+    if display {
+        last = state.tree.nodes[close].next
+        state.tree.nodes[open].item.end += 1
+        state.tree.nodes[last].item.start -= 1
+    } else if state.tree.nodes[open].item.end == state.tree.nodes[close].item.start {
+        // Inline math spans cannot be empty.
+        state.tree.nodes[open].item.body = .Text(false)
+        return
+    }
+
+    let span = Span { start: state.tree.nodes[open].item.end, end: state.tree.nodes[last].item.start }
+    let text = math_span_text(mut state.tree, block, span)
+    state.tree.nodes[open].item.body = .Math(allocate_cow(mut state.allocs, move text), display)
+    state.tree.nodes[open].item.end = state.tree.nodes[last].item.end
+    state.tree.nodes[open].next = state.tree.nodes[last].next
+}
+
+/// Both nodes are matching MaybeCode items.
+priv fn make_code_span(
+    mut state: InlineState,
+    block: str,
+    open: u64,
+    close: u64,
+    preceding_backslash: bool
+) {
+    let span = Span { start: state.tree.nodes[open].item.end, end: state.tree.nodes[close].item.start }
+    let text = code_span_text(mut state.tree, block, span)
+    let code = allocate_cow(mut state.allocs, move text)
+    if preceding_backslash {
+        // The escaped first backtick stays literal. Reuse the closer for the code event.
+        let start = state.tree.nodes[open].item.start + 1
+        state.tree.nodes[open].item.body = .Text(true)
+        state.tree.nodes[open].item.end = start
+        state.tree.nodes[open].next = close
+        state.tree.nodes[close].item.body = .Code(code)
+        state.tree.nodes[close].item.start = start
+    } else {
+        state.tree.nodes[open].item.body = .Code(code)
+        state.tree.nodes[open].item.end = state.tree.nodes[close].item.end
+        state.tree.nodes[open].next = state.tree.nodes[close].next
+    }
+}
+
+priv fn math_span_text(mut tree: Tree, source: str, span: Span) -> Text {
+    normalize_span(mut tree, source, span, false)
+}
+
+priv fn code_span_text(mut tree: Tree, source: str, span: Span) -> Text {
+    let text = normalize_span(mut tree, source, span, true)
+    trim_code_spaces(source, move text)
+}
+
+/// Trim one space at each edge only when both exist and the span is not all spaces.
+priv fn trim_code_spaces(source: str, move text: Text) -> Text {
+    if !has_code_padding(text.as_str(source)) { return move text }
+    match move text {
+        .Source(span) => .Source(Span { start: span.start + 1, end: span.end - 1 }),
+        .Owned(value) => {
+            let trimmed: view str = value[1..value.len() - 1]
+            .Owned(trimmed.to_owned())
+        },
+    }
+}
+
+priv fn has_code_padding(value: str) -> bool {
+    if !value.starts_with(" ") || !value.ends_with(" ") { return false }
+    for i in 1..value.len() {
+        if value.byte(i) != ' ' { return true }
+    }
+    false
+}
+
+priv fn doubled_math(tree: Tree, node: u64) -> bool {
+    tree.nodes[tree.nodes[node].next].item.body is .MaybeMath(_, _, _)
+}
+
+// Strip container prefixes and table escapes. Math keeps each CR and LF,
+// whereas code replaces each with a space, even both bytes of CRLF.
+priv fn normalize_span(mut tree: Tree, source: str, span: Span, code: bool) -> Text {
+    let bytes: [u8] = source
+    let result = ""
+    let mark = span.start
+    let i = mark
+    while i < span.end {
+        let c = bytes[i]
+        if c == '\r' || c == '\n' {
+            let skip = skip_container_prefixes(mut tree, bytes[i + 1..span.end])
+            if code || skip != 0 {
+                result.push(source[mark..i])
+                result.push_byte(if code { ' ' } else { c })
+                mark = i + 1 + skip
+            }
+            i += 1 + skip
+        } else if c == '\\' && i + 1 < span.end && bytes[i + 1] == '|' && is_in_table(tree) {
+            result.push(source[mark..i])
+            result.push("|")
+            i += 2
+            mark = i
+        } else {
+            i += 1
+        }
+    }
+    if mark == span.start { return .Source(span) }
+    result.push(source[mark..span.end])
+    .Owned(move result)
+}

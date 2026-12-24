@@ -1,0 +1,161 @@
+// Query execution from tree-sitter/reference/lib.rs. A scoped visitor
+// replaces the streaming iterator so native batches never escape a run.
+namespace langpack
+
+/// Limits for one execution. Unset limits use tree-sitter's defaults.
+@derive(Copy)
+pub struct QueryOptions {
+    /// Intersecting byte range, with exclusive end.
+    pub bytes: Option<(u32, u32)> = .None
+    /// Intersecting row range, from column zero to column zero.
+    pub rows: Option<(u32, u32)> = .None
+    /// Maximum number of in-progress matches, independent of batch size.
+    pub match_limit: Option<u32> = .None
+    /// Monotonic time budget. Some(0) cancels at the first progress poll.
+    pub timeout_micros: Option<u64> = .None
+}
+
+/// Completion flags independent of the number of matches delivered.
+@derive(Copy, Eq, Show)
+pub struct QueryStatus {
+    /// Tree-sitter discarded partial matches because of the match limit.
+    pub exceeded: bool
+    /// A progress poll reached the deadline or the visitor stopped early.
+    pub cancelled: bool
+}
+
+/// A captured node in a single match.
+@derive(Copy)
+pub struct QueryCapture {
+    /// Index in the query's capture names.
+    pub index: u32
+    /// Node and its precomputed extent.
+    pub node: Node
+}
+
+/// A complete match, borrowed for the duration of one visitor call.
+@derive(Copy)
+pub struct QueryMatch {
+    /// Index in the query's patterns.
+    pub pattern_index: u32
+    priv captures: [RawCapture]
+    priv tree: view Tree
+}
+
+/// Reusable scratch for one reader. The native cursor lives only inside
+/// matches, so no tree, query or progress pointer survives the call.
+pub struct QueryCursor {
+    priv matches: Vec<RawMatch>
+    priv captures: Vec<RawCapture>
+    priv scratch: Scratch
+}
+
+priv struct Scratch {
+    priv work: Vec<regex.PikeWork>
+    priv first: std.bytes.Bytes
+    priv second: std.bytes.Bytes
+}
+
+/// Prepare a cursor with empty batch and text buffers.
+pub fn QueryCursor.new() -> QueryCursor {
+    QueryCursor {
+        matches: [], captures: [],
+        scratch: Scratch { work: [], first: std.bytes.Bytes.new(), second: std.bytes.Bytes.new() }
+    }
+}
+
+/// Visit complete matches in discovery order after applying the text tests.
+/// Return false to stop. The node must come from the query's language and
+/// text must be the document used to parse it. Rebind Pike work at run start
+/// so cursors can be reused with other queries. Borrow contiguous spans and
+/// reuse scratch for spans crossing chunk boundaries.
+pub fn QueryCursor.matches<T: TextSource>(
+    mut cursor: QueryCursor,
+    query: view Query,
+    node: Node,
+    text: view T,
+    options: QueryOptions,
+    visit: QueryMatch -> bool
+) -> QueryStatus needs { Runtime } {
+    query.data.with { data =>
+        assert data.language == node.tree.language
+        cursor.scratch.work = [p.work() for p in data.expressions]
+        if cursor.matches.is_empty() {
+            cursor.matches = Vec.filled(BATCH, RawMatch.default())
+            cursor.captures = Vec.filled(BATCH, RawCapture.default())
+        }
+        let run = Native.run_new(data.handle, node.tree.handle, node.raw, raw_options(options))
+        let stopped = visit_batches(mut cursor, run, data, node, text, visit)
+        let flags = Native.run_delete(run)
+        QueryStatus { exceeded: flags & 1 != 0, cancelled: stopped || flags & 2 != 0 }
+    }
+}
+
+/// Number of captures, including repeated capture IDs.
+pub fn QueryMatch.capture_count(found: QueryMatch) -> u64 {
+    found.captures.len()
+}
+
+/// Read a capture by position in discovery order, without another C call.
+/// The index must be less than capture_count.
+pub fn QueryMatch.capture(move found: QueryMatch, index: u64) -> QueryCapture from { found } {
+    let capture = found.captures[index]
+    QueryCapture { index: capture.index, node: Node { tree: found.tree, raw: capture.node } }
+}
+
+// Amortize the FFI call without pulling a whole document ahead of the visitor.
+priv const BATCH: u64 = 128
+
+priv fn raw_options(options: QueryOptions) -> RawOptions {
+    let raw = RawOptions.default()
+    if options.bytes is .Some(pair) {
+        raw.flags |= 1
+        raw.byte_start = pair.0
+        raw.byte_end = pair.1
+    }
+    if options.rows is .Some(pair) {
+        raw.flags |= 2
+        raw.row_start = pair.0
+        raw.row_end = pair.1
+    }
+    if options.match_limit is .Some(limit) {
+        raw.flags |= 4
+        raw.match_limit = limit
+    }
+    if options.timeout_micros is .Some(budget) {
+        raw.flags |= 8
+        raw.timeout_micros = budget
+    }
+    raw
+}
+
+priv fn visit_batches<T: TextSource>(
+    mut cursor: QueryCursor,
+    run: u64,
+    data: Compiled,
+    node: Node,
+    text: view T,
+    visit: QueryMatch -> bool
+) -> bool needs { Runtime } {
+    loop {
+        let needed: u32 = 0
+        let capacity = cursor.captures.len()
+        let count = Native.run_batch(
+            run, mut cursor.matches.slice_mut(0, BATCH),
+            mut cursor.captures.slice_mut(0, capacity), mut needed
+        )
+        if count == 0 {
+            if needed == 0 { return false }
+            cursor.captures = Vec.filled(needed.to_u64(), RawCapture.default())
+            continue
+        }
+        for i in 0..count {
+            let m = cursor.matches[i]
+            let found = QueryMatch {
+                pattern_index: m.pattern, tree: node.tree,
+                captures: cursor.captures[m.first..m.first + m.count]
+            }
+            if satisfies(mut cursor.scratch, data, found, text) && !visit(found) { return true }
+        }
+    }
+}

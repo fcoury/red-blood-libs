@@ -1,0 +1,191 @@
+// serde_json decoding from red/src/plugin/lua/mod.rs. Walk containers directly
+// to preserve serde's depth, byte columns and duplicate-key behavior.
+namespace lua
+
+// serde_json consumes one unit before entering each container.
+priv const JSON_DEPTH: u64 = 128
+
+priv fn parse_json(bytes: [u8]) -> std.bytes.Bytes fails { Error } {
+    let packet = std.bytes.Bytes.new()
+    let at: u64 = 0
+    json_value(bytes, mut at, mut packet, 0)?
+    whitespace(bytes, mut at)
+    if at != bytes.len() { fail syntax(bytes, at + 1, "trailing characters") }
+    packet
+}
+
+priv fn syntax(bytes: [u8], end: u64, message: str) -> Error {
+    let line: u64 = 1
+    let column: u64 = 0
+    for b in bytes[..end] {
+        if b == '\n' {
+            line += 1
+            column = 0
+        } else { column += 1 }
+    }
+    Error { message: "$message at line $line column $column" }
+}
+
+priv fn whitespace(bytes: [u8], mut at: u64) {
+    while at < bytes.len() && bytes[at] is ' ' | '\n' | '\r' | '\t' { at += 1 }
+}
+
+priv fn json_value(
+    bytes: [u8],
+    mut at: u64,
+    mut packet: std.bytes.Bytes,
+    depth: u64
+) fails { Error } {
+    whitespace(bytes, mut at)
+    if at == bytes.len() { fail syntax(bytes, at, "EOF while parsing a value") }
+    match bytes[at] {
+        '[' | '{' => json_container(bytes, mut at, mut packet, depth + 1)?,
+        '"' => {
+            packet.push_byte(RED_STRING)
+            put_blob(mut packet, json_string(bytes, mut at)?)
+        },
+        'n' => json_literal(bytes, mut at, mut packet, "null", RED_NULL)?,
+        't' => json_literal(bytes, mut at, mut packet, "true", RED_TRUE)?,
+        'f' => json_literal(bytes, mut at, mut packet, "false", RED_FALSE)?,
+        c if c == '-' || (c >= '0' && c <= '9') => json_number(bytes, mut at, mut packet)?,
+        _ => fail syntax(bytes, at + 1, "expected value"),
+    }
+}
+
+priv fn json_literal(
+    bytes: [u8],
+    mut at: u64,
+    mut packet: std.bytes.Bytes,
+    literal: [u8],
+    tag: u8
+) fails { Error } {
+    for b in literal {
+        if at == bytes.len() { fail syntax(bytes, at, "EOF while parsing a value") }
+        if bytes[at] != b { fail syntax(bytes, at + 1, "expected ident") }
+        at += 1
+    }
+    packet.push_byte(tag)
+}
+
+priv fn json_container(
+    bytes: [u8],
+    mut at: u64,
+    mut packet: std.bytes.Bytes,
+    depth: u64
+) fails { Error } {
+    if depth == JSON_DEPTH { fail syntax(bytes, at + 1, "recursion limit exceeded") }
+    let array = bytes[at] == '['
+    let closing: u8 = if array { ']' } else { '}' }
+    let eof = if array { "EOF while parsing a list" } else { "EOF while parsing an object" }
+    at += 1
+    whitespace(bytes, mut at)
+    packet.push_byte(if array { RED_ARRAY } else { RED_OBJECT })
+    let header = packet.len()
+    packet.push_u64_le(0)
+    let count: u64 = 0
+    loop {
+        if at == bytes.len() { fail syntax(bytes, at, eof) }
+        if bytes[at] == closing { break }
+        if count > 0 {
+            if bytes[at] != ',' {
+                let expected = if array { "expected `,` or `]`" } else { "expected `,` or `}`" }
+                fail syntax(bytes, at + 1, expected)
+            }
+            at += 1
+            whitespace(bytes, mut at)
+            if at < bytes.len() && bytes[at] == closing { fail syntax(bytes, at + 1, "trailing comma") }
+        }
+        if !array { json_key(bytes, mut at, mut packet)? }
+        json_value(bytes, mut at, mut packet, depth)?
+        count += 1
+        whitespace(bytes, mut at)
+    }
+    at += 1
+    packet.put_u64_le(header, count)
+}
+
+priv fn json_key(bytes: [u8], mut at: u64, mut packet: std.bytes.Bytes) fails { Error } {
+    if at == bytes.len() { fail syntax(bytes, at, "EOF while parsing an object") }
+    if bytes[at] != '"' { fail syntax(bytes, at + 1, "key must be a string") }
+    put_blob(mut packet, json_string(bytes, mut at)?)
+    whitespace(bytes, mut at)
+    if at == bytes.len() { fail syntax(bytes, at, "EOF while parsing an object") }
+    if bytes[at] != ':' { fail syntax(bytes, at + 1, "expected `:`") }
+    at += 1
+}
+
+priv fn json_string(bytes: [u8], mut at: u64) -> str fails { Error } {
+    let reader = std.json.Pull.with_surrogates(bytes[at..], .Reject)
+    let value = reader.read_str() catch {
+        std.json.Bad { .. } => fail string_error(bytes, at + 1),
+    }
+    at += reader.offset()
+    value
+}
+
+priv fn string_error(bytes: [u8], start: u64) -> Error {
+    let at = start
+    let high = false
+    while at < bytes.len() {
+        let c = bytes[at]
+        at += 1
+        if high && c != '\\' { return syntax(bytes, at, "unexpected end of hex escape") }
+        if c < 32 { return syntax(bytes, at, "control character (\\u0000-\\u001F) found while parsing a string") }
+        if c != '\\' { continue }
+        if at == bytes.len() { break }
+        let escape = bytes[at]
+        at += 1
+        if high && escape != 'u' { return syntax(bytes, at, "unexpected end of hex escape") }
+        if escape is '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' { continue }
+        if escape != 'u' { return syntax(bytes, at, "invalid escape") }
+        if bytes.len() - at < 4 { break }
+        let code: u32 = 0
+        for b in bytes[at..at + 4] {
+            if !std.text.is_ascii_hexdigit(b) { return syntax(bytes, at + 4, "invalid escape") }
+            let digit = if b <= '9' { b - '0' } else { (b | 32) - 'a' + 10 }
+            code = code * 16 + digit.to_u32()
+        }
+        at += 4
+        let low = code >= 0xdc00 && code <= 0xdfff
+        if high != low { return syntax(bytes, at, "lone leading surrogate in hex escape") }
+        high = code >= 0xd800 && code <= 0xdbff
+    }
+    syntax(bytes, bytes.len(), "EOF while parsing a string")
+}
+
+priv fn digits(bytes: [u8], mut at: u64) fails { Error } {
+    let start = at
+    while at < bytes.len() && bytes[at] >= '0' && bytes[at] <= '9' { at += 1 }
+    if at == start {
+        if at == bytes.len() { fail syntax(bytes, at, "EOF while parsing a value") }
+        fail syntax(bytes, at + 1, "invalid number")
+    }
+}
+
+priv fn json_number(bytes: [u8], mut at: u64, mut packet: std.bytes.Bytes) fails { Error } {
+    let start = at
+    if bytes[at] == '-' { at += 1 }
+    let first = at
+    digits(bytes, mut at)?
+    if bytes[first] == '0' && at > first + 1 { fail syntax(bytes, first + 2, "invalid number") }
+    if at < bytes.len() && bytes[at] == '.' {
+        at += 1
+        digits(bytes, mut at)?
+    }
+    if at < bytes.len() && bytes[at] is 'e' | 'E' {
+        at += 1
+        if at < bytes.len() && bytes[at] is '+' | '-' { at += 1 }
+        digits(bytes, mut at)?
+    }
+    let raw = bytes[start..at]
+    let negative_zero = raw.len() == 2 && raw[0] == '-' && raw[1] == '0'
+    if !negative_zero && (try std.num.parse_i64_bytes(raw)).ok() is .Some(integer) {
+        put_number(mut packet, RED_INT, integer.to_u64())
+        return
+    }
+    let real = std.num.parse_f64_bytes(raw) catch {
+        std.Malformed { .. } => fail syntax(bytes, at, "number out of range"),
+    }
+    if !real.is_finite() { fail syntax(bytes, at, "number out of range") }
+    put_number(mut packet, RED_FLOAT, real.to_bits())
+}

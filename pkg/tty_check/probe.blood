@@ -1,0 +1,162 @@
+/// Does one thing after the other with a real terminal, and reports it on stderr. `tools/check-tty` runs it in a
+/// pseudo-terminal and compares it with tools/recorder/probe.rs, which does the same with red's crossterm.
+namespace tty_check
+
+priv const WAKES: u64 = 200
+
+priv bundle Services = { tty.InputServices, tty.WakeSys, std.os.ExitCleanup, std.sys.Stdio }
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, tty.WakeSys, std.os.Libc, std.os.ExitCleanup, std.tasks.PoolTasks } {
+        let reader = tty.Reader.open()?
+        let performed = try perform_all(mut reader, std.os.args())
+        let closed = try tty.Reader.close(move reader)
+        (move performed)?
+        (move closed)?
+        report("done")
+    }
+}
+
+priv fn perform_all(
+    mut reader: tty.Reader,
+    commands: Vec<str>
+) needs { Services, std.tasks.Tasks } fails { std.sys.IoError } {
+    reader.register_cleanup()?
+    for command in commands { perform(mut reader, command)? }
+    reader.clear_cleanup()?
+}
+
+priv fn perform(
+    mut reader: tty.Reader,
+    command: str
+) needs { Services, std.tasks.Tasks } fails { std.sys.IoError } {
+    match command {
+        "raw" => reader.enable_raw_mode()?,
+        "cooked" => reader.disable_raw_mode()?,
+        "kitty" => start_keyboard(mut reader, .Kitty, "\x1b[>1u")?,
+        "xterm" => start_keyboard(mut reader, .Xterm, "\x1b[>4;2m")?,
+        "plain" => start_keyboard(mut reader, .None, "")?,
+        "size" => {
+            let (columns, rows) = tty.size()?
+            report("size $columns $rows")
+        },
+        "window" => {
+            let size = tty.window_size()?
+            report("window ${size.columns} ${size.rows} ${size.width} ${size.height}")
+        },
+        "query" => query(mut reader),
+        "poll" => {
+            report("polling")
+            poll_for(mut reader, 200_000_000)?
+        },
+        "wake" => wake(mut reader)?,
+        "wakes" => measure_wakes(mut reader)?,
+        "idle" => idle(mut reader)?,
+        "read" => read_until_q(mut reader)?,
+        "pause" => {
+            report("pausing")
+            std.tasks.sleep(std.time.millis(200)) ?? ()
+        },
+        "crash" => crash(command),
+        _ => report("unknown command $command"),
+    }
+}
+
+/// Lines that begin with `>` belong to the report. Everything else on stderr is ignored.
+priv fn report(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("> ${text.replace("\n", "\\n")}")
+}
+
+priv fn start_keyboard(
+    mut reader: tty.Reader,
+    reset: tty.KeyboardReset,
+    start: str
+) needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    reader.set_keyboard_reset(reset)?
+    std.sys.Stdio.write_out(start)?
+}
+
+priv fn query(mut reader: tty.Reader) needs { Services } {
+    report("querying")
+    let supported = try reader.supports_keyboard_enhancement()
+    report(if supported is .Ok(yes) { "keyboard $yes" } else { "keyboard unknown" })
+}
+
+priv fn poll_for(mut reader: tty.Reader, wait_ns: u64) needs { Services } fails { std.sys.IoError } {
+    let began = std.sys.Clock.now()
+    let found = reader.poll(wait_ns)?
+    report("found $found, waited ${std.sys.Clock.now() - began >= wait_ns}")
+}
+
+/// Another thread ends a wait of five seconds.
+priv fn wake(mut reader: tty.Reader) needs { Services, std.tasks.Tasks } fails { std.sys.IoError } {
+    let waker = reader.waker()
+    let polled = scope {
+        let waking = fork {
+            std.tasks.sleep(std.time.millis(50)) ?? ()
+            waker.wake()
+        }
+        let polled = try poll_for(mut reader, 5_000_000_000)
+        std.tasks.Task.join_ok(move waking)
+        move polled
+    }
+    tty.Waker.release(move waker)
+    (move polled)?
+}
+
+/// How long it takes from a wake in another thread until the wait here has ended.
+priv fn measure_wakes(mut reader: tty.Reader) needs { Services, std.tasks.Tasks } fails { std.sys.IoError } {
+    let waker = reader.waker()
+    let woken_at = std.sync.Atomic.new(0u64)
+    let times: Vec<u64> = []
+    let measured = scope {
+        let waking = fork {
+            for _ in 0..WAKES {
+                std.tasks.sleep(std.time.millis(1)) ?? ()
+                woken_at.store(std.sys.Clock.now(), .Release)
+                waker.wake()
+                while woken_at.load(.Acquire) != 0 { std.tasks.sleep(std.time.nanos(50_000)) ?? () }
+            }
+        }
+        let measured = try {
+            while times.len() < WAKES {
+                let _ = reader.poll(1_000_000_000)?
+                let at = woken_at.load(.Acquire)
+                if at != 0 {
+                    times.push(std.sys.Clock.now() - at)
+                    woken_at.store(0, .Release)
+                }
+            }
+        }
+        std.tasks.Task.join_ok(move waking)
+        move measured
+    }
+    tty.Waker.release(move waker)
+    (move measured)?
+    times.sort()
+    report("woken in ${times[WAKES / 2] / 1000} µs")
+}
+
+/// Waits a second for nothing, with a waker that another thread could use.
+priv fn idle(mut reader: tty.Reader) needs { Services } fails { std.sys.IoError } {
+    let waker = reader.waker()
+    let polled = try reader.poll(1_000_000_000)
+    tty.Waker.release(move waker)
+    let _ = (move polled)?
+}
+
+priv fn read_until_q(mut reader: tty.Reader) needs { Services } fails { std.sys.IoError } {
+    report("reading")
+    loop {
+        let event = reader.read()?
+        let last = event is .Key(key) && key.code == .Char(std.text.Char('q'))
+        report(describe(.Event(move event)))
+        if last { return }
+    }
+}
+
+/// Reads past the end of a text, as a bug would.
+priv fn crash(text: str) needs { std.sys.Stdio } {
+    report("crashing")
+    report("${text.byte(text.len())}")
+}

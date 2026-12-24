@@ -1,0 +1,224 @@
+// Borrowed ranges, lines and chunks from ropey/src/slice.rs and ropey/src/rope.rs.
+// Lending methods take the Copy descriptor by move so the result borrows
+// the original rope even when the intermediate slice is a local variable.
+namespace rope
+
+/// A read-only part of a Rope. All indices and counts are relative to this
+/// slice, including the origins returned by chunk_at_byte. It has the same
+/// bounds and line rules as Rope. Slicing between CR and LF makes either
+/// retained half a complete break. An empty slice has one empty line.
+///
+/// A slice borrows the rope, so the rope cannot be edited while it is in use.
+/// Copying the descriptor never copies text.
+@derive(Copy)
+pub struct Slice {
+    priv rope: view Rope
+    priv start_byte: u64
+    // Cache the first leaf and local byte to avoid another descent for short lines.
+    priv first_block: u64
+    priv offset: u64
+    priv counts: Counts
+}
+
+/// A piece of text that's in memory as one string, and where it begins.
+@derive(Copy)
+pub struct Chunk {
+    pub text: view str
+    pub byte: u64
+    pub char: u64
+    pub line: u64
+}
+
+/// Borrow scalars in start..end. Require start <= end <= len_chars().
+pub fn Rope.slice(text: view Rope, start: u64, end: u64) -> Slice from { text } {
+    assert start <= end && end <= text.len_chars()
+    between(text, char_point(text.tree, start), char_point(text.tree, end))
+}
+
+/// Borrow start..end in scalars, or return None for reversed or out-of-bounds ranges.
+pub fn Rope.get_slice(text: view Rope, start: u64, end: u64) -> Option<Slice> from { text } {
+    if start > end || end > text.len_chars() { return .None }
+    .Some(text.slice(start, end))
+}
+
+/// Borrow bytes in start..end. Require start <= end <= len_bytes()
+/// and both bounds on scalar boundaries, even for an empty range.
+pub fn Rope.byte_slice(text: view Rope, start: u64, end: u64) -> Slice from { text } {
+    let .Some(result) = text.get_byte_slice(start, end) else {
+        assert false
+        return whole(text)
+    }
+    result
+}
+
+/// Borrow start..end in bytes, or return None for reversed, out-of-bounds
+/// or non-scalar-aligned ranges.
+pub fn Rope.get_byte_slice(
+    text: view Rope,
+    start: u64,
+    end: u64
+) -> Option<Slice> from { text } {
+    if start > end || end > text.len_bytes() { return .None }
+    let first = byte_point(text.tree, start)
+    let last = byte_point(text.tree, end)
+    if first.before.bytes != start || last.before.bytes != end { return .None }
+    .Some(between(text, first, last))
+}
+
+/// Borrow a complete line, including its terminator if present.
+/// The index must be less than len_lines().
+pub fn Rope.line(text: view Rope, line: u64) -> Slice from { text } {
+    assert line < text.len_lines()
+    let first = normalize(text.tree, line_point(text.tree, line))
+    let chunk = contents(text.tree, first.block)
+    let tail: view str = chunk[first.offset..]
+    let counts = scan(tail, tail.len(), 1)
+    if counts.breaks > 0 || text.tree.blocks[first.block].next.is_none() {
+        return descriptor(text, first, counts)
+    }
+    between(text, first, line_point(text.tree, line + 1))
+}
+
+/// Borrow a complete line, or return None at or beyond len_lines().
+pub fn Rope.get_line(text: view Rope, line: u64) -> Option<Slice> from { text } {
+    if line >= text.len_lines() { return .None }
+    .Some(text.line(line))
+}
+
+/// Borrow the chunk containing byte. At EOF return the last chunk.
+/// Empty text returns an empty chunk that begins at 0.
+pub fn Rope.chunk_at_byte(text: view Rope, byte: u64) -> Chunk from { text } {
+    assert byte <= text.len_bytes()
+    let found = seek(text.tree, byte, .Byte)
+    chunk(contents(text.tree, found.block.index), found.before)
+}
+
+/// Borrow scalars in start..end. Require start <= end <= len_chars().
+pub fn Slice.slice(move text: Slice, start: u64, end: u64) -> Slice from { text } {
+    assert start <= end && end <= text.len_chars()
+    let from = origin(text).chars
+    text.rope.slice(from + start, from + end)
+}
+
+/// Borrow start..end in scalars, or return None for reversed or out-of-bounds ranges.
+pub fn Slice.get_slice(move text: Slice, start: u64, end: u64) -> Option<Slice> from { text } {
+    if start > end || end > text.len_chars() { return .None }
+    .Some(text.slice(start, end))
+}
+
+/// Borrow bytes in start..end. Require start <= end <= len_bytes()
+/// and both bounds on scalar boundaries, even for an empty range.
+pub fn Slice.byte_slice(move text: Slice, start: u64, end: u64) -> Slice from { text } {
+    assert start <= end && end <= text.len_bytes()
+    text.rope.byte_slice(text.start_byte + start, text.start_byte + end)
+}
+
+/// Borrow start..end in bytes, or return None for reversed, out-of-bounds
+/// or non-scalar-aligned ranges.
+pub fn Slice.get_byte_slice(
+    move text: Slice,
+    start: u64,
+    end: u64
+) -> Option<Slice> from { text } {
+    if start > end || end > text.len_bytes() { return .None }
+    text.rope.get_byte_slice(text.start_byte + start, text.start_byte + end)
+}
+
+/// Borrow a complete line, including its terminator if present.
+/// The index must be less than len_lines().
+pub fn Slice.line(move text: Slice, line: u64) -> Slice from { text } {
+    assert line < text.len_lines()
+    text.byte_slice(text.line_to_byte(line), text.line_to_byte(line + 1))
+}
+
+/// Borrow a complete line, or return None at or beyond len_lines().
+pub fn Slice.get_line(move text: Slice, line: u64) -> Option<Slice> from { text } {
+    if line >= text.len_lines() { return .None }
+    .Some(text.line(line))
+}
+
+/// Borrow the chunk containing byte. At EOF return the last chunk.
+/// Empty text returns an empty chunk that begins at 0.
+pub fn Slice.chunk_at_byte(move text: Slice, byte: u64) -> Chunk from { text } {
+    assert byte <= text.len_bytes()
+    let location = locate(text, byte)
+    let before = if location.start == 0 {
+        ZERO
+    } else {
+        minus(seek(text.rope.tree, text.start_byte + location.start, .Byte).before, origin(text))
+    }
+    chunk(visible(move text, location), before)
+}
+
+/// Borrow the contents if they fit in one chunk, including an empty slice.
+/// Return None if the slice crosses chunks.
+pub fn Slice.as_str(move text: Slice) -> Option<view str> from { text } {
+    let block = contents(text.rope.tree, text.first_block)
+    if text.len_bytes() > block.len() - text.offset { return .None }
+    .Some(block[text.offset..text.offset + text.len_bytes()])
+}
+
+/// Copy just this slice into one owned string.
+pub fn Slice.to_str(text: Slice) -> str {
+    if text.as_str() is .Some(chunk) { return chunk.to_owned() }
+    let result = std.text.Builder.with_capacity(text.len_bytes())
+    append_text(mut result, text)
+    result.finish()
+}
+
+/// Compare the slice with a string without allocating.
+pub fn Slice.eq_str(text: Slice, other: str) -> bool {
+    if text.len_bytes() != other.len() { return false }
+    let chunks = text.chunks()
+    let at: u64 = 0
+    while chunks.next() is .Some(chunk) {
+        if !equal_bytes(chunk, 0, other, at, chunk.len()) { return false }
+        at += chunk.len()
+    }
+    true
+}
+
+impl Eq for Slice {
+    /// Compare contents independently of their origins and chunk boundaries.
+    fn eq(a: Slice, b: Slice) -> bool {
+        if a.len_bytes() != b.len_bytes() { return false }
+        let left = first_location(a)
+        let right = first_location(b)
+        let at: u64 = 0
+        while at < a.len_bytes() {
+            let x = visible(move a, left)
+            let y = visible(move b, right)
+            let end = std.num.min(left.start + x.len(), right.start + y.len())
+            if !equal_bytes(x, at - left.start, y, at - right.start, end - at) { return false }
+            if end == a.len_bytes() { break }
+            if end == left.start + x.len() { left = following(a, left, end) }
+            if end == right.start + y.len() { right = following(b, right, end) }
+            at = end
+        }
+        true
+    }
+}
+
+priv fn chunk(move text: view str, before: Counts) -> Chunk from { text } {
+    Chunk { text, byte: before.bytes, char: before.chars, line: before.breaks }
+}
+
+priv fn descriptor(text: view Rope, first: Point, counts: Counts) -> Slice from { text } {
+    Slice {
+        rope: text, start_byte: first.before.bytes,
+        first_block: first.block, offset: first.offset, counts
+    }
+}
+
+priv fn whole(text: view Rope) -> Slice from { text } {
+    descriptor(text, point(seek(text.tree, 0, .Byte), ZERO), text.tree.root.counts)
+}
+
+priv fn between(text: view Rope, first: Point, last: Point) -> Slice from { text } {
+    descriptor(text, first, minus(last.before, first.before))
+}
+
+// A chunk boundary on one side need not be a scalar boundary on the other.
+priv fn equal_bytes(a: [u8], i: u64, b: [u8], j: u64, count: u64) -> bool {
+    a[i..i + count].eq(b[j..j + count])
+}

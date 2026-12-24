@@ -1,0 +1,23 @@
+// Panic hook ordering from red/src/main.rs and keyboard reset bytes from src/keyboard.rs.
+namespace tty
+
+test "panic prefix only undoes the keyboard mode red selected" {
+    let out = std.bytes.Bytes.new()
+    end_synchronized_update(mut out)
+    enable_line_wrap(mut out)
+    let first = out.to_str()?
+    assert first == "\x1b[?2026l\x1b[?7h"
+    assert panic_prefix(.None) == first
+    assert panic_prefix(.Kitty) == "$first\x1b[<1u"
+    assert panic_prefix(.Xterm) == "$first\x1b[>4m"
+}
+
+test "fixed panic suffix matches the commands following the keyboard reset" {
+    let out = std.bytes.Bytes.new()
+    out.push_str("\x1b]112\x1b\\")
+    disable_bracketed_paste(mut out)
+    disable_focus_change(mut out)
+    leave_alternate_screen(mut out)
+    show_cursor(mut out)
+    assert out.to_str()? == PANIC_SUFFIX
+}

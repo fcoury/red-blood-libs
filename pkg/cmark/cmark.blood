@@ -1,0 +1,99 @@
+/// Markdown offset iterator from pulldown-cmark/parse.rs. The callback stays
+/// with the caller so a pull can borrow it without storing a closure.
+namespace cmark
+
+/// CommonMark with any combination of the extensions used by red.
+@derive(Copy, Eq)
+pub struct Options {
+    /// Pipe tables.
+    pub tables: bool = false
+    /// Tilde delimiters.
+    pub strikethrough: bool = false
+    /// Checkboxes at the beginning of list items.
+    pub tasks: bool = false
+    /// GFM block quote alerts.
+    pub alerts: bool = false
+    /// Dollar-delimited inline and display math.
+    pub math: bool = false
+}
+
+/// A pull iterator borrowing the original source. Inline resolution is lazy.
+pub struct Parser {
+    priv source: view str
+    priv state: InlineState
+}
+
+/// Run the block pass and position the cursor at the first node.
+pub fn Parser.new(source: view str, options: Options) -> Parser from { source } {
+    Parser { source, state: new_inline_state(source, options) }
+}
+
+/// All winning reference definitions in source order, available before the first pull.
+pub fn Parser.reference_definitions(parser: Parser) -> [LinkDef] from { parser } {
+    parser.state.allocs.definitions.view_of()
+}
+
+/// Pull one event with byte offsets, leaving undefined references unresolved.
+pub fn Parser.next(mut parser: Parser) -> Option<LocatedEvent> {
+    next_event(mut parser.state, parser.source) { _ => .None }
+}
+
+/// Pull with a resolver for undefined references. Return a destination and
+/// title or None. A single pull can resolve several links in the same block.
+pub fn Parser.next_with_broken_link_callback(
+    mut parser: Parser,
+    resolve: BrokenLink -> Option<(str, str)>
+) -> Option<LocatedEvent> {
+    next_event(mut parser.state, parser.source, resolve)
+}
+
+test "read unchanged text and its offsets" {
+    let source = "**hello**"
+    let parser = cmark.Parser.new(source, cmark.Options {})
+    let words: u64 = 0
+    while parser.next() is .Some(item) {
+        if item.event is .Text(text) {
+            assert text.as_str(source) == "hello"
+            assert item.span == cmark.Span { start: 2, end: 7 }
+            words += 1
+        }
+    }
+    assert words == 1
+}
+
+test "pulling a long unchanged text event does not allocate" {
+    let source = "A paragraph long enough to exceed the inline string capacity."
+    let parser = Parser.new(source, Options {})
+    assert parser.next().is_some()
+    let item = pull_without_allocation(mut parser)
+    let .Some(located) = item else {
+        assert false
+        return
+    }
+    assert located.event is .Text(.Source(_))
+}
+
+@budget(max_heap_allocs: 0)
+priv fn pull_without_allocation(mut parser: Parser) -> Option<LocatedEvent> {
+    parser.next()
+}
+
+test "one callback can exhaust expansion for both callbacks and definitions" {
+    let source = "[unknown] [later] [defined]\n\n[defined]: dest"
+    let parser = Parser.new(source, Options {})
+    let calls: u64 = 0
+    let links: u64 = 0
+    while (parser.next_with_broken_link_callback { broken =>
+        calls += 1
+        assert broken.reference == "unknown"
+        .Some(("url", "x".repeat(MIN_LINK_REF_EXPANSION)))
+    }) is .Some(item) {
+        if item.event is .Start(.Link(link)) {
+            links += 1
+            assert link.link_type == .ShortcutUnknown
+            assert link.title.as_str(source).len() == MIN_LINK_REF_EXPANSION
+        }
+    }
+    assert calls == 1 && links == 1
+    assert parser.reference_definitions().len() == 1
+}

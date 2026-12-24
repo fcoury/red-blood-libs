@@ -1,0 +1,1 @@
+pulldown-cmark 0.13.6, the version that red's Cargo.lock names, without the part that writes HTML. Only for reference and for our recorder. suite/ has its tests. Most of their texts come from the CommonMark and GitHub Markdown specifications, which are under CC BY-SA 4.0.

@@ -1,0 +1,316 @@
+// Dispatch semantic commands and request cursor moves and targets.
+// From vimlet/src/engine/execute.rs.
+namespace vimlet
+
+priv fn move_to<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    cursor: ByteOffset,
+    mode: Mode,
+    selection: Option<Selection>
+) -> Step {
+    request(mut session, mut state, document, .Move { cursor, selection }, .Move(mode))
+}
+
+priv fn execute<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move command: Command, document: DocumentView<T, G>
+) -> Step {
+    command.count = std.num.min(command.count, MAX_COUNT)
+    let n = std.num.max(command.count, 1)
+    let action = command.action
+    if !(action is .Move(.Up) | .Move(.Down) | .Move(.NextLineFirstNonBlank)) {
+        state.preferred_column = .None
+    }
+    match action {
+        .Repeat => repeat(mut session, mut state, command.count, document),
+        .Move(motion) => move_cursor(mut session, mut state, document, motion, command.count),
+        .Visual(shape) => execute_visual(mut session, mut state, document, shape),
+        .SwapVisualHorizontal if state.mode == .VisualBlock => {
+            swap_block_corners(mut session, mut state, document)
+        },
+        .SwapVisual | .SwapVisualHorizontal => swap_visual(mut session, mut state, document),
+        .Reselect => reselect(mut session, mut state, document),
+        .SelectObject { scope, kind } => select_object(mut session, mut state, document, scope, kind, n),
+        .Insert(style) => begin_insert(mut session, mut state, move command, style, document),
+        .Operate { target, operator } => {
+            operate_on(mut session, mut state, document, move command, target, operator)
+        },
+        .DeleteChars(backward) => delete_characters(mut session, mut state, document, move command, backward),
+        .ReplaceChar(_) | .ToggleCase => transform_characters(mut session, mut state, document, move command),
+        .Paste(before) => paste(mut session, mut state, move command, before, document),
+        .Join(spaces) => join(mut session, mut state, move command, spaces, document),
+        .History(history) => {
+            request(mut session, mut state, document, .History { command: history, count: n }, .History)
+        },
+        .Target(target) | .SelectTarget(target) => {
+            resolve_request(mut session, mut state, move command, target, document)
+        },
+        .Host(host) => execute_host(mut session, mut state, document, move command, host, n),
+        .BlockInsert(_) => {
+            let .Some(selection) = document.selection else { return .Consumed }
+            resolve_request(mut session, mut state, move command, .Block(selection), document)
+        },
+    }
+}
+
+priv fn execute_visual<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>, shape: Shape
+) -> Step {
+    let mode = shape_mode(shape)
+    if !state.capabilities.visual || (mode == .VisualBlock && !state.capabilities.visual_block) {
+        return .Error(.UnsupportedMode)
+    }
+    if mode == state.mode {
+        state.previous_visual = document.selection
+        return move_to(mut session, mut state, document, document.cursor, .Normal, .None)
+    }
+    let selection = extended_selection(document, document.cursor, shape)
+    move_to(mut session, mut state, document, document.cursor, mode, .Some(selection))
+}
+
+priv fn extended_selection<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>, cursor: ByteOffset, shape: Shape
+) -> Selection {
+    let anchor = document.selection.map_or(document.cursor) { move selection => selection.anchor }
+    Selection { anchor, cursor, shape }
+}
+
+priv fn swap_visual<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>
+) -> Step {
+    let .Some(s) = document.selection else { return .Consumed }
+    let selection = Selection { anchor: s.cursor, cursor: s.anchor, shape: s.shape }
+    let mode = state.mode
+    move_to(mut session, mut state, document, s.anchor, mode, .Some(selection))
+}
+
+priv fn reselect<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>
+) -> Step {
+    let .Some(s) = state.previous_visual else { return .Consumed }
+    let resolver = MotionResolver.from_view(document)
+    let selection = Selection {
+        anchor: ByteOffset { value: resolver.normal_cursor(s.anchor.value) },
+        cursor: ByteOffset { value: resolver.normal_cursor(s.cursor.value) },
+        shape: s.shape
+    }
+    move_to(mut session, mut state, document, selection.cursor, shape_mode(s.shape), .Some(selection))
+}
+
+priv fn select_object<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    scope: TextObjectScope,
+    kind: TextObjectKind,
+    count: u64
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let .Some(range) = resolver.text_object(scope, kind, count) else { return .Consumed }
+    let .Some(first) = range.ranges.get_view(0) else { return .Consumed }
+    let cursor = if first.is_empty() {
+        first.start
+    } else {
+        ByteOffset { value: resolver.previous(first.end.value) }
+    }
+    let selection = Selection { anchor: first.start, cursor, shape: range.shape }
+    move_to(mut session, mut state, document, cursor, shape_mode(range.shape), .Some(selection))
+}
+
+priv fn execute_host<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move command: Command,
+    host: HostCommand,
+    count: u64
+) -> Step {
+    let effect: Effect = if host.repeatable {
+        .Command { command: move command, mode: state.mode, register: .None, visual: .None }
+    } else {
+        .Move(state.mode)
+    }
+    request(mut session, mut state, document, .Host { command: host, count }, move effect)
+}
+
+priv fn resolve_request<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    request: TargetRequest,
+    document: DocumentView<T, G>
+) -> Step {
+    let count = std.num.max(command.count, 1)
+    let kind = OperationKind.Resolve { request, count }
+    submit_resolution(mut session, mut state, document, move kind, move command)
+}
+
+// The request parameter in resolve_request shadows the session's request function.
+priv fn submit_resolution<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move kind: OperationKind,
+    move command: Command
+) -> Step {
+    request(mut session, mut state, document, move kind, .Resolve(move command))
+}
+
+priv fn move_cursor<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    motion: Motion,
+    count: u64
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    if motion == .LineEnd {
+        state.preferred_column = .Some(std.u64.MAX)
+    }
+    let .Some(target) = resolver.resolve(motion, count) else {
+        abort_input(mut session, mut state)
+        return .Consumed
+    }
+    if motion == .NextLineFirstNonBlank {
+        state.preferred_column = .None
+    }
+    let mode = state.mode
+    let vertical = motion is .Up | .Down
+    let visual_vertical = mode.is_visual() && vertical
+    let position = if vertical {
+        let column = vertical_column(mut state, document, resolver)
+        let line = document.text.line_start(target.position.value)
+        if visual_vertical {
+            at_visual_column(resolver, line, column)
+        } else {
+            resolver.at_column(line, column)
+        }
+    } else {
+        target.position.value
+    }
+    let cursor = ByteOffset {
+        value: if visual_vertical { position } else { resolver.normal_cursor(position) }
+    }
+    let selection: Option<Selection> = if mode.is_visual() {
+        .Some(extended_selection(document, cursor, mode_shape(mode)))
+    } else {
+        .None
+    }
+    move_to(mut session, mut state, document, cursor, mode, selection)
+}
+
+priv fn vertical_column<T: TextSource, G: Geometry>(
+    mut state: EditingState, document: DocumentView<T, G>, resolver: MotionResolver<T, G>
+) -> u64 {
+    if state.preferred_column is .Some(column) { return column }
+    let cursor = document.cursor.value
+    let column = if state.mode == .VisualBlock && document.text.byte_at(cursor) == .Some('\t') {
+        column_span(resolver, cursor).1
+    } else {
+        resolver.column(cursor)
+    }
+    state.preferred_column = .Some(column)
+    column
+}
+
+priv fn operate_on<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move command: Command,
+    target: EditTarget,
+    operator: Operator
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let n = std.num.max(command.count, 1)
+    let range: Option<ResolvedRange> = match target {
+        .Motion(motion) => resolver.operator_range(motion, command.count, operator),
+        .Object(scope, kind) => resolver.text_object(scope, kind, n),
+        .Lines => {
+            let line = document.text.line_index(document.cursor.value)
+            let last = std.num.min(document.text.line_offset(line + n - 1), document.text.len_bytes())
+            .Some(resolver.lines(document.cursor.value, last))
+        },
+        .Selection => return execute_selection(mut session, mut state, document, move command),
+        .Host(target_request) => {
+            return resolve_request(mut session, mut state, move command, target_request, document)
+        },
+    }
+    let .Some(resolved) = range else {
+        abort_input(mut session, mut state)
+        return .Consumed
+    }
+    resolved_command(mut session, mut state, move command, move resolved, document)
+}
+
+priv fn execute_selection<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>, move command: Command
+) -> Step {
+    let .Some(selection) = document.selection else { return .Consumed }
+    if selection.shape is .Block(_) {
+        return resolve_request(mut session, mut state, move command, .Block(selection), document)
+    }
+    let range = selection_range(MotionResolver.from_view(document), selection)
+    resolved_command(mut session, mut state, move command, move range, document)
+}
+
+priv fn delete_characters<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move command: Command,
+    backward: bool
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let n = std.num.max(command.count, 1)
+    let start = document.cursor.value
+    let end = start
+    // A counted deletion can cross a line ending hidden inside an opaque span.
+    let limit: Option<u64> = if document.opaque is .Some(spans) && !spans.is_empty() {
+        if backward {
+            .Some(document.text.line_start(start))
+        } else {
+            .Some(document.text.line_end(start))
+        }
+    } else {
+        .None
+    }
+    for _ in 0..n {
+        if backward {
+            if start == 0 || document.text.byte_at(start - 1) == .Some('\n') || limit == .Some(start) {
+                break
+            }
+            start = resolver.previous(start)
+        } else {
+            if at_line_end(resolver, end) || (limit is .Some(boundary) && end >= boundary) {
+                break
+            }
+            end = resolver.next(end)
+        }
+    }
+    if start == end { return .Consumed }
+    let range = ResolvedRange.character(start, end)
+    edit_operator(mut session, mut state, move command, .Delete, move range, document)
+}
+
+priv fn transform_characters<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>, move command: Command
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let n = std.num.max(command.count, 1)
+    if state.mode.is_visual() {
+        return execute_selection(mut session, mut state, document, move command)
+    }
+    let end = document.cursor.value
+    for _ in 0..n {
+        if at_line_end(resolver, end) {
+            if command.action is .ReplaceChar(_) { return .Consumed }
+            break
+        }
+        end = resolver.next(end)
+    }
+    if end == document.cursor.value { return .Consumed }
+    let range = ResolvedRange.character(document.cursor.value, end)
+    resolved_command(mut session, mut state, move command, move range, document)
+}

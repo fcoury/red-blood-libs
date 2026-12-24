@@ -1,0 +1,171 @@
+// Line breaking from third_party/unicode-linebreak/lib.rs and shared.rs (0.1.5).
+// Collect the Rust iterator's results in byte order for the caller.
+namespace unicode
+
+/// A place where a line can end. `byte` is the position of the character after it.
+@derive(Copy, Eq, Show)
+pub struct LineBreak {
+    pub byte: u64
+    /// After a line feed, for example, and always at the end of the text
+    pub mandatory: bool
+}
+
+/// The kinds of characters that the rules distinguish. The names and their order are those of the Rust crate.
+@derive(Copy, Eq, Show)
+pub enum BreakClass {
+    // Non-tailorable
+    /// Cause a line break (after)
+    Mandatory
+    /// Cause a line break (after), except between CR and LF
+    CarriageReturn
+    /// Cause a line break (after)
+    LineFeed
+    /// Prohibit a line break between the character and the preceding character
+    CombiningMark
+    /// Cause a line break (after)
+    NextLine
+    /// Do not occur in well-formed text
+    Surrogate
+    /// Prohibit line breaks before and after
+    WordJoiner
+    /// Provide a break opportunity
+    ZeroWidthSpace
+    /// Prohibit line breaks before and after
+    NonBreakingGlue
+    /// Enable indirect line breaks
+    Space
+    /// Prohibit line breaks within joiner sequences
+    ZeroWidthJoiner
+
+    // Break opportunities
+    /// Provide a line break opportunity before and after the character
+    BeforeAndAfter
+    /// Generally provide a line break opportunity after the character
+    After
+    /// Generally provide a line break opportunity before the character
+    Before
+    /// Provide a line break opportunity after the character, except in numeric context
+    Hyphen
+    /// Provide a line break opportunity contingent on additional information
+    Contingent
+
+    // Characters prohibiting certain breaks
+    /// Prohibit line breaks before
+    ClosePunctuation
+    /// Prohibit line breaks before
+    CloseParenthesis
+    /// Prohibit line breaks before
+    Exclamation
+    /// Allow only indirect line breaks between pairs
+    Inseparable
+    /// Allow only indirect line breaks before
+    NonStarter
+    /// Prohibit line breaks after
+    OpenPunctuation
+    /// Act like they are both opening and closing
+    Quotation
+
+    // Numeric context
+    /// Prevent breaks after any and before numeric
+    InfixSeparator
+    /// Form numeric expressions for line breaking purposes
+    Numeric
+    /// Do not break following a numeric expression
+    Postfix
+    /// Do not break in front of a numeric expression
+    Prefix
+    /// Prevent a break before, and allow a break after
+    Symbol
+
+    // Other characters
+    /// Act like AL when the resolved EAW is N. Otherwise, act as ID
+    Ambiguous
+    /// Are alphabetic characters or symbols that are used with alphabetic characters
+    Alphabetic
+    /// Treat as NS or ID for strict or normal breaking.
+    ConditionalJapaneseStarter
+    /// Do not break from following Emoji Modifier
+    EmojiBase
+    /// Do not break from preceding Emoji Base
+    EmojiModifier
+    /// Form Korean syllable blocks
+    HangulLvSyllable
+    /// Form Korean syllable blocks
+    HangulLvtSyllable
+    /// Do not break around a following hyphen. Otherwise act as Alphabetic
+    HebrewLetter
+    /// Break before or after, except in some numeric context
+    Ideographic
+    /// Form Korean syllable blocks
+    HangulLJamo
+    /// Form Korean syllable blocks
+    HangulVJamo
+    /// Form Korean syllable blocks
+    HangulTJamo
+    /// Keep pairs together. For pairs, break before and after other classes
+    RegionalIndicator
+    /// Provide a line break opportunity contingent on additional, language-specific context analysis
+    ComplexContext
+    /// Have as yet unknown line breaking behavior or unassigned code positions
+    Unknown
+}
+
+/// Returns the line break property of the specified code point.
+pub fn break_class(code: u32) -> BreakClass {
+    BREAK_CLASSES[break_class_index(code)]
+}
+
+/// Every place where a line of `text` may or must end, in order.
+/// Uses the default Unicode line breaking algorithm with ComplexContext (SA)
+/// resolved to Alphabetic (AL) regardless of general category.
+pub fn line_breaks(text: str) -> Vec<LineBreak> {
+    let breaks: Vec<LineBreak> = []
+    let characters = text.char_indices()
+    let state = SOT
+    let after_joiner = false
+
+    loop {
+        // The start row disallows even the end break for an empty string.
+        let (byte, class) = if characters.next() is .Some(pair) {
+            (pair.0, break_class_index(pair.1))
+        } else {
+            (text.len(), EOT)
+        }
+
+        let entry = PAIR_TABLE[state.to_u32() * PAIR_COLUMNS + class.to_u32()]
+        let mandatory = entry & MANDATORY_BREAK_BIT != 0
+        // Tracking ZWJ outside the table avoids duplicating the preceding states.
+        if entry & ALLOWED_BREAK_BIT != 0 && (!after_joiner || mandatory) {
+            breaks.push(LineBreak { byte, mandatory })
+        }
+
+        if class == EOT { break }
+        state = entry & ~(ALLOWED_BREAK_BIT | MANDATORY_BREAK_BIT)
+        after_joiner = class == ZWJ
+    }
+    move breaks
+}
+
+// The first 64K code points replace four top-level entries with one per 64 codes.
+priv const BMP_LIMIT: u32 = 0x10000
+priv const BMP_INDEX_LENGTH: u32 = BMP_LIMIT >> 6
+priv const OMITTED_BMP_INDEX_LENGTH: u32 = BMP_LIMIT >> 14
+
+// The pair table uses the class number directly. Only break_class needs the enum.
+priv fn break_class_index(code: u32) -> u8 {
+    if code < 128 { return BREAK_DATA[code] }
+    if code >= BREAK_HIGH_START { return XX }
+
+    // The basic multilingual plane uses a single index into 64-character blocks.
+    if code < BMP_LIMIT {
+        let block = BREAK_INDEX[code >> 6].to_u32()
+        return BREAK_DATA[block + (code & 63)]
+    }
+
+    // Above it, two levels of 32 offsets lead to a 16-character block.
+    let page = (code >> 14) - OMITTED_BMP_INDEX_LENGTH
+    let first = BREAK_INDEX[BMP_INDEX_LENGTH + page].to_u32()
+    let second = BREAK_INDEX[first + ((code >> 9) & 31)].to_u32()
+    let block = BREAK_INDEX[second + ((code >> 4) & 31)].to_u32()
+    BREAK_DATA[block + (code & 15)]
+}

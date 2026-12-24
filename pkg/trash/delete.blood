@@ -1,0 +1,100 @@
+// Batch deletion from lib.rs and freedesktop.rs. The backend is explicit on both hosts.
+namespace trash
+
+/// Select Finder's osascript executable or the FreeDesktop trash directories.
+pub enum Context {
+    Finder(str)
+    Freedesktop(Folders)
+}
+
+/// Remove the specified files and directories. A symbolic link moves as a
+/// link, leaving its target intact. All parents are resolved before any move.
+pub fn delete_all(
+    context: Context,
+    paths: [std.path.OsPath]
+) needs { std.sys.Fs, std.sys.Clock, std.sys.Process, Unix } fails { Error } {
+    let full = canonicalize_paths(paths)?
+    match context {
+        .Finder(program) => delete_using_finder(program, full)?
+        .Freedesktop(folders) => delete_freedesktop(folders, full)?
+    }
+}
+
+priv fn delete_freedesktop(
+    folders: Folders,
+    paths: [std.path.OsPath]
+) needs { std.sys.Fs, std.sys.Clock, Unix } fails { Error } {
+    let home = canonical_home(folders)?
+    let home_top = top_directory(home, folders)
+    for path in paths {
+        let mount = top_directory(path.view_of(), folders)
+        if mount == home_top {
+            move_to_trash(path, home)?
+        } else if shared_trash(mount, folders.uid)? is .Some(shared) {
+            move_to_trash(path, shared)?
+        } else {
+            let folder = user_trash(mount, folders.uid)
+            ensure_trash_directory(folder)?
+            move_to_trash(path, folder)?
+        }
+    }
+}
+
+priv fn move_to_trash(
+    source: std.path.OsPath,
+    folder: str
+) needs { std.sys.Fs, std.sys.Clock, Unix } fails { Error } {
+    let files = std.path.join(folder, "files")
+    let info = std.path.join(folder, "info")
+    if (try std.sys.Fs.make_dir_all(folder)) is .Err(error) {
+        fail io_error(std.path.OsPath.from_str(files), error)
+    }
+    ensure_trash_directory(files)?
+    ensure_trash_directory(info)?
+
+    let .Some(name) = source.file_name() else { fail .TargetedRoot }
+    let suffix: u64 = 1
+    loop {
+        let leaf = std.bytes.Bytes.new()
+        leaf.push_bytes(name)
+        if suffix > 1 { leaf.push_str(".$suffix") }
+        let destination = std.path.OsPath.from_str(files).join(leaf)
+        leaf.push_str(".trashinfo")
+        let id = std.path.OsPath.from_str(info).join(leaf)
+        if reserve_and_move(source, destination, id)? { return }
+        suffix += 1
+    }
+}
+
+// Only the creator of this info file can claim the matching payload name.
+// A collision in either directory retries with the next suffix.
+priv fn reserve_and_move(
+    source: std.path.OsPath,
+    destination: std.path.OsPath,
+    id: std.path.OsPath
+) -> bool needs { std.sys.Fs, std.sys.Clock, Unix } fails { Error } {
+    let fd = std.sys.Fs.open_os(id, .CreateNew) catch {
+        std.sys.IoError { kind: .Exists, .. } => return false
+        error => fail io_error(id, error)
+    }
+    defer std.sys.Fs.close_quiet(move fd)
+    let moved = false
+    defer {
+        if !moved { let _ = try std.sys.Fs.remove_os(id) }
+    }
+
+    try {
+        std.sys.Fs.lock(fd, .Exclusive)?
+        let text = info_text(source)?
+        std.sys.Fs.write_all(fd, text)?
+        std.sys.Fs.sync(fd, .Ordered)?
+    } catch {
+        error => fail io_error(id, error)
+    }
+    if (try move_no_replace(source, destination)) is .Err(error) {
+        if error.code == std.os.EEXIST { return false }
+        fail fs_error(source, error.code)
+    }
+    moved = true
+    true
+}

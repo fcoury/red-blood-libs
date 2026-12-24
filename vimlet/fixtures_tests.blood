@@ -1,0 +1,140 @@
+/// Helpers for the tests that compare one part of vimlet with what the Rust answered.
+/// `tools/recorder/parts.rs` wrote the files in fixtures/parts. Run the tests from the project's root.
+namespace vimlet
+
+/// Reads one recorded case from each line.
+priv fn read_cases<T: std.Json>(file: str) -> Vec<T> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let cases: Vec<T> = []
+    for line in std.sys.Fs.read_text("vimlet/fixtures/parts/$file")?.lines() {
+        cases.push(std.json.decode<T>(line)?)
+    }
+    move cases
+}
+
+/// A text handed out one character at a time, as a big buffer would do with its chunks.
+priv struct ChunkedText {
+    priv text: str
+}
+
+impl TextSource for ChunkedText {
+    fn len_bytes(source: view ChunkedText) -> u64 { source.text.len() }
+
+    fn chunk_at(source: view ChunkedText, byte: u64) -> (view str, u64) {
+        if source.text.is_empty() { return (source.text, 0) }
+        let start = source.text.floor_char_boundary(std.num.min(byte, source.text.len() - 1))
+        let end = start + source.text.decode_char(start).len
+        (source.text[start..end], start)
+    }
+}
+
+/// Turns recorded pairs such as [[1,13]] into spans the cursor can't enter.
+priv fn opaque_spans(pairs: Vec<Vec<u64>>) -> Vec<TextRange> {
+    let spans: Vec<TextRange> = []
+    for pair in pairs { spans.push(TextRange.new(pair[0], pair[1])) }
+    move spans
+}
+
+priv fn resolver_at<T: TextSource>(
+    text: view T, opaque: [TextRange], cursor: u64
+) -> MotionResolver<T, TerminalGeometry> from { text, opaque } {
+    MotionResolver { text, cursor, opaque: .Some(opaque), geometry: .None }
+}
+
+/// Asks one question at every position and compares the answers with the recorded ones, such as "3, None, Some 5".
+priv fn compare_answers(
+    mut differences: Vec<str>, question: str, at: [u64], recorded: str, ask: (u64) -> str
+) {
+    let expected = recorded.split(", ")
+    if expected.len() != at.len() {
+        differences.push("$question has ${expected.len()} recorded answers for ${at.len()} positions")
+        return
+    }
+    for i in 0..at.len() {
+        let answer = ask(at[i])
+        if answer != expected[i] { differences.push("$question at ${at[i]} is $answer, not ${expected[i]}") }
+    }
+}
+
+/// The first few differences and how many there are.
+priv fn first_differences(differences: Vec<str>) -> str {
+    if differences.is_empty() { return "" }
+    let first = differences.slice(0, std.num.min(differences.len(), 8))
+    "${differences.len()} differ:\n${std.text.join(first, "\n")}"
+}
+
+/// `Action.Move { 0: Motion.Left }` becomes `Move Left`, without the type and the position. The fixtures use the same words for the Rust's values.
+priv fn words_of<T: Show>(value: T) -> str {
+    let words: Vec<str> = []
+    let word = ""
+    for c in "${std.text.show(value)} ".chars() {
+        if is_word_char(c) {
+            std.text.push_char(mut word, std.text.Char(c))
+            continue
+        }
+        let is_type = c == '.'
+        let is_position = c == ':' && word.len() > 0 && word.byte(0) <= '9'
+        if !word.is_empty() && !is_type && !is_position { words.push(word.clone()) }
+        word = ""
+    }
+    std.text.join(words, " ")
+}
+
+priv fn is_word_char(c: u32) -> bool {
+    c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+priv fn char_text(c: std.text.Char) -> str {
+    let text = ""
+    std.text.push_char(mut text, c)
+    text
+}
+
+/// Reads `Char x`, `Ctrl r`, `Named suspend`, `Text two words` or `Enter`.
+priv fn key_from_name(name: str) -> Key {
+    let space = name.find(" ") catch { std.NotFound { .. } => name.len() }
+    let rest = name[std.num.min(space + 1, name.len())..name.len()]
+    match name[0..space] {
+        "Char" => .Char(rest.decode_char(0).c),
+        "Ctrl" => .Ctrl(rest.decode_char(0).c),
+        "Named" => .Named(rest.clone()),
+        "Text" => .Text(rest.clone()),
+        "Escape" => .Escape,
+        "Enter" => .Enter,
+        "Backspace" => .Backspace,
+        "Delete" => .Delete,
+        "Tab" => .Tab,
+        "Left" => .Left,
+        "Right" => .Right,
+        "Up" => .Up,
+        "Down" => .Down,
+        "Home" => .Home,
+        "End" => .End,
+        _ => todo.port("no such key: $name"),
+    }
+}
+
+/// Writes a key the way `key_from_name` reads it.
+priv fn key_name(key: Key) -> str {
+    match key {
+        .Char(c) => "Char ${char_text(c)}",
+        .Ctrl(c) => "Ctrl ${char_text(c)}",
+        .Named(name) => "Named $name",
+        .Text(text) => "Text $text",
+        _ => words_of(key),
+    }
+}
+
+test "printed values become the same words as in the fixtures" {
+    let command = Command.new(
+        .Operate { operator: .Change, target: .Motion(.Character { kind: .Find, character: std.text.Char('x') }) }, 2
+    )
+    assert words_of(command) == "Command action Operate operator Change target Motion Character kind Find character 120 count 2"
+    assert words_of(EditTarget.Object(.Inner, .Quote(std.text.Char('"')))) == "Object Inner Quote 34"
+    assert words_of(Shape.Block { width: 3 }) == "Block width 3"
+}
+
+test "keys can be read and written" {
+    for name in ["Char x", "Char  ", "Ctrl r", "Named suspend", "Text two\nwords", "Enter", "End"] {
+        assert key_name(key_from_name(name)) == name
+    }
+}

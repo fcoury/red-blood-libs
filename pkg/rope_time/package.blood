@@ -1,0 +1,5 @@
+// Times `rope`. It's a package of its own, so that `rope` itself needs no access to the clock or to files.
+Package {
+    name: "rope_time"
+    deps: [Dep { name: "rope" }]
+}

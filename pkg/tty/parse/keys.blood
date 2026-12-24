@@ -1,0 +1,110 @@
+// Raw keys, SS3 and UTF-8 from vendor/crossterm/src/event/sys/unix/parse.rs.
+// CSI dispatch and terminal reports live in sibling files.
+namespace tty
+
+/// Discard this buffer. This also consumes complete OSC 11 color reports.
+@derive(Copy, Eq, Show)
+pub struct InvalidEvent {}
+
+/// Parse one accumulated prefix. Some consumes it, None requests another byte,
+/// and InvalidEvent consumes it without emitting an event. Empty input needs more.
+/// A lone Escape waits only if input_available. In raw mode a bare LF is Ctrl+J.
+/// Every byte slice is valid input here, including partial and malformed UTF-8.
+pub fn parse_event(
+    buffer: [u8],
+    input_available: bool
+) -> Option<InternalEvent> fails { InvalidEvent } {
+    if buffer.is_empty() { return .None }
+    if buffer[0] != 0x1b { return plain_key(buffer, KeyModifiers.NONE)? }
+    if buffer.len() == 1 {
+        if input_available { return .None }
+        return key_event(KeyEvent { code: .Esc })
+    }
+
+    match buffer[1] {
+        'O' => {
+            if buffer.len() == 2 { return .None }
+            key_event(KeyEvent { code: letter_key(buffer[2])? })
+        },
+        '[' => parse_csi(buffer)?,
+        ']' if buffer.len() > 2 || input_available => discard_background_report(buffer)?,
+        0x1b => key_event(KeyEvent { code: .Esc }),
+        _ => plain_key(buffer[1..], KeyModifiers.ALT)?,
+    }
+}
+
+/// Uppercase characters imply Shift for plain UTF-8 keys.
+priv fn char_code_to_event(code: KeyCode) -> KeyEvent {
+    if code is .Char(c) && key_is_uppercase(c) {
+        return KeyEvent.new(code, KeyModifiers.SHIFT)
+    }
+    KeyEvent { code }
+}
+
+/// Distinguish a partial character from invalid UTF-8.
+priv fn parse_utf8_char(buffer: [u8]) -> Option<std.text.Char> fails { InvalidEvent } {
+    if buffer.is_empty() { fail InvalidEvent {} }
+    if buffer.is_valid_utf8() {
+        let decoded = buffer.decode_utf8_at(0) catch {
+            std.Malformed { .. } => fail InvalidEvent {},
+        }
+        return .Some(decoded.c)
+    }
+
+    // Crossterm waits even for overlong or out-of-range prefixes when the
+    // continuation bits look right. The complete sequence must be valid.
+    let required: u64 = match buffer[0] {
+        b if b >= 0xc0 && b <= 0xdf => 2,
+        b if b >= 0xe0 && b <= 0xef => 3,
+        b if b >= 0xf0 && b <= 0xf7 => 4,
+        _ => fail InvalidEvent {},
+    }
+    if buffer.len() >= required { fail InvalidEvent {} }
+    for byte in buffer[1..] {
+        if byte & 0xc0 != 0x80 { fail InvalidEvent {} }
+    }
+    .None
+}
+
+// Raw mode leaves LF in the Ctrl+A through Ctrl+Z range.
+priv fn plain_key(
+    buffer: [u8],
+    extra: KeyModifiers
+) -> Option<InternalEvent> fails { InvalidEvent } {
+    let key: KeyEvent = match buffer[0] {
+        '\r' => KeyEvent { code: .Enter },
+        '\t' => KeyEvent { code: .Tab },
+        0x7f => KeyEvent { code: .Backspace },
+        0 => control_key(' '),
+        b if b <= 0x1a => control_key(b - 1 + 'a'),
+        b if b >= 0x1c && b <= 0x1f => control_key(b - 0x1c + '4'),
+        _ => {
+            let .Some(c) = parse_utf8_char(buffer)? else { return .None }
+            char_code_to_event(.Char(c))
+        },
+    }
+    key.modifiers = key.modifiers.union(extra)
+    key_event(key)
+}
+
+priv fn control_key(byte: u8) -> KeyEvent {
+    KeyEvent.new(.Char(std.text.Char(byte.to_u32())), KeyModifiers.CONTROL)
+}
+
+priv fn key_event(key: KeyEvent) -> Option<InternalEvent> {
+    .Some(.Event(.Key(key)))
+}
+
+// SS3 and modified CSI keys share their final letters.
+priv fn letter_key(byte: u8) -> KeyCode fails { InvalidEvent } {
+    match byte {
+        'A' => .Up,
+        'B' => .Down,
+        'C' => .Right,
+        'D' => .Left,
+        'F' => .End,
+        'H' => .Home,
+        'P' | 'Q' | 'R' | 'S' => .F(byte - 'P' + 1),
+        _ => fail InvalidEvent {},
+    }
+}

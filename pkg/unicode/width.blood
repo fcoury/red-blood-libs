@@ -1,0 +1,261 @@
+// Terminal cell widths from third_party/unicode-width/tables.rs (unicode-width 0.2.1).
+// Copyright 2012-2025 The Rust Project Developers. Apache-2.0 OR MIT.
+// Blood's own widths differ for 1,424 characters.
+namespace unicode
+
+/// The UAX #11 width of one character on its own, or None for a control character.
+/// Ambiguous width characters are treated as narrow.
+pub fn char_width(c: u32) -> Option<u64> {
+    if c >= 0xa0 { return .Some(lookup_width(c).0.to_u64()) }
+    if c >= ' ' && c < 0x7f { .Some(1) } else { .None }
+}
+
+/// The width of a text. It can differ from the sum of its characters, for example in emoji that are joined together.
+pub fn text_width(text: str) -> u64 {
+    // Within ASCII only CRLF occupies fewer cells than bytes.
+    if text.is_ascii() && !text.contains("\r\n") { return text.len() }
+
+    let at = text.len()
+    let sum: u64 = 0
+    // A ligature can subtract a cell already counted to its right.
+    let next_info = DEFAULT
+    while at > 0 {
+        at = text.char_start_before(at)
+        let step = width_in_str(text.decode_char(at).c, next_info)
+        sum = sum.wrapping_add(step.0.to_u64())
+        next_info = step.1
+    }
+    sum
+}
+
+/// The UAX #11 width and the state to pass to the character on the left.
+/// The flattened tables keep Rust's 64-entry middle rows and 32-byte leaves.
+priv fn lookup_width(c: u32) -> (i8, u16) {
+    let middle = WIDTH_ROOT[c >> 13].to_u32()
+    let leaf = WIDTH_MIDDLE[middle * 64 + ((c >> 7) & 63)].to_u32()
+    let packed = WIDTH_LEAVES[leaf * 32 + ((c >> 2) & 31)]
+    let width = (packed >> (2 * (c & 3)).to_u8()) & 3
+    if width < 3 { return (width.to_i8(), DEFAULT) }
+
+    // Only entries marked 3 have special handling, even inside the ranges below.
+    match c {
+        '\n' => (1, LINE_FEED),
+        0x5dc => (1, HEBREW_LETTER_LAMED),
+        _ if c >= 0x622 && c <= 0x882 => (1, JOINING_GROUP_ALEF),
+        _ if c >= 0x1780 && c <= 0x17af => (1, KHMER_COENG_ELIGIBLE_LETTER),
+        0x17d8 => (3, DEFAULT),
+        0x1a10 => (1, BUGINESE_LETTER_YA),
+        _ if c >= 0x2d31 && c <= 0x2d6f => (1, TIFINAGH_CONSONANT),
+        0xa4fc | 0xa4fd => (1, LISU_TONE_LETTER_MYA_NA_JEU),
+        0xfe01 => (0, VARIATION_SELECTOR_1_OR_2),
+        0xfe0e => (0, VARIATION_SELECTOR_15),
+        0xfe0f => (0, VARIATION_SELECTOR_16),
+        0x10c03 => (1, OLD_TURKIC_LETTER_ORKHON_I),
+        0x16d67 => (1, KIRAT_RAI_VOWEL_SIGN_E),
+        0x16d68 => (1, KIRAT_RAI_VOWEL_SIGN_AI),
+        _ if is_regional_indicator(c) => (1, REGIONAL_INDICATOR),
+        _ if is_emoji_modifier(c) => (2, EMOJI_MODIFIER),
+        _ => (2, EMOJI_PRESENTATION),
+    }
+}
+
+priv fn is_regional_indicator(c: u32) -> bool {
+    c >= 0x1f1e6 && c <= 0x1f1ff
+}
+
+priv fn is_emoji_modifier(c: u32) -> bool {
+    c >= 0x1f3fb && c <= 0x1f3ff
+}
+
+// WidthInfo in Rust packs the state and its flags into a u16. The 0x2000 bit
+// preserves state across selectors. The separate 0x0800 bit allows intervening marks.
+priv const LIGATURE_TRANSPARENT_MASK: u16 = 0x2000
+priv const LIGATURE_TRANSPARENT: u16 = 0x0800
+priv const ZWJ_BIT: u16 = 0x0400
+
+/// The UAX #11 width adjustment and state for one step of the reverse scan.
+/// Ambiguous width characters are treated as narrow.
+priv fn width_in_str(c: u32, next_info: u16) -> (i8, u16) {
+    let info = next_info
+    // An ASCII digit, # or * can start an emoji presentation sequence.
+    if (info & VARIATION_SELECTOR_16) != 0 {
+        if starts_emoji_presentation_seq(c) {
+            let width: i8 = if (info & 0xb000) == 0x9000 { 0 } else { 2 }
+            return (width, EMOJI_PRESENTATION)
+        }
+        info = unset_emoji_presentation(info)
+    }
+    if c <= 0xa0 {
+        return match c {
+            '\n' => (1, LINE_FEED),
+            '\r' if info == LINE_FEED => (0, DEFAULT),
+            _ => (1, DEFAULT),
+        }
+    }
+    if info == DEFAULT { return lookup_width(c) }
+
+    if c == 0xfe0f { return (0, set_selector(info, VARIATION_SELECTOR_16)) }
+    if c == 0xfe01 { return (0, set_selector(info, VARIATION_SELECTOR_1_OR_2)) }
+    if c == 0xfe0e { return (0, set_selector(info, VARIATION_SELECTOR_15)) }
+    if (info & VARIATION_SELECTOR_15) != 0 {
+        if starts_non_ideographic_text_presentation_seq(c) { return (1, DEFAULT) }
+        info &= ~VARIATION_SELECTOR_15
+    } else if (info & VARIATION_SELECTOR_1_OR_2) != 0 {
+        if c is 0x2018 | 0x2019 | 0x201c | 0x201d { return (2, DEFAULT) }
+        info &= ~VARIATION_SELECTOR_1_OR_2
+    }
+    if (info & LIGATURE_TRANSPARENT) != 0 {
+        if c == 0x200d { return (0, info | ZWJ_BIT) }
+        if is_ligature_transparent(c) { return (0, info) }
+    }
+    sequence_width(c, info)
+}
+
+priv fn unset_emoji_presentation(info: u16) -> u16 {
+    if (info & LIGATURE_TRANSPARENT_MASK) != 0 { info & ~VARIATION_SELECTOR_16 } else { DEFAULT }
+}
+
+priv fn set_selector(info: u16, selector: u16) -> u16 {
+    // In Rust the ANDs bind before the OR, so existing selector bits survive.
+    if (info & LIGATURE_TRANSPARENT_MASK) != 0 ||
+        (selector == VARIATION_SELECTOR_16 && (info & 0x9000) == 0x1000) {
+        return info | selector
+    }
+    selector
+}
+
+/// An emoji presentation sequence with U+FE0F normally occupies two cells.
+priv fn starts_emoji_presentation_seq(c: u32) -> bool {
+    let page = c >> 10
+    if page >= EMOJI_PRESENTATION_PAGES.len() { return false }
+    let leaf = EMOJI_PRESENTATION_PAGES[page]
+    if leaf == 255 { return false }
+    let bits = EMOJI_PRESENTATION_LEAVES[leaf.to_u32() * 128 + ((c >> 3) & 127)]
+    ((bits >> (c & 7).to_u8()) & 1) != 0
+}
+
+/// Default emoji with a non-ideographic text presentation sequence take one cell before U+FE0E.
+priv fn starts_non_ideographic_text_presentation_seq(c: u32) -> bool {
+    in_width_ranges(c, TEXT_PRESENTATION_RANGES)
+}
+
+/// Default-ignorable combining marks and ZWJ don't interrupt non-Arabic ligatures.
+priv fn is_ligature_transparent(c: u32) -> bool {
+    c is 0x34f | 0x17b4 | 0x17b5 | 0x180f | 0x200d ||
+        (c >= 0x180b && c <= 0x180d) || (c >= 0xfe00 && c <= 0xfe0f) ||
+        (c >= 0xe0100 && c <= 0xe01ef)
+}
+
+priv fn sequence_width(c: u32, info: u16) -> (i8, u16) {
+    match info {
+        JOINING_GROUP_ALEF if is_lam(c) => (0, DEFAULT),
+        JOINING_GROUP_ALEF if is_transparent_zero_width(c) => (0, JOINING_GROUP_ALEF),
+        ZWJ_HEBREW_LETTER_LAMED if c == 0x5d0 => (0, DEFAULT),
+        KHMER_COENG_ELIGIBLE_LETTER if c == 0x17d2 => (-1, DEFAULT),
+        ZWJ_BUGINESE_LETTER_YA if c == 0x1a17 => (0, BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA),
+        BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA if c == 0x1a15 => (0, DEFAULT),
+        TIFINAGH_CONSONANT | ZWJ_TIFINAGH_CONSONANT if c == 0x2d7f => (1, TIFINAGH_JOINER_CONSONANT),
+        ZWJ_TIFINAGH_CONSONANT if is_tifinagh_consonant(c) => (0, DEFAULT),
+        TIFINAGH_JOINER_CONSONANT if is_tifinagh_consonant(c) => (-1, DEFAULT),
+        LISU_TONE_LETTER_MYA_NA_JEU if c >= 0xa4f8 && c <= 0xa4fb => (0, DEFAULT),
+        ZWJ_OLD_TURKIC_LETTER_ORKHON_I if c == 0x10c32 => (0, DEFAULT),
+        KIRAT_RAI_VOWEL_SIGN_E if c is 0x16d63 | 0x16d69 => (0, DEFAULT),
+        KIRAT_RAI_VOWEL_SIGN_E if c == 0x16d67 => (0, KIRAT_RAI_VOWEL_SIGN_AI),
+        KIRAT_RAI_VOWEL_SIGN_E if c == 0x16d68 => (1, KIRAT_RAI_VOWEL_SIGN_E),
+        KIRAT_RAI_VOWEL_SIGN_AI if c == 0x16d63 => (0, DEFAULT),
+        _ => emoji_width(c, info),
+    }
+}
+
+priv fn is_lam(c: u32) -> bool {
+    c is 0x644 | 0x76a | 0x8a6 | 0x8c7 || (c >= 0x6b5 && c <= 0x6b8)
+}
+
+/// Arabic Lam-Alef allows intervening zero-width characters with Joining_Type=Transparent.
+priv fn is_transparent_zero_width(c: u32) -> bool {
+    lookup_width(c).0 == 0 && !in_width_ranges(c, NON_TRANSPARENT_ZERO_WIDTHS)
+}
+
+priv fn is_tifinagh_consonant(c: u32) -> bool {
+    (c >= 0x2d31 && c <= 0x2d65) || c == 0x2d6f
+}
+
+priv fn in_width_ranges(c: u32, endpoints: [u32]) -> bool {
+    let low: u64 = 0
+    let high = endpoints.len() / 2
+    while low < high {
+        let middle = (low + high) / 2
+        if c < endpoints[middle * 2] {
+            high = middle
+        } else if c > endpoints[middle * 2 + 1] {
+            low = middle + 1
+        } else {
+            return true
+        }
+    }
+    false
+}
+
+priv fn emoji_width(c: u32, info: u16) -> (i8, u16) {
+    match info {
+        EMOJI_MODIFIER if is_emoji_modifier_base(c) => (0, EMOJI_PRESENTATION),
+        REGIONAL_INDICATOR | SEVERAL_REGIONAL_INDICATOR if is_regional_indicator(c) => {
+            (1, SEVERAL_REGIONAL_INDICATOR)
+        }
+        EMOJI_PRESENTATION | SEVERAL_REGIONAL_INDICATOR | EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION |
+        ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION | EMOJI_MODIFIER if c == 0x200d => (0, ZWJ_EMOJI_PRESENTATION),
+        ZWJ_EMOJI_PRESENTATION if c == 0x20e3 => (0, KEYCAP_ZWJ_EMOJI_PRESENTATION),
+        VS16_ZWJ_EMOJI_PRESENTATION if starts_emoji_presentation_seq(c) => (0, EMOJI_PRESENTATION),
+        VS16_KEYCAP_ZWJ_EMOJI_PRESENTATION if c is '#' | '*' || (c >= '0' && c <= '9') => (0, EMOJI_PRESENTATION),
+        ZWJ_EMOJI_PRESENTATION if is_regional_indicator(c) => (1, REGIONAL_INDICATOR_ZWJ_PRESENTATION),
+        REGIONAL_INDICATOR_ZWJ_PRESENTATION | ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION if is_regional_indicator(c) => {
+            (-1, EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+        }
+        EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION if is_regional_indicator(c) => {
+            (3, ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+        }
+        ZWJ_EMOJI_PRESENTATION if is_emoji_modifier(c) => (0, EMOJI_MODIFIER),
+        ZWJ_EMOJI_PRESENTATION if c == 0xe007f => (0, TAG_END_ZWJ_EMOJI_PRESENTATION),
+        ZWJ_EMOJI_PRESENTATION => {
+            let step = lookup_width(c)
+            if step.1 == EMOJI_PRESENTATION { (0, EMOJI_PRESENTATION) } else { step }
+        }
+        _ => tag_width(c, info),
+    }
+}
+
+/// Whether c is an Emoji_Modifier_Base.
+priv fn is_emoji_modifier_base(c: u32) -> bool {
+    in_width_ranges(c, EMOJI_MODIFIER_RANGES)
+}
+
+// A joined flag accepts three to six tag letters, or three digits followed
+// by up to four letters. The scan reaches the black flag last.
+priv fn tag_width(c: u32, info: u16) -> (i8, u16) {
+    if c >= 0xe0061 && c <= 0xe007a {
+        return match info {
+            TAG_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A1_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_A1_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A2_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_A2_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A3_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_A3_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A4_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_A4_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A5_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_A5_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_A6_END_ZWJ_EMOJI_PRESENTATION),
+            _ => lookup_width(c),
+        }
+    }
+    if c >= 0xe0030 && c <= 0xe0039 {
+        return match info {
+            TAG_END_ZWJ_EMOJI_PRESENTATION | TAG_A1_END_ZWJ_EMOJI_PRESENTATION |
+            TAG_A2_END_ZWJ_EMOJI_PRESENTATION | TAG_A3_END_ZWJ_EMOJI_PRESENTATION |
+            TAG_A4_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_D1_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_D1_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_D2_END_ZWJ_EMOJI_PRESENTATION),
+            TAG_D2_END_ZWJ_EMOJI_PRESENTATION => (0, TAG_D3_END_ZWJ_EMOJI_PRESENTATION),
+            _ => lookup_width(c),
+        }
+    }
+    if c == 0x1f3f4 && info is TAG_A3_END_ZWJ_EMOJI_PRESENTATION | TAG_A4_END_ZWJ_EMOJI_PRESENTATION |
+        TAG_A5_END_ZWJ_EMOJI_PRESENTATION | TAG_A6_END_ZWJ_EMOJI_PRESENTATION | TAG_D3_END_ZWJ_EMOJI_PRESENTATION {
+        return (0, EMOJI_PRESENTATION)
+    }
+    lookup_width(c)
+}

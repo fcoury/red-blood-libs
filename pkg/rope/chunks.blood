@@ -1,0 +1,69 @@
+// Moving between visible portions of blocks, from ropey/src/iter.rs and slice.rs.
+namespace rope
+
+priv fn first_location(text: Slice) -> Location {
+    Location { block: text.first_block, start: 0 }
+}
+
+priv fn locate(text: Slice, byte: u64) -> Location {
+    if byte == 0 { return first_location(text) }
+    let target = if byte == text.len_bytes() { byte - 1 } else { byte }
+    let found = seek(text.rope.tree, text.start_byte + target, .Byte)
+    Location { block: found.block.index, start: found.before.bytes.saturating_sub(text.start_byte) }
+}
+
+priv fn visible(move text: Slice, location: Location) -> view str from { text } {
+    let chunk = contents(text.rope.tree, location.block)
+    let start = if location.start == 0 { text.offset } else { 0 }
+    let len = std.num.min(chunk.len() - start, text.len_bytes() - location.start)
+    chunk[start..start + len]
+}
+
+priv fn following(text: Slice, location: Location, start: u64) -> Location {
+    let .Some(block) = text.rope.tree.blocks[location.block].next else {
+        assert false
+        return location
+    }
+    Location { block, start }
+}
+
+priv fn preceding(text: Slice, location: Location) -> Location {
+    let .Some(block) = text.rope.tree.blocks[location.block].previous else {
+        assert false
+        return location
+    }
+    Location { block, start: location.start.saturating_sub(text.rope.tree.blocks[block].bytes) }
+}
+
+// Unchanged neighbours often still form a single contiguous range.
+priv fn append_text(mut out: std.text.Builder, text: Slice) {
+    let tree: view Tree = text.rope.tree
+    let index = text.first_block
+    let offset = text.offset
+    let remaining = text.len_bytes()
+    while remaining > 0 {
+        let len = std.num.min(tree.blocks[index].bytes - offset, remaining)
+        match tree.blocks[index].storage {
+            .Edited(slot) => {
+                if len == tree.blocks[index].bytes {
+                    out.push_str(tree.edited[slot])
+                } else {
+                    out.push_str_range(tree.edited[slot], offset, len)
+                }
+            },
+            .Original(at) => {
+                let start = at + offset
+                while len < remaining && tree.blocks[index].next is .Some(next) {
+                    let .Original(other) = tree.blocks[next].storage else { break }
+                    if start + len != other { break }
+                    index = next
+                    len += std.num.min(tree.blocks[index].bytes, remaining - len)
+                }
+                out.push_str_range(tree.original, start, len)
+            },
+        }
+        remaining -= len
+        offset = 0
+        if tree.blocks[index].next is .Some(next) { index = next }
+    }
+}

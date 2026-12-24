@@ -1,0 +1,143 @@
+// Filtered reads from vendor/crossterm/src/event/read.rs and event.rs.
+// One editor-owned Reader replaces the global lock and owns the Unix source and terminal mode.
+namespace tty
+
+/// Single owner of the terminal input stream. Close it after restoring the terminal.
+pub linear struct Reader {
+    priv source: UnixSource
+    priv events: std.VecDeque<InternalEvent>
+    priv skipped_events: Vec<InternalEvent>
+    priv prior_mode: Option<std.os.SockValue> = .None
+    priv cleanup_armed: bool = false
+}
+
+/// The keyboard query stops at either a flags reply or primary device attributes.
+@derive(Copy, Eq, Show)
+priv enum EventFilter {
+    Event
+    KeyboardEnhancementFlags
+    PrimaryDeviceAttributes
+}
+
+/// Native descriptors used to open and close the input source.
+pub bundle SourceServices = { std.os.Libc }
+
+/// Waiting also needs a monotonic clock and the tput fallback for window size.
+pub bundle InputServices = { SourceServices, std.sys.Clock.Live, std.sys.SystemProcess }
+
+/// Watch stdin if it is a terminal, otherwise open /dev/tty. Report setup errors to the owner.
+pub fn Reader.open() -> Reader needs { SourceServices } fails { std.sys.IoError } {
+    let source = open_source()?
+    Reader { source, events: std.VecDeque.new(), skipped_events: [] }
+}
+
+/// After disable_raw_mode and clear_cleanup, release the wake pipe,
+/// resize watch and owned descriptor. Never close borrowed stdin.
+pub fn Reader.close(move reader: Reader) needs { SourceServices } fails { std.sys.IoError } {
+    let Reader { source, .. } = move reader
+    close_source(move source)?
+}
+
+/// Share a wake handle with another thread. The recipient calls wake and eventually release.
+pub fn Reader.waker(reader: Reader) -> Waker {
+    Waker { handle: reader.source.wake_handle }
+}
+
+/// True guarantees read will not block. Zero checks readiness once. A wake returns false.
+pub fn Reader.poll(
+    mut reader: Reader,
+    timeout_ns: u64
+) -> bool needs { InputServices } fails { std.sys.IoError } {
+    poll_internal(mut reader, .Some(timeout_ns), .Event)?
+}
+
+/// Block until an editor event is available, retaining terminal replies for internal queries.
+pub fn Reader.read(mut reader: Reader) -> Event needs { InputServices } fails { std.sys.IoError } {
+    let result = read_internal(mut reader, .Event)?
+    match move result {
+        .Event(event) => move event,
+        _ => fail std.sys.io(.Invalid, "unexpected terminal reply"),
+    }
+}
+
+/// Search queued events first. Preserve skipped events across polls and keyboard queries.
+priv fn poll_internal(
+    mut reader: Reader,
+    timeout_ns: Option<u64>,
+    filter: EventFilter
+) -> bool needs { InputServices } fails { std.sys.IoError } {
+    for index in 0..reader.events.len() {
+        if reader.events.get(index) is .Some(event) && accepts(filter, event) { return true }
+    }
+    let start = std.sys.Clock.now()
+    loop {
+        let wait = remaining(timeout_ns, start)
+        let next = try_read(mut reader.source, wait) catch {
+            std.sys.IoError { kind, path } => {
+                // As in read.rs, skipped events survive a wake until a match or timeout.
+                if kind.is_interrupted() { return false }
+                fail std.sys.io(kind, path)
+            },
+        }
+        if move next is .Some(event) {
+            if accepts(filter, event) {
+                restore_skipped(mut reader.events, mut reader.skipped_events)
+                reader.events.push_front(move event)
+                return true
+            }
+            reader.skipped_events.push(move event)
+        }
+        if remaining(timeout_ns, start) is .Some(0) {
+            restore_skipped(mut reader.events, mut reader.skipped_events)
+            return false
+        }
+    }
+}
+
+/// Take the first match, returning skipped events to the queue as in crossterm.
+priv fn read_internal(
+    mut reader: Reader,
+    filter: EventFilter
+) -> InternalEvent needs { InputServices } fails { std.sys.IoError } {
+    let skipped: Vec<InternalEvent> = []
+    loop {
+        if take_matching(mut reader.events, mut skipped, filter) is .Some(event) {
+            return move event
+        }
+        let _ = poll_internal(mut reader, .None, filter)?
+    }
+}
+
+/// Keep nonmatches out of the queue until a match arrives, even across waits.
+priv fn take_matching(
+    mut events: std.VecDeque<InternalEvent>,
+    mut skipped: Vec<InternalEvent>,
+    filter: EventFilter
+) -> Option<InternalEvent> {
+    while events.pop_front() is .Some(event) {
+        if accepts(filter, event) {
+            restore_skipped(mut events, mut skipped)
+            return .Some(move event)
+        }
+        skipped.push(move event)
+    }
+    .None
+}
+
+priv fn accepts(filter: EventFilter, event: InternalEvent) -> bool {
+    match filter {
+        .Event => event is .Event(_),
+        .KeyboardEnhancementFlags => event is .KeyboardEnhancementFlags(_) | .PrimaryDeviceAttributes,
+        .PrimaryDeviceAttributes => event is .PrimaryDeviceAttributes,
+    }
+}
+
+priv fn restore_skipped(mut events: std.VecDeque<InternalEvent>, mut skipped: Vec<InternalEvent>) {
+    let previous = std.mem.take(mut skipped)
+    for event in move previous { events.push_back(move event) }
+}
+
+priv fn remaining(timeout: Option<u64>, start: u64) -> Option<u64> needs { std.sys.Clock } {
+    let .Some(duration) = timeout else { return .None }
+    .Some(duration.saturating_sub(std.sys.Clock.now() - start))
+}

@@ -1,0 +1,312 @@
+// Motion destinations and word, delimiter and paragraph navigation.
+// From vimlet/src/motion.rs.
+namespace vimlet
+
+/// Resolve a motion from the current cursor. Zero represents an omitted prefix count.
+/// Returns `None` when a vertical motion cannot reach another line or a search has no target.
+pub fn MotionResolver.resolve<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, motion: Motion, count: u64
+) -> Option<Target> {
+    let n = std.num.max(count, 1)
+    .Some(match motion {
+        .Left => motion_target(move_left(resolver, n), false),
+        .Right => motion_target(move_right(resolver, n), false),
+        .Up | .Down | .NextLineFirstNonBlank => line_target(vertical_target(resolver, motion, n)?),
+        .LineStart => motion_target(resolver.text.line_start(resolver.cursor), false),
+        .FirstNonBlank => motion_target(resolver.first_non_blank(resolver.cursor), false),
+        .LineEnd => motion_target(line_end_target(resolver, n), true),
+        .Word { destination, class } => {
+            let backward = destination is .PreviousStart | .PreviousEnd
+            let end = destination is .NextEnd | .PreviousEnd
+            motion_target(word(resolver, n, backward, end, class == .BigWord), end)
+        },
+        .FirstLine | .LastLine | .Percent => line_target(absolute_line_target(resolver, motion, count)),
+        .Character { kind, character } => character_target(resolver, kind, character, n)?,
+        .RepeatCharacter { kind, character } => repeat_character_target(resolver, kind, character, n)?,
+        .MatchDelimiter => motion_target(match_delimiter(resolver)?, true),
+        .Paragraph(backward) => {
+            let p = paragraph_target(resolver, n, backward)
+            motion_target(p, p == resolver.normal_cursor(resolver.text.len_bytes()) && !backward)
+        },
+        .Sentence(backward) => {
+            let p = sentence_target(resolver, n, backward)
+            motion_target(p, p == resolver.normal_cursor(resolver.text.len_bytes()) && !backward)
+        },
+    })
+}
+
+priv fn motion_target(p: u64, inclusive: bool) -> Target {
+    Target { position: ByteOffset { value: p }, inclusive, linewise: false }
+}
+
+priv fn line_target(p: u64) -> Target {
+    Target { position: ByteOffset { value: p }, inclusive: false, linewise: true }
+}
+
+priv fn move_left<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, count: u64) -> u64 {
+    let p = resolver.cursor
+    for _ in 0..count {
+        if p == 0 { break }
+        let previous = resolver.previous(p)
+        if at_visible_line_end(resolver, previous) { break }
+        p = previous
+    }
+    p
+}
+
+priv fn move_right<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, count: u64) -> u64 {
+    let p = resolver.cursor
+    for _ in 0..count {
+        if at_visible_line_end(resolver, p) { break }
+        let next = resolver.next(p)
+        if at_visible_line_end(resolver, next) { break }
+        p = next
+    }
+    p
+}
+
+priv fn vertical_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, motion: Motion, count: u64
+) -> Option<u64> {
+    let start = resolver.text.line_start(resolver.cursor)
+    let line = start
+    for _ in 0..count {
+        if motion == .Up {
+            if line == 0 { break }
+            line = resolver.text.line_start(line - 1)
+        } else {
+            let next = resolver.text.next_line(line)
+            if next <= line || !(resolver.text.byte_at(next - 1) is .Some('\n')) { break }
+            line = next
+        }
+    }
+    // Neovim stops a macro only if the motion could not advance even one line.
+    if line == start { return .None }
+    if motion == .NextLineFirstNonBlank { return .Some(resolver.first_non_blank(line)) }
+    .Some(resolver.at_column(line, resolver.column(resolver.cursor)))
+}
+
+priv fn line_end_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64
+) -> u64 {
+    let p = resolver.cursor
+    for _ in 1..count {
+        let next = resolver.text.next_line(p)
+        if next >= resolver.text.len_bytes() { break }
+        p = next
+    }
+    resolver.normal_cursor(resolver.text.line_end(p))
+}
+
+priv fn absolute_line_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, motion: Motion, count: u64
+) -> u64 {
+    let last = if resolver.text.is_empty() {
+        0
+    } else {
+        resolver.text.line_index(resolver.text.prev_grapheme(resolver.text.len_bytes()))
+    }
+    let line = match motion {
+        .LastLine if count == 0 => last,
+        .Percent => {
+            // Round up to a one-based line, then convert to a zero-based index.
+            let scaled = (last + 1) * std.num.min(count, 100)
+            scaled.saturating_sub(1) / 100
+        },
+        _ => count.saturating_sub(1),
+    }
+    resolver.first_non_blank(resolver.text.line_offset(std.num.min(line, last)))
+}
+
+priv fn character_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, kind: CharacterMotion, character: std.text.Char, count: u64
+) -> Option<Target> {
+    let backward = kind is .FindBackward | .TillBackward
+    let remaining = count
+    let p = resolver.cursor
+    let start = resolver.text.line_start(p)
+    let end = resolver.text.line_end(p)
+    while remaining > 0 {
+        if backward {
+            if p <= start { return .None }
+            p = resolver.previous(p)
+        } else {
+            p = resolver.next(p)
+            if p >= end { return .None }
+        }
+        if span(resolver, p).is_none() && head(resolver, p) is .Some(c) && c == character {
+            remaining -= 1
+        }
+    }
+    let position = match kind {
+        .Till => resolver.previous(p),
+        .TillBackward => resolver.next(p),
+        .Find | .FindBackward => p,
+    }
+    .Some(motion_target(position, !backward))
+}
+
+priv fn repeat_character_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, kind: CharacterMotion, character: std.text.Char, count: u64
+) -> Option<Target> {
+    // Repeating t or T must skip an adjacent match that would leave the cursor in place.
+    if (kind is .Till | .TillBackward)
+        && character_target(resolver, kind, character, 1) is .Some(target)
+        && target.position.value == resolver.cursor {
+        let cursor = if kind == .Till {
+            resolver.next(resolver.cursor)
+        } else {
+            resolver.previous(resolver.cursor)
+        }
+        let advanced: MotionResolver<T, G> = MotionResolver { cursor, ..resolver }
+        return character_target(advanced, kind, character, count)
+    }
+    character_target(resolver, kind, character, count)
+}
+
+priv fn word<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64, backward: bool, end: bool, big: bool
+) -> u64 {
+    let len = resolver.text.len_bytes()
+    let p = resolver.cursor
+    for _ in 0..count {
+        if backward {
+            if p == 0 { break }
+            p = previous_word(resolver, p, end, big)
+        } else if end {
+            p = next_word_end(resolver, p, len, big)
+        } else {
+            p = next_word_start(resolver, p, len, big)
+        }
+    }
+    std.num.min(p, len)
+}
+
+priv fn previous_word<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, position: u64, end: bool, big: bool
+) -> u64 {
+    let p = position
+    if end && kind(resolver, p, big) != 0 {
+        p = word_run_start(resolver, p, big)
+        if p == 0 { return 0 }
+    }
+    p = resolver.previous(p)
+    while p > 0 && kind(resolver, p, big) == 0 {
+        p = resolver.previous(p)
+    }
+    if end { p } else { word_run_start(resolver, p, big) }
+}
+
+priv fn word_run_start<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, position: u64, big: bool
+) -> u64 {
+    let p = position
+    let current = kind(resolver, p, big)
+    while p > 0 {
+        let previous = resolver.previous(p)
+        if kind(resolver, previous, big) != current { break }
+        p = previous
+    }
+    p
+}
+
+priv fn next_word_end<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, position: u64, len: u64, big: bool
+) -> u64 {
+    // e must advance even when the cursor is already on a word end.
+    let p = resolver.next(position)
+    while p < len && kind(resolver, p, big) == 0 {
+        p = resolver.next(p)
+    }
+    if p >= len { return p }
+    let current = kind(resolver, p, big)
+    loop {
+        let next = resolver.next(p)
+        if next >= len || kind(resolver, next, big) != current { return p }
+        p = next
+    }
+}
+
+priv fn next_word_start<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, position: u64, len: u64, big: bool
+) -> u64 {
+    let p = position
+    let current = kind(resolver, p, big)
+    // An empty line is a word boundary. Consume it only when starting there.
+    if p < len && word_empty_line(resolver, p) {
+        p = resolver.next(p)
+    } else {
+        while p < len && kind(resolver, p, big) == current {
+            p = resolver.next(p)
+            if current == 0 && (p == 0 || resolver.text.byte_at(p - 1) is .Some('\n')) { break }
+        }
+    }
+    while p < len && kind(resolver, p, big) == 0 {
+        if word_empty_line(resolver, p) { break }
+        p = resolver.next(p)
+    }
+    p
+}
+
+priv fn word_empty_line<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, p: u64) -> bool {
+    (p == 0 || resolver.text.byte_at(p - 1) is .Some('\n'))
+        && at_visible_line_end(resolver, p)
+}
+
+priv fn match_delimiter<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>) -> Option<u64> {
+    let p = resolver.cursor
+    let end = resolver.text.line_end(p)
+    while p < end && !(head(resolver, p) is .Some('(' | ')' | '[' | ']' | '{' | '}')) {
+        p = resolver.next(p)
+    }
+    let delimiter = head(resolver, p)?
+    let (partner, backward): (u32, bool) = match delimiter {
+        '(' => (')', false),
+        ')' => ('(', true),
+        '[' => (']', false),
+        ']' => ('[', true),
+        '{' => ('}', false),
+        '}' => ('{', true),
+        _ => return .None,
+    }
+    let depth: u64 = 1
+    while depth > 0 {
+        if backward {
+            if p == 0 { return .None }
+            p = resolver.previous(p)
+        } else {
+            p = resolver.next(p)
+            if p >= resolver.text.len_bytes() { return .None }
+        }
+        let c = head(resolver, p)?
+        if c == delimiter { depth += 1 }
+        if c == partner { depth -= 1 }
+    }
+    .Some(p)
+}
+
+priv fn paragraph_target<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, count: u64, backward: bool
+) -> u64 {
+    let line = resolver.text.line_start(resolver.cursor)
+    for _ in 0..count {
+        let skip_empty = resolver.text.line_end(line) == line
+        loop {
+            if backward {
+                if line == 0 { return 0 }
+                line = resolver.text.line_start(line - 1)
+            } else {
+                let next = resolver.text.next_line(line)
+                if next <= line || next >= resolver.text.len_bytes() {
+                    return resolver.normal_cursor(resolver.text.len_bytes())
+                }
+                line = next
+            }
+            let empty = resolver.text.line_end(line) == line
+            if skip_empty && empty { continue }
+            skip_empty = false
+            if empty { break }
+        }
+    }
+    line
+}

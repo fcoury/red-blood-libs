@@ -1,0 +1,287 @@
+// Bidirectional cursors from ropey/src/iter.rs. Only Chars implements std.Iter.
+// Lines and Chunks lend their items. Finish using an item before moving the cursor.
+namespace rope
+
+// The current block and the start of its visible part, in slice-relative bytes.
+// At the end of the slice keep the final block for backward traversal.
+@derive(Copy)
+priv struct Location {
+    priv block: u64
+    priv start: u64
+}
+
+/// A cursor between scalars. The current chunk is cached so walking within
+/// it needs neither a tree lookup nor repeated slicing.
+pub struct Chars {
+    priv text: Slice
+    priv location: Location
+    priv chunk: view str
+    priv offset: u64
+    priv backward: bool
+}
+
+/// A cursor between lines. The line index distinguishes the final empty
+/// line from the end position, even though they share a byte offset.
+pub struct Lines {
+    priv text: Slice
+    priv location: Location
+    priv offset: u64
+    priv line: u64
+    priv backward: bool
+}
+
+/// A cursor between borrowed chunks, clipped to the bounds of the slice.
+/// Chunk boundaries may change after edits. They never split a scalar or
+/// a CRLF pair within the slice.
+pub struct Chunks {
+    priv text: Slice
+    priv location: Location
+    priv at_end: bool
+    priv backward: bool
+}
+
+/// Walk forward from the first scalar.
+pub fn Rope.chars(text: view Rope) -> Chars from { text } {
+    whole(text).chars()
+}
+
+/// Start before scalar index. At len_chars() only prev can yield a scalar.
+pub fn Rope.chars_at(text: view Rope, index: u64) -> Chars from { text } {
+    whole(text).chars_at(index)
+}
+
+/// Walk forward from the first line, including the final empty line if present.
+pub fn Rope.lines(text: view Rope) -> Lines from { text } {
+    whole(text).lines()
+}
+
+/// Start before line. At len_lines() only prev can yield a line.
+pub fn Rope.lines_at(text: view Rope, line: u64) -> Lines from { text } {
+    whole(text).lines_at(line)
+}
+
+/// Walk forward over the UTF-8 chunks in text order.
+pub fn Rope.chunks(text: view Rope) -> Chunks from { text } {
+    whole(text).chunks()
+}
+
+/// Start before the chunk containing byte, even inside a scalar.
+/// At len_bytes() start after the last chunk.
+pub fn Rope.chunks_at_byte(text: view Rope, byte: u64) -> Chunks from { text } {
+    whole(text).chunks_at_byte(byte)
+}
+
+/// Walk forward from the first scalar.
+pub fn Slice.chars(move text: Slice) -> Chars from { text } {
+    text.chars_at(0)
+}
+
+/// Start before scalar index. At len_chars() only prev can yield a scalar.
+pub fn Slice.chars_at(move text: Slice, index: u64) -> Chars from { text } {
+    assert index <= text.len_chars()
+    let byte = if index == 0 { 0 } else { text.char_to_byte(index) }
+    let location = locate(text, byte)
+    Chars {
+        text, location, backward: false,
+        chunk: visible(move text, location), offset: byte - location.start
+    }
+}
+
+/// Walk forward from the first line, including the final empty line if present.
+pub fn Slice.lines(move text: Slice) -> Lines from { text } {
+    text.lines_at(0)
+}
+
+/// Start before line. At len_lines() only prev can yield a line.
+pub fn Slice.lines_at(move text: Slice, line: u64) -> Lines from { text } {
+    assert line <= text.len_lines()
+    let byte = if line == 0 { 0 } else { text.line_to_byte(line) }
+    let location = locate(text, byte)
+    Lines {
+        text, location, backward: false,
+        line, offset: byte - location.start
+    }
+}
+
+/// Walk forward over the UTF-8 chunks in text order.
+pub fn Slice.chunks(move text: Slice) -> Chunks from { text } {
+    text.chunks_at_byte(0)
+}
+
+/// Start before the chunk containing byte, even inside a scalar.
+/// At len_bytes() start after the last chunk.
+pub fn Slice.chunks_at_byte(move text: Slice, byte: u64) -> Chunks from { text } {
+    assert byte <= text.len_bytes()
+    let location = locate(text, byte)
+    Chunks {
+        text, location, backward: false,
+        at_end: byte == text.len_bytes()
+    }
+}
+
+impl std.Iter<std.text.Char> for Chars {
+    /// Advance in the current direction, or return None without moving at the end.
+    fn next(mut cursor: Chars) -> Option<std.text.Char> {
+        if cursor.backward { return chars_back(mut cursor) }
+        chars_forward(mut cursor)
+    }
+}
+
+/// Step against the current direction and return the scalar crossed.
+/// Return None without moving if there is no such scalar.
+pub fn Chars.prev(mut cursor: Chars) -> Option<std.text.Char> {
+    if !cursor.backward { return chars_back(mut cursor) }
+    chars_forward(mut cursor)
+}
+
+/// Swap next and prev without changing the cursor position.
+pub fn Chars.reverse(mut cursor: Chars) {
+    cursor.backward = !cursor.backward
+}
+
+/// Return this cursor with its direction reversed, at the same position.
+pub fn Chars.reversed(move cursor: Chars) -> Chars from { cursor } {
+    cursor.reverse()
+    move cursor
+}
+
+/// Advance in the current direction and borrow the line crossed.
+/// Return None without moving at the end.
+pub fn Lines.next(mut cursor: Lines) -> Option<Slice> from { cursor } {
+    if cursor.backward { return lines_back(mut cursor) }
+    lines_forward(mut cursor)
+}
+
+/// Step against the current direction and return the line crossed.
+/// Return None without moving if there is no such line.
+pub fn Lines.prev(mut cursor: Lines) -> Option<Slice> from { cursor } {
+    if !cursor.backward { return lines_back(mut cursor) }
+    lines_forward(mut cursor)
+}
+
+/// Swap next and prev without changing the cursor position.
+pub fn Lines.reverse(mut cursor: Lines) {
+    cursor.backward = !cursor.backward
+}
+
+/// Return this cursor with its direction reversed, at the same position.
+pub fn Lines.reversed(move cursor: Lines) -> Lines from { cursor } {
+    cursor.reverse()
+    move cursor
+}
+
+/// Advance in the current direction and borrow the chunk crossed.
+/// Return None without moving at the end.
+pub fn Chunks.next(mut cursor: Chunks) -> Option<view str> from { cursor } {
+    if cursor.backward { return chunks_back(mut cursor) }
+    chunks_forward(mut cursor)
+}
+
+/// Step against the current direction and return the chunk crossed.
+/// Return None without moving if there is no such chunk.
+pub fn Chunks.prev(mut cursor: Chunks) -> Option<view str> from { cursor } {
+    if !cursor.backward { return chunks_back(mut cursor) }
+    chunks_forward(mut cursor)
+}
+
+/// Swap next and prev without changing the cursor position.
+pub fn Chunks.reverse(mut cursor: Chunks) {
+    cursor.backward = !cursor.backward
+}
+
+/// Return this cursor with its direction reversed, at the same position.
+pub fn Chunks.reversed(move cursor: Chunks) -> Chunks from { cursor } {
+    cursor.reverse()
+    move cursor
+}
+
+@inline
+priv fn chars_forward(mut cursor: Chars) -> Option<std.text.Char> {
+    if cursor.offset == cursor.chunk.len() {
+        let end = cursor.location.start + cursor.offset
+        if end == cursor.text.len_bytes() { return .None }
+        cursor.location = following(cursor.text, cursor.location, end)
+        cursor.chunk = visible(move cursor.text, cursor.location)
+        cursor.offset = 0
+    }
+    let first = cursor.chunk.byte(cursor.offset)
+    if first < 128 {
+        cursor.offset += 1
+        return .Some(std.text.Char(first.to_u32()))
+    }
+    let decoded = cursor.chunk.decode_char(cursor.offset)
+    cursor.offset += decoded.len
+    .Some(decoded.c)
+}
+
+priv fn chars_back(mut cursor: Chars) -> Option<std.text.Char> {
+    if cursor.offset == 0 {
+        if cursor.location.start == 0 { return .None }
+        cursor.location = preceding(cursor.text, cursor.location)
+        cursor.chunk = visible(move cursor.text, cursor.location)
+        cursor.offset = cursor.chunk.len()
+    }
+    cursor.offset = cursor.chunk.floor_char_boundary(cursor.offset - 1)
+    .Some(cursor.chunk.decode_char(cursor.offset).c)
+}
+
+priv fn chunks_forward(mut cursor: Chunks) -> Option<view str> from { cursor } {
+    if cursor.at_end { return .None }
+    let location = cursor.location
+    let end = location.start + visible(move cursor.text, location).len()
+    if end == cursor.text.len_bytes() {
+        cursor.at_end = true
+    } else {
+        cursor.location = following(cursor.text, location, end)
+    }
+    .Some(visible(move cursor.text, location))
+}
+
+priv fn chunks_back(mut cursor: Chunks) -> Option<view str> from { cursor } {
+    if cursor.text.len_bytes() == 0 { return .None }
+    if cursor.at_end {
+        cursor.at_end = false
+    } else {
+        if cursor.location.start == 0 { return .None }
+        cursor.location = preceding(cursor.text, cursor.location)
+    }
+    .Some(visible(move cursor.text, cursor.location))
+}
+
+// Scan only the visible text so the last partial terminator counts normally.
+priv fn lines_forward(mut cursor: Lines) -> Option<Slice> from { cursor } {
+    if cursor.line == cursor.text.len_lines() { return .None }
+    let location = cursor.location
+    let start = location.start + cursor.offset
+    let offset = cursor.offset + if location.start == 0 { cursor.text.offset } else { 0 }
+    let counts = ZERO
+    loop {
+        let chunk = visible(move cursor.text, cursor.location)
+        let tail: view str = chunk[cursor.offset..]
+        let part = scan(tail, tail.len(), 1)
+        counts = plus(counts, part)
+        cursor.offset += part.bytes
+        let end = cursor.location.start + cursor.offset
+        if end == cursor.text.len_bytes() { break }
+        if cursor.offset == chunk.len() {
+            cursor.location = following(cursor.text, cursor.location, end)
+            cursor.offset = 0
+        }
+        if part.breaks > 0 { break }
+    }
+    cursor.line += 1
+    .Some(Slice {
+        rope: cursor.text.rope, first_block: location.block, offset,
+        start_byte: cursor.text.start_byte + start, counts
+    })
+}
+
+priv fn lines_back(mut cursor: Lines) -> Option<Slice> from { cursor } {
+    if cursor.line == 0 { return .None }
+    cursor.line -= 1
+    let end = cursor.location.start + cursor.offset
+    let start = cursor.text.line_to_byte(cursor.line)
+    cursor.location = locate(cursor.text, start)
+    cursor.offset = start - cursor.location.start
+    .Some(cursor.text.byte_slice(start, end))
+}

@@ -1,0 +1,48 @@
+// Contending moves and reused .trashinfo names in freedesktop.rs.
+namespace trash
+
+test "two deletions with the same leaf reserve different names and restore the right contents" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test,
+        std.sys.Clock.Fixed, Unix, std.tasks.PoolTasks
+    } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        let context = Context.Freedesktop(folders.clone())
+        std.sys.Fs.create_dir(temp.join("left")?)?
+        std.sys.Fs.create_dir(temp.join("right")?)?
+        let left = [test_file(temp, "left/a", "one")?]
+        let right = [test_file(temp, "right/a", "two")?]
+        let _ = all { delete_all(context, left)?, delete_all(context, right)? }
+        let items = list(folders)?
+        assert items.len() == 2
+        assert items[0].id != items[1].id
+        assert std.sys.Fs.exists(temp.join("data/Trash/files/a")?)?
+        assert std.sys.Fs.exists(temp.join("data/Trash/files/a.2")?)?
+        restore_all(items)?
+        assert std.sys.Fs.read_text(temp.join("left/a")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("right/a")?)? == "two"
+    }
+}
+
+test "an old listing cannot restore a new payload after the same name is reused" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        let context = Context.Freedesktop(folders.clone())
+        delete_all(context, [test_file(temp, "file", "one")?])?
+        let stale = list(folders)?
+        restore_all(stale)?
+        std.sys.Fs.create_dir(temp.join("other")?)?
+        delete_all(context, [test_file(temp, "other/file", "two")?])?
+        let current = list(folders)?
+        assert current.len() == 1 && stale.len() == 1
+        assert current[0].id == stale[0].id
+        assert (try restore_all(stale)) is .Err(.FileSystem { .. })
+        restore_all(current)?
+        assert std.sys.Fs.read_text(temp.join("file")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("other/file")?)? == "two"
+    }
+}

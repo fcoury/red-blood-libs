@@ -1,0 +1,27 @@
+// Source ranges and replacement text from pulldown-cmark/strings.rs.
+namespace cmark
+
+/// Half-open UTF-8 byte range in the original Markdown.
+@derive(Copy, Eq, Show)
+pub struct Span {
+    /// First included byte.
+    pub start: u64
+    /// First excluded byte.
+    pub end: u64
+}
+
+/// A source slice or text synthesized by the parser. Source offsets are absolute.
+pub enum Text {
+    /// Unchanged bytes in the input.
+    Source(Span)
+    /// A decoded entity, normalized span or other replacement.
+    Owned(str)
+}
+
+/// Borrow the rendered string. Supply the same source used to create the parser.
+pub fn Text.as_str(text: Text, source: str) -> view str from { text, source } {
+    match text {
+        .Source(span) => source[span.start..span.end],
+        .Owned(value) => value,
+    }
+}

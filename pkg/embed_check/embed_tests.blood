@@ -1,0 +1,91 @@
+// Linked include_dir! cases from red/src/assets.rs, including non-text assets.
+namespace embed_check
+
+test "find compares the whole path, including the first and last entries" {
+    provide { embed.Data } {
+        let index = embed.Index.open()?
+        for file in index.list("") {
+            check_lookup(index, file.path())?
+        }
+        assert index.find("").is_none()
+        assert index.find("files").is_none()
+        assert index.find("files/empt").is_none()
+        assert index.find("files/empty\0").is_none()
+        assert index.find("other/copy/").is_none()
+    }
+}
+
+test "list respects folder boundaries and returns descendants in byte order" {
+    provide { embed.Data } {
+        let index = embed.Index.open()?
+        let files = index.list("files")
+        assert files.len() == 5
+        assert files[0].path() == "files/empty"
+        assert files[1].path() == "files/nested-more/binary"
+        assert files[2].path() == "files/nested/item"
+        assert files[3].path() == "files/zeros"
+        assert files[4].path() == "files/世界.txt"
+        assert index.list("files/nested").len() == 1
+        assert index.list("files/nested/")[0].path() == "files/nested/item"
+        assert index.list("files/empty").is_empty()
+        assert index.list("missing").is_empty()
+        assert index.list("").len() == 6
+    }
+}
+
+test "UTF-8 text keeps embedded zero bytes and empty files" {
+    provide { embed.Data } {
+        let index = embed.Index.open()?
+        let cache = index.cache()
+        let empty = index.find("files/empty").get()?
+        assert cache.read(empty).text()? == ""
+        assert cache.read(empty).bytes().is_empty()
+        let zeros = index.find("files/zeros").get()?
+        assert cache.read(zeros).text()? == "A\0B\0C\n"
+        let unicode = index.find("files/世界.txt").get()?
+        assert cache.read(unicode).text()? == "olá, 世界!\n"
+    }
+}
+
+test "invalid UTF-8 reports the path and offset and keeps the original bytes" {
+    provide { embed.Data } {
+        let index = embed.Index.open()?
+        let cache = index.cache()
+        let file = index.find("files/nested-more/binary").get()?
+        for _ in 0..2 {
+            let data = cache.read(file)
+            assert data.bytes().eq(b"ab\xffc")
+            let .Err(error) = try data.text() else {
+                assert false
+                return
+            }
+            assert error.path == file.path()
+            assert error.at == 2
+        }
+    }
+}
+
+test "repeat lookup and reading cached text and bytes allocate nothing" {
+    provide { embed.Data } {
+        let index = embed.Index.open()?
+        let cache = index.cache()
+        let file = index.find("files/nested/item").get()?
+        let first_size = cache.read(file).bytes().len()
+        assert cached_size(index, mut cache)? == first_size
+    }
+}
+
+priv fn check_lookup(index: embed.Index, path: str) fails { NotFound } {
+    assert index.find(path).get()?.path() == path
+}
+
+@budget(max_heap_allocs: 0)
+priv fn cached_size(
+    index: embed.Index,
+    mut cache: embed.Cache
+) -> u64 needs { embed.Data } fails { NotFound, embed.InvalidUtf8 } {
+    let file = index.find("files/nested/item").get()?
+    let data = cache.read(file)
+    assert data.text()?.len() == data.bytes().len()
+    data.bytes().len()
+}

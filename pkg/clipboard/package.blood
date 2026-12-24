@@ -1,0 +1,14 @@
+// Native text clipboard for red/src/clipboard.rs.
+Package {
+    name: "clipboard"
+    caps: [.Env, .Fs, .Process]
+    test_caps: [.Clock]
+    ffi: Ffi {
+        symbols: ["red_pasteboard_*"]
+        macos: Link {
+            c_sources: ["pasteboard.m", "pasteboard_tests.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "Foundation"]
+        }
+    }
+}

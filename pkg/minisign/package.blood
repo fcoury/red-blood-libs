@@ -1,0 +1,13 @@
+Package {
+    name: "minisign"
+    caps: []
+    test_caps: [.Fs, .Stdio]
+    ffi: Ffi {
+        symbols: ["crypto_blake2b", "crypto_ed25519_check"]
+        common: Link {
+            c_sources: ["vendor/monocypher.c", "vendor/monocypher-ed25519.c"]
+            include_dirs: ["vendor"]
+            c_flags: ["-O2"]
+        }
+    }
+}

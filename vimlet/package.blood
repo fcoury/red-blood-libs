@@ -1,0 +1,7 @@
+Package {
+    name: "vimlet"
+    deps: [
+        Dep { name: "todo" }
+        Dep { name: "unicode" }
+    ]
+}

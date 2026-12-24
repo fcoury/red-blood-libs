@@ -1,0 +1,62 @@
+// Optimal line breaks from third_party/textwrap/optimal_fit.rs.
+// With only first and later indents, the start position determines the target width.
+namespace wrap
+
+// Each position is a possible line end and the start of the next line.
+// Prefix widths include the spaces that disappear at a line break.
+@derive(Copy)
+priv struct BreakPoint {
+    priv width: f64
+    priv spaces: f64
+    priv target: f64
+    priv previous: u64 = 0
+    priv cost: f64 = std.f64.INFINITY
+}
+
+// Textwrap's default penalties for monospace text.
+priv const LINE_PENALTY: f64 = 1000.0
+priv const OVERFLOW_PENALTY: f64 = 2500.0
+priv const SHORT_LAST_LINE_FRACTION: f64 = 4.0
+priv const SHORT_LAST_LINE_PENALTY: f64 = 25.0
+
+/// Choose breaks that minimize the sum of squared gaps and line penalties.
+priv fn optimal_fit(words: [Word], widths: LineWidths) -> Vec<u64> {
+    let points: Vec<BreakPoint> = Vec.with_capacity(words.len() + 1)
+    points.push(BreakPoint {
+        width: 0.0, spaces: 0.0, target: widths.first.to_f64().max(1.0), cost: 0.0
+    })
+    let target = widths.later.to_f64().max(1.0)
+    let width = 0.0
+    for word in words {
+        let spaces = word.spaces.to_f64()
+        width += word.width.to_f64() + spaces
+        points.push(BreakPoint { width, spaces, target })
+    }
+
+    online_column_minima(mut points)
+    let ends: Vec<u64> = []
+    let end = words.len()
+    while end > 0 {
+        ends.push(end)
+        end = points[end].previous
+    }
+    ends.reverse()
+    move ends
+}
+
+// The supported splitters never insert a hyphen, so the penalty width
+// is always zero. A hyphen already in the input counts in the word width.
+priv fn line_cost(points: [BreakPoint], start: u64, end: u64) -> f64 {
+    let target = points[start].target
+    let width = points[end].width - points[start].width - points[end].spaces
+    let cost = points[start].cost + LINE_PENALTY
+    if width > target {
+        cost += (width - target) * OVERFLOW_PENALTY
+    } else if end < points.len() - 1 {
+        let gap = target - width
+        cost += gap * gap
+    } else if start + 1 == end && width < target / SHORT_LAST_LINE_FRACTION {
+        cost += SHORT_LAST_LINE_PENALTY
+    }
+    cost
+}

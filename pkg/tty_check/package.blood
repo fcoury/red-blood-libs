@@ -1,0 +1,6 @@
+// Compares `tty` with red's modified crossterm, from recorded bytes and in a real terminal (tools/check-tty).
+Package {
+    name: "tty_check"
+    deps: [Dep { name: "tty", caps: [.Clock, .Process] }]
+    ffi: Ffi {}
+}

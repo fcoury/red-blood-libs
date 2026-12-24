@@ -1,0 +1,191 @@
+// ANSI commands used by red, from vendor/crossterm/src/{terminal,event,cursor,style}.rs.
+// Append to the caller's byte buffer. The caller owns all writes and flushes.
+namespace tty
+
+/// The two erase operations red queues.
+@derive(Copy, Eq, Show)
+pub enum ClearType {
+    All
+    UntilNewLine
+}
+
+/// DECSCUSR cursor shapes, in crossterm's order.
+@derive(Copy, Eq, Show)
+pub enum CursorStyle {
+    DefaultUserShape
+    BlinkingBlock
+    SteadyBlock
+    BlinkingUnderScore
+    SteadyUnderScore
+    BlinkingBar
+    SteadyBar
+}
+
+/// Red resolves colors to RGB before queuing them.
+@derive(Copy, Eq, Show)
+pub enum Color {
+    Reset
+    Rgb { r: u8, g: u8, b: u8 }
+}
+
+/// SGR attributes red sets or cancels independently.
+@derive(Copy, Eq, Show)
+pub enum Attribute {
+    Reset
+    Bold
+    NormalIntensity
+    Italic
+    NoItalic
+    Underlined
+    NoUnderline
+}
+
+/// Switch to the alternate screen.
+pub fn enter_alternate_screen(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1049h")
+}
+
+/// Switch back to the main screen.
+pub fn leave_alternate_screen(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1049l")
+}
+
+/// Ask the terminal to delimit pasted text.
+pub fn enable_bracketed_paste(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?2004h")
+}
+
+/// Stop delimiting pasted text.
+pub fn disable_bracketed_paste(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?2004l")
+}
+
+/// Request focus events.
+pub fn enable_focus_change(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1004h")
+}
+
+/// Stop reporting focus changes.
+pub fn disable_focus_change(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1004l")
+}
+
+/// Request normal, drag and motion tracking, then rxvt and SGR encoding.
+pub fn enable_mouse_capture(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h")
+}
+
+/// Disable mouse modes in reverse order.
+pub fn disable_mouse_capture(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1002l\x1b[?1000l")
+}
+
+/// Disable automatic line wrapping.
+pub fn disable_line_wrap(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?7l")
+}
+
+/// Enable automatic line wrapping.
+pub fn enable_line_wrap(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?7h")
+}
+
+/// Hold screen updates until the frame is complete.
+pub fn begin_synchronized_update(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?2026h")
+}
+
+/// Resume screen updates.
+pub fn end_synchronized_update(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?2026l")
+}
+
+/// Hide the cursor.
+pub fn hide_cursor(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?25l")
+}
+
+/// Show the cursor.
+pub fn show_cursor(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[?25h")
+}
+
+/// Reset colors and other SGR attributes.
+pub fn reset_color(mut out: std.bytes.Bytes) {
+    out.push_str("\x1b[0m")
+}
+
+/// Erase the display or the rest of the current line.
+pub fn clear(mut out: std.bytes.Bytes, kind: ClearType) {
+    out.push_str(match kind { .All => "\x1b[2J", .UntilNewLine => "\x1b[K" })
+}
+
+/// Move to a zero-based (column, row). Use wrapping_add(1) in u16, row first.
+pub fn move_to(mut out: std.bytes.Bytes, column: u16, row: u16) {
+    out.push_str("\x1b[")
+    out.push_u64(row.wrapping_add(1).to_u64())
+    out.push_byte(';')
+    out.push_u64(column.wrapping_add(1).to_u64())
+    out.push_byte('H')
+}
+
+/// Set the cursor shape and blinking style.
+pub fn set_cursor_style(mut out: std.bytes.Bytes, style: CursorStyle) {
+    out.push_str(match style {
+        .DefaultUserShape => "\x1b[0 q",
+        .BlinkingBlock => "\x1b[1 q",
+        .SteadyBlock => "\x1b[2 q",
+        .BlinkingUnderScore => "\x1b[3 q",
+        .SteadyUnderScore => "\x1b[4 q",
+        .BlinkingBar => "\x1b[5 q",
+        .SteadyBar => "\x1b[6 q",
+    })
+}
+
+/// The caller supplies crossterm's cached, nonempty NO_COLOR test.
+/// When disabled, the color parameter is empty and the enclosing CSI m still prints.
+pub fn set_foreground_color(mut out: std.bytes.Bytes, color: Color, ansi_color_disabled: bool) {
+    set_color(mut out, color, ansi_color_disabled, "38;2;", "39")
+}
+
+/// Use the same NO_COLOR setting as set_foreground_color.
+pub fn set_background_color(mut out: std.bytes.Bytes, color: Color, ansi_color_disabled: bool) {
+    set_color(mut out, color, ansi_color_disabled, "48;2;", "49")
+}
+
+/// Set one attribute independently of NO_COLOR.
+pub fn set_attribute(mut out: std.bytes.Bytes, attribute: Attribute) {
+    out.push_str(match attribute {
+        .Reset => "\x1b[0m",
+        .Bold => "\x1b[1m",
+        .NormalIntensity => "\x1b[22m",
+        .Italic => "\x1b[3m",
+        .NoItalic => "\x1b[23m",
+        .Underlined => "\x1b[4m",
+        .NoUnderline => "\x1b[24m",
+    })
+}
+
+priv fn set_color(
+    mut out: std.bytes.Bytes,
+    color: Color,
+    ansi_color_disabled: bool,
+    rgb_prefix: str,
+    reset: str
+) {
+    out.push_str("\x1b[")
+    if !ansi_color_disabled {
+        match color {
+            .Reset => out.push_str(reset),
+            .Rgb { r, g, b } => {
+                out.push_str(rgb_prefix)
+                out.push_u64(r.to_u64())
+                out.push_byte(';')
+                out.push_u64(g.to_u64())
+                out.push_byte(';')
+                out.push_u64(b.to_u64())
+            },
+        }
+    }
+    out.push_byte('m')
+}

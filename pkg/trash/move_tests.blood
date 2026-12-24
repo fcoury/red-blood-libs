@@ -1,0 +1,226 @@
+// FreeDesktop moves from freedesktop.rs on systems without exclusive rename.
+namespace trash
+
+// Owner read and search only (0500).
+priv const READ_ONLY_DIRECTORY: u32 = 320
+
+// Exercise the same fallback on hosts whose native exclusive rename succeeds.
+priv extern service Fallback {
+    fn move_no_replace(
+        source: std.ffi.CStr,
+        destination: std.ffi.CStr
+    ) -> i32 fails { std.os.Errno } = "red_trash_move_fallback"
+}
+
+priv fn fallback_move(
+    source: str,
+    destination: str
+) needs { Fallback } fails { std.os.Errno } {
+    provide { std.mem.Arena } {
+        try {
+            let from = std.ffi.CStr.from_str(source)?
+            let to = std.ffi.CStr.from_str(destination)?
+            let _ = Fallback.move_no_replace(from, to)?
+        } catch {
+            std.Malformed { .. } => fail std.os.Errno { code: std.os.EINVAL }
+            _ => ?
+        }
+    }
+}
+
+test "fallback moves a file without copying it" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let source = temp.join("source")?
+        let destination = temp.join("destination")?
+        std.sys.write_text(source, "notes")?
+        let before = std.sys.Fs.lstat(source)?
+
+        fallback_move(source, destination)?
+        assert !std.sys.Fs.exists(source)?
+        assert std.sys.Fs.lstat(destination)?.file_id() == before.file_id()
+        assert std.sys.Fs.read_text(destination)? == "notes"
+    }
+}
+
+test "fallback moves a populated directory" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let source = temp.join("tree")?
+        // A shared prefix alone does not make the destination a descendant.
+        let destination = temp.join("tree-backup/moved")?
+        std.sys.Fs.create_dir(temp.join("tree-backup")?)?
+        std.sys.Fs.create_dir(source)?
+        std.sys.write_text(temp.join("tree/leaf")?, "inside")?
+        let before = std.sys.Fs.lstat(source)?
+
+        fallback_move(source, destination)?
+        assert !std.sys.Fs.exists(source)?
+        assert std.sys.Fs.lstat(destination)?.file_id() == before.file_id()
+        assert std.sys.Fs.read_text(temp.join("tree-backup/moved/leaf")?)? == "inside"
+    }
+}
+
+test "fallback links the symlink itself whether its target exists or not" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let target = temp.join("target")?
+        std.sys.Fs.create_dir(target)?
+        let before = std.sys.Fs.lstat(target)?
+        for name in ["target", "missing"] {
+            let source = temp.join("link-$name")?
+            let destination = temp.join("moved-$name")?
+            std.sys.Fs.symlink(name, source)?
+            let link = std.sys.Fs.lstat(source)?
+
+            fallback_move(source, destination)?
+            assert !std.sys.Fs.exists(source)?
+            assert std.sys.Fs.lstat(destination)?.file_id() == link.file_id()
+            assert std.sys.Fs.read_link(destination)? == name
+        }
+        assert std.sys.Fs.lstat(target)? == before
+        assert !std.sys.Fs.exists(temp.join("missing")?)?
+    }
+}
+
+test "fallback refuses existing files, empty directories and dangling links" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let file = temp.join("file")?
+        let tree = temp.join("tree")?
+        let leaf = temp.join("tree/leaf")?
+        std.sys.write_text(file, "original")?
+        std.sys.Fs.create_dir(tree)?
+        std.sys.write_text(leaf, "inside")?
+
+        let occupied = temp.join("occupied")?
+        let empty = temp.join("empty")?
+        let link = temp.join("link")?
+        std.sys.write_text(occupied, "keep")?
+        std.sys.Fs.create_dir(empty)?
+        std.sys.Fs.symlink("absent", link)?
+
+        for source in [file.clone(), tree.clone()] {
+            for destination in [occupied.clone(), empty.clone(), link.clone()] {
+                let original = std.sys.Fs.lstat(source)?
+                let existing = std.sys.Fs.lstat(destination)?
+                let result = try fallback_move(source, destination)
+                assert result is .Err(error) && error.code == std.os.EEXIST
+                assert std.sys.Fs.lstat(source)? == original
+                assert std.sys.Fs.lstat(destination)? == existing
+                assert std.sys.Fs.read_text(file)? == "original"
+                assert std.sys.Fs.read_text(leaf)? == "inside"
+                assert std.sys.Fs.read_text(occupied)? == "keep"
+                assert std.sys.Fs.list(empty)?.is_empty()
+                assert std.sys.Fs.read_link(link)? == "absent"
+                assert !std.sys.Fs.exists(temp.join("absent")?)?
+            }
+        }
+    }
+}
+
+test "fallback leaves no destination for a missing source" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let source = temp.join("missing")?
+        let destination = temp.join("destination")?
+
+        let result = try fallback_move(source, destination)
+        assert result is .Err(error) && error.code == std.os.ENOENT
+        assert !std.sys.Fs.exists(source)?
+        assert !std.sys.Fs.exists(destination)?
+    }
+}
+
+test "fallback rolls back both kinds of reservation when the source parent is read-only" {
+    provide { std.sys.Host, std.os.Libc, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let parent = temp.join("protected")?
+        let file = temp.join("protected/file")?
+        let tree = temp.join("protected/tree")?
+        let leaf = temp.join("protected/tree/leaf")?
+        std.sys.Fs.create_dir(parent)?
+        std.sys.write_text(file, "original")?
+        std.sys.Fs.create_dir(tree)?
+        std.sys.write_text(leaf, "inside")?
+
+        let fd = std.sys.Fs.open(parent, .Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let mode = std.sys.Fs.stat_fd(fd)?.mode.to_u32()
+        std.os.fchmod(fd.borrow().raw_fd(), READ_ONLY_DIRECTORY)?
+        defer { let _ = try std.os.fchmod(fd.borrow().raw_fd(), mode) }
+
+        let destination = temp.join("destination")?
+        for source in [file.clone(), tree] {
+            let before = std.sys.Fs.lstat(source)?
+            let result = try fallback_move(source, destination)
+            assert result is .Err(error) && error.code == std.os.EACCES
+            let after = std.sys.Fs.lstat(source)?
+            if source == file {
+                // Creating and removing a hard link updates the inode's change time.
+                assert after == std.sys.Stat { changed: after.changed, ..before }
+            } else {
+                assert after == before
+            }
+            assert std.sys.Fs.read_text(file)? == "original"
+            assert std.sys.Fs.read_text(leaf)? == "inside"
+            assert !std.sys.Fs.exists(destination)?
+        }
+    }
+}
+
+test "moving a directory into itself still fails with EINVAL" {
+    provide { std.sys.Host, Unix, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let source = temp.join("tree")?
+        let destination = temp.join("tree/moved")?
+        let leaf = temp.join("tree/leaf")?
+        std.sys.Fs.create_dir(source)?
+        std.sys.write_text(leaf, "inside")?
+        let before = std.sys.Fs.lstat(source)?
+
+        let fallback = try fallback_move(source, destination)
+        assert fallback is .Err(error) && error.code == std.os.EINVAL
+        assert std.sys.Fs.lstat(source)? == before
+        assert std.sys.Fs.read_text(leaf)? == "inside"
+        assert !std.sys.Fs.exists(destination)?
+
+        let result = try move_no_replace(
+            std.path.OsPath.from_str(source),
+            std.path.OsPath.from_str(destination)
+        )
+        assert result is .Err(error) && error.code == std.os.EINVAL
+        assert std.sys.Fs.lstat(source)? == before
+        assert std.sys.Fs.read_text(leaf)? == "inside"
+        assert !std.sys.Fs.exists(destination)?
+    }
+}
+
+test "fallback detects a descendant through a symlinked parent" {
+    provide { std.sys.Host, Fallback } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let source = temp.join("tree")?
+        let child = temp.join("tree/child")?
+        let alias = temp.join("alias")?
+        let destination = temp.join("alias/moved")?
+        std.sys.Fs.make_dir_all(child)?
+        std.sys.Fs.symlink(child, alias)?
+        let before = std.sys.Fs.lstat(source)?
+        let parent = std.sys.Fs.lstat(child)?
+
+        let result = try fallback_move(source, destination)
+        assert result is .Err(error) && error.code == std.os.EINVAL
+        assert std.sys.Fs.lstat(source)? == before
+        assert std.sys.Fs.lstat(child)? == parent
+        assert std.sys.Fs.read_link(alias)? == child
+        assert !std.sys.Fs.exists(destination)?
+    }
+}

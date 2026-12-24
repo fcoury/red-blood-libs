@@ -1,0 +1,52 @@
+// Container prefixes shared by both passes, from pulldown-cmark/parse.rs.
+namespace cmark
+
+// Even a lookahead can clear LAST_LINE_EMPTY on the unvisited spine.
+priv fn scan_containers(
+    mut tree: Tree,
+    bytes: [u8],
+    mut line: LineStart,
+    update_flags: bool
+) -> u64 {
+    for depth in 0..tree.spine.len() {
+        let node = tree.spine[depth]
+        let save = line
+        match tree.nodes[node].item.body {
+            .List(flags, marker, first) if update_flags => {
+                let blank = is_at_eol(line, bytes)
+                // After a blank line only indentation-based children remain.
+                // Repeated blanks can therefore skip the entire nested list.
+                if blank && flags.last_line_empty && line.spaces_remaining == 0 {
+                    return tree.spine.len()
+                }
+                let updated = ListFlags { last_line_empty: blank, ..flags }
+                tree.nodes[node].item.body = .List(updated, marker, first)
+                continue
+            }
+            .BlockQuote(_) => {
+                scan_space(mut line, bytes, CODE_INDENT - 1)
+                if scan_blockquote_marker(mut line, bytes) { continue }
+            }
+            .ListItem(indent) => {
+                if scan_space(mut line, bytes, indent) || is_at_eol(line, bytes) { continue }
+            }
+            _ => continue,
+        }
+        line = save
+        for i in depth + 1..tree.spine.len() {
+            let child = tree.spine[i]
+            if tree.nodes[child].item.body is .List(flags, marker, first) {
+                let updated = ListFlags { last_line_empty: false, ..flags }
+                tree.nodes[child].item.body = .List(updated, marker, first)
+            }
+        }
+        return depth
+    }
+    tree.spine.len()
+}
+
+priv fn skip_container_prefixes(mut tree: Tree, bytes: [u8]) -> u64 {
+    let line = LineStart.default()
+    scan_containers(mut tree, bytes, mut line, false)
+    line.ix
+}

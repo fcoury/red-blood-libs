@@ -1,0 +1,152 @@
+// Parser and highlighting timings from tools/recorder/crates/src/syntax.rs.
+// A test wires the native runtime and reads the same files as show_speed.
+// Blood's standalone bench entries cannot request these services.
+// `blood test` runs everything once, for the counts. BENCH=1 takes ten samples.
+namespace langpack
+
+priv struct BenchText {
+    priv source: str
+    priv chunked: bool
+}
+
+impl TextSource for BenchText {
+    fn input_length(text: view BenchText) -> u64 { text.source.len() }
+
+    fn input_chunk(text: view BenchText, byte: u64) -> (view str, u64) {
+        if !text.chunked { return (text.source, 0) }
+        // Move each nominal boundary back to the start of its scalar.
+        let base = byte / 1000 * 1000
+        let end = text.source.floor_char_boundary(std.num.min(base + 1000, text.source.len()))
+        if byte >= end {
+            let next = text.source.floor_char_boundary(std.num.min(base + 2000, text.source.len()))
+            return (text.source[end..next], end)
+        }
+        let start = text.source.floor_char_boundary(base)
+        (text.source[start..end], start)
+    }
+}
+
+test "benchmark Rust highlighting" {
+    provide { std.sys.Host, Runtime } {
+        let dir = std.r#test.TempDir.new_in(std.path.resolve("pkg/langpack")?, "bench")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("rust.so")?
+        let build = std.sys.command("clang")
+        build.args = [
+            "-shared", "-fPIC", "-O3", "-std=gnu11", "-o", path.clone(),
+            "third_party/grammars/rust/src/parser.c", "third_party/grammars/rust/src/scanner.c"
+        ]
+        build.timeout_ns = 20_000_000_000
+        let _ = std.sys.Process.run(build)?
+        let language = Language.load(path, "tree_sitter_rust")?
+        let sample = std.sys.Fs.read_text("pkg/langpack/fixtures/texts/sample.rs")?
+        assert sample.len() < 2000
+        let source = std.sys.Fs.read_text("third_party/grammars/rust/queries/highlights.scm")?
+        let query = Query.new(language, source)?
+        defer Query.close(move query)
+        // Same native patterns, with regex tests left as application metadata.
+        let baseline = Query.new(language, source.replace("#match?", "#measure?"))?
+        defer Query.close(move baseline)
+        for chunked in [false, true] {
+            let text = BenchText { source: sample.repeat(600), chunked }
+            measure_syntax(language, query, baseline, mut text)?
+        }
+    }
+}
+
+priv fn point_at(text: str, byte: u32) -> Point {
+    let point = Point { row: 0, column: 0 }
+    for i in 0..byte.to_u64() {
+        if text.byte(i) == '\n' {
+            point.row += 1
+            point.column = 0
+        } else {
+            point.column += 1
+        }
+    }
+    point
+}
+
+priv fn timing(label: str, chunked: bool) -> std.perf.Bencher needs { std.sys.Env } {
+    let input = if chunked { "chunks" } else { "whole" }
+    let config = std.perf.BenchConfig { samples: if std.sys.Env.var("BENCH").is_some() { 10 } else { 1 }, warmup_batches: 1, fixed_batch_iters: .Some(1) }
+    std.perf.Bencher.with_config("$input $label", config)
+}
+
+priv fn report(b: std.perf.Bencher) needs { std.sys.Stdio } {
+    let result = b.finish()
+    let line = "${result.name} ${result.stats.min_ns_per_iter.to_u64()} ns\n"
+    assert (try std.sys.Stdio.write_out(line)).is_ok()
+}
+
+priv fn measure_syntax(
+    language: Language,
+    query: view Query,
+    baseline: view Query,
+    mut text: BenchText
+) needs { Runtime, std.sys.Env, std.sys.Stdio } fails { ParseError, NotFound } {
+    let parser = Parser.new(language)
+    defer Parser.close(move parser)
+    let full = timing("parse", text.chunked)
+    while full.step() {
+        let tree = parser.parse(text, .None, .None)?
+        Tree.close(move tree)
+    }
+    report(full)
+
+    let tree = parser.parse(text, .None, .None)?
+    defer Tree.close(move tree)
+    let at = text.source.find_from("fn ", text.source.len() / 2)? + 3
+    let start = point_at(text.source, at.to_u32())
+    let edit = InputEdit {
+        start_byte: at.to_u32(), old_end_byte: at.to_u32(), new_end_byte: at.to_u32() + 1,
+        start_position: start, old_end_position: start,
+        new_end_position: Point { row: start.row, column: start.column + 1 }
+    }
+    let incremental = timing("edit", text.chunked)
+    while incremental.step() {
+        text.source = "${text.source[..at]}x${text.source[at..]}"
+        tree.edit(edit)
+        let next = parser.parse(text, .Some(tree), .None)?
+        Tree.close(move std.mem.replace(mut tree, move next))
+    }
+    report(incremental)
+
+    check_color(query, baseline, tree.root_node(), text)
+}
+
+priv fn check_color(
+    query: view Query,
+    baseline: view Query,
+    root: Node,
+    text: view BenchText
+) needs { Runtime, std.sys.Env, std.sys.Stdio } {
+    let middle = root.range().end_position.row / 2
+    let rows = QueryOptions { rows: .Some((middle, middle + 50)) }
+    assert measure_color("color all", query, root, text, QueryOptions {}) == 165600
+    assert measure_color("color 50 rows", query, root, text, rows) == 330
+    assert measure_color("all without regex", baseline, root, text, QueryOptions {}) >= 165600
+    assert measure_color("50 rows without regex", baseline, root, text, rows) >= 330
+}
+
+priv fn measure_color(
+    label: str,
+    query: view Query,
+    root: Node,
+    text: view BenchText,
+    options: QueryOptions
+) -> u64 needs { Runtime, std.sys.Env, std.sys.Stdio } {
+    let b = timing(label, text.chunked)
+    let count: u64 = 0
+    while b.step() {
+        let cursor = QueryCursor.new()
+        count = 0
+        let status = cursor.matches(query, root, text, options) { found =>
+            count += found.capture_count()
+            true
+        }
+        assert !status.cancelled && !status.exceeded
+    }
+    report(b)
+    count
+}

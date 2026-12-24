@@ -1,0 +1,100 @@
+/// Compares every TextSource function with the Rust, for a string and for a text in chunks.
+namespace vimlet
+
+@derive(std.Json)
+priv struct TextCase {
+    priv text: str
+    priv bytes: Map<str, str>
+    priv characters: Map<str, str>
+    priv scalars: Map<str, str>
+    priv lines: Map<str, str>
+}
+
+test "text functions answer as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<TextCase>("text.jsonl")?
+        for case in cases {
+            compare_text(mut differences, case.text, case)?
+            compare_text(mut differences, ChunkedText { text: case.text.clone() }, case)?
+        }
+        assert cases.len() == 16
+        assert first_differences(differences) == ""
+    }
+}
+
+@derive(std.Json)
+priv struct GraphemeCase {
+    priv text: str
+    priv next: str
+    priv previous: str
+}
+
+test "graphemes end where they do in Rust, in 3,000 random mixtures" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<GraphemeCase>("graphemes.jsonl")?
+        for case in cases {
+            compare_graphemes(mut differences, case.text, case)
+            compare_graphemes(mut differences, ChunkedText { text: case.text.clone() }, case)
+        }
+        assert cases.len() == 3000
+        assert first_differences(differences) == ""
+    }
+}
+
+test "a slice borrows inside a chunk and joins several" {
+    let chunked = ChunkedText { text: "aé世b" }
+    assert chunked.slice(1, 3).as_str() == "é"
+    assert chunked.slice(1, 6).as_str() == "é世"
+    assert chunked.slice(2 - 1, 1).as_str() == ""
+    let slice = "aé世b".slice(1, 6)
+    assert slice is .Borrowed(_)
+    assert slice.as_str() == "é世"
+}
+
+priv fn compare_graphemes<T: TextSource>(mut differences: Vec<str>, text: view T, case: GraphemeCase) {
+    let characters: Vec<u64> = []
+    let name = ""
+    for byte in 0..=case.text.len() {
+        if case.text.is_char_boundary(byte) { characters.push(byte) }
+    }
+    for c in case.text.chars() { name.push("${c.to_u64()} ") }
+    compare_answers(mut differences, "next in $name", characters, case.next) { p => "${text.next_grapheme(p)}" }
+    compare_answers(mut differences, "previous in $name", characters, case.previous) { p => "${text.prev_grapheme(p)}" }
+}
+
+priv fn compare_text<T: TextSource>(mut differences: Vec<str>, text: view T, case: TextCase) fails { std.NotFound } {
+    let len = case.text.len()
+    let bytes: Vec<u64> = []
+    let characters: Vec<u64> = []
+    let scalars: Vec<u64> = []
+    for byte in 0..=len {
+        bytes.push(byte)
+        if case.text.is_char_boundary(byte) {
+            scalars.push(characters.len())
+            characters.push(byte)
+        }
+    }
+    let lines: Vec<u64> = []
+    for line in 0..case.lines.get("line_offset")?.split(", ").len() { lines.push(line) }
+
+    compare_answers(mut differences, "byte_at", bytes, case.bytes.get("byte_at")?) { p =>
+        if text.byte_at(p) is .Some(byte) { "Some $byte" } else { "None" }
+    }
+    compare_answers(mut differences, "is_char_boundary", bytes, case.bytes.get("is_char_boundary")?) { p =>
+        words_of(text.is_char_boundary(p))
+    }
+    compare_answers(mut differences, "char_at", characters, case.characters.get("char_at")?) { p =>
+        if text.char_at(p) is .Some(c) { "Some ${c.to_u64()}" } else { "None" }
+    }
+    compare_answers(mut differences, "next_grapheme", characters, case.characters.get("next_grapheme")?) { p => "${text.next_grapheme(p)}" }
+    compare_answers(mut differences, "prev_grapheme", characters, case.characters.get("prev_grapheme")?) { p => "${text.prev_grapheme(p)}" }
+    compare_answers(mut differences, "line_start", characters, case.characters.get("line_start")?) { p => "${text.line_start(p)}" }
+    compare_answers(mut differences, "line_end", characters, case.characters.get("line_end")?) { p => "${text.line_end(p)}" }
+    compare_answers(mut differences, "next_line", characters, case.characters.get("next_line")?) { p => "${text.next_line(p)}" }
+    compare_answers(mut differences, "line_index", characters, case.characters.get("line_index")?) { p => "${text.line_index(p)}" }
+    compare_answers(mut differences, "byte_to_scalar", characters, case.characters.get("byte_to_scalar")?) { p => "${text.byte_to_scalar(p)}" }
+    compare_answers(mut differences, "scalar_to_byte", scalars, case.scalars.get("scalar_to_byte")?) { p => "${text.scalar_to_byte(p)}" }
+    compare_answers(mut differences, "line_offset", lines, case.lines.get("line_offset")?) { p => "${text.line_offset(p)}" }
+}

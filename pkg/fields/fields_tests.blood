@@ -1,0 +1,54 @@
+namespace fields
+
+/// How searching works.
+@derive(Copy, fields.Fields)
+priv struct Search {
+    /// Move to the first match while typing.
+    priv incsearch: bool
+    priv hlsearch: bool
+}
+
+@derive(Copy, fields.Fields)
+priv struct Language {
+    /// Columns that a tab takes.
+    priv tabstop: Option<u64>
+    priv search: Search
+}
+
+@derive(fields.Fields)
+priv struct Config {
+    /// Lines to keep visible around the cursor.
+    priv scrolloff: u64
+    /// All about searching.
+    /// In two lines.
+    priv search: Search
+    priv languages: Map<str, Language>
+    priv fallback: Option<Search>
+    priv history: Vec<Search>
+    priv filetypes: Map<str, str>
+    priv theme: str
+}
+
+test "fields come in their order, with their descriptions, and nested ones after their parent" {
+    let listed = list<Config>()
+    let shown = ["${entry.path}: ${entry.description.replace("\n", "|")}" for entry in listed]
+    assert shown == [
+        "scrolloff: Lines to keep visible around the cursor.",
+        "search: All about searching.|In two lines.",
+        "search.incsearch: Move to the first match while typing.",
+        "search.hlsearch: ",
+        "languages: ",
+        "languages.*: ",
+        "languages.*.tabstop: Columns that a tab takes.",
+        "languages.*.search: ",
+        "languages.*.search.incsearch: Move to the first match while typing.",
+        "languages.*.search.hlsearch: ",
+        "fallback: ",
+        "fallback.incsearch: Move to the first match while typing.",
+        "fallback.hlsearch: ",
+        "history: ",
+        "filetypes: ",
+        "filetypes.*: ",
+        "theme: ",
+    ]
+}

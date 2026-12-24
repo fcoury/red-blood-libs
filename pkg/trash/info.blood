@@ -1,0 +1,83 @@
+// FreeDesktop .trashinfo paths and dates from freedesktop.rs.
+namespace trash
+
+priv fn info_text(path: std.path.OsPath) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    let date = std.time.local(std.sys.Clock.wall())?
+    let encoded = ""
+    std.enc.push_percent_bytes(mut encoded, path.view_of(), .Component)
+    // Separators stay literal. Percent signs in names have already become %25.
+    let uri = encoded.replace("%2F", "/")
+    let timestamp = std.time.format_civil(date, "%FT%T")
+    "[Trash Info]\nPath=$uri\nDeletionDate=$timestamp\n"
+}
+
+priv fn parse_info(
+    move id: std.path.OsPath,
+    info_stat: std.sys.Stat,
+    top: str,
+    text: str
+) -> Option<Item> needs { std.sys.Clock } {
+    let lines = text.lines()
+    let path = std.path.OsPath.new()
+    let time_deleted: i64 = -1
+    // The crate skips the header. A damaged line without '=' must not abort the listing.
+    for i in 1..lines.len() {
+        let parts = lines[i].split_views("=")
+        if parts.len() < 2 { return .None }
+        let key = parts[0].trim_view()
+        let value = parts[1].trim()
+        if key == "Path" {
+            if value.is_empty() { return .None }
+            path = decode_uri_path(std.path.join(top, value))
+        } else if key == "DeletionDate" {
+            time_deleted = local_seconds(value)?
+        }
+    }
+    if path.has_nul() { return .None }
+    let name = std.path.OsPath.from_bytes(path.file_name()?)
+    let original_parent = std.path.OsPath.from_bytes(path.parent()?)
+    .Some(Item { id: move id, name, original_parent, time_deleted, info_stat })
+}
+
+// Like urlencoding::decode_binary, keep malformed percent sequences literally.
+priv fn decode_uri_path(uri: str) -> std.path.OsPath {
+    let path = std.path.OsPath.new()
+    for part in uri.split_views("/") {
+        if part.is_empty() || part == "." { continue }
+        let bytes = std.bytes.Bytes.new()
+        let i: u64 = 0
+        while i < part.len() {
+            if part.byte(i) == '%' && i + 2 < part.len()
+                && std.enc.hex_nibble(part.byte(i + 1)) is .Some(high)
+                && std.enc.hex_nibble(part.byte(i + 2)) is .Some(low) {
+                bytes.push_byte((high << 4) | low)
+                i += 3
+            } else {
+                bytes.push_byte(part.byte(i))
+                i += 1
+            }
+        }
+        if path.is_empty() && uri.starts_with("/") { path.push_str("/") }
+        path.push(bytes)
+    }
+    move path
+}
+
+// A local time may occur twice or never. Try offsets on both sides of a
+// transition, keeping the earliest instant that maps back to this wall time.
+priv fn local_seconds(date: str) -> Option<i64> needs { std.sys.Clock } {
+    if date.len() != 19 || date.byte(10) != 'T' { return .None }
+    let local = (try std.time.parse_rfc3339("${date}Z")).ok()?
+    let earliest: Option<i64> = .None
+    let probes: [i64; 3] = [-86400, 0, 86400]
+    for seconds in probes {
+        let .Ok(probe) = try std.time.add(local, std.time.seconds(seconds)) else { continue }
+        let .Ok(offset) = try std.sys.Clock.zone_offset(probe) else { continue }
+        let .Ok(instant) = try std.time.add(local, std.time.seconds(-offset)) else { continue }
+        if (try std.sys.Clock.zone_offset(instant)) is .Ok(actual) && actual == offset {
+            let value = instant.ns / 1_000_000_000
+            if value < (earliest ?? std.i64.MAX) { earliest = .Some(value) }
+        }
+    }
+    earliest
+}

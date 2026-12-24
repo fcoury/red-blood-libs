@@ -1,0 +1,328 @@
+// Insert and Replace transactions, repeat tails and overwrite recovery.
+// From vimlet/src/engine/insert.rs.
+namespace vimlet
+
+priv fn begin_insert<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    style: InsertStyle,
+    document: DocumentView<T, G>
+) -> Step {
+    if style == .Replace && !state.capabilities.replace {
+        return .Error(.UnsupportedMode)
+    }
+    let resolver = MotionResolver.from_view(document)
+    let mode: Mode = if style == .Replace { .Replace } else { .Insert }
+    let replacements: Vec<Replacement> = []
+    let p = document.cursor.value
+    let cursor = match style {
+        .Before | .Replace => p,
+        .After => next_on_line(resolver, p),
+        .FirstNonBlank => resolver.first_non_blank(p),
+        .LineEnd => document.text.line_end(p),
+        .OpenAbove => {
+            let start = document.text.line_start(p)
+            replacements.push(Replacement { range: TextRange.new(start, start), text: "\n" })
+            start
+        },
+        .OpenBelow => {
+            let end = document.text.line_end(p)
+            replacements.push(Replacement { range: TextRange.new(end, end), text: "\n" })
+            end + 1
+        },
+    }
+    edit(mut session, mut state, move command, document, move PlannedEdit {
+        replacements: move replacements,
+        cursor: ByteOffset { value: cursor },
+        mode,
+        register: .None
+    })
+}
+
+priv fn insert_key<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move key: Key, document: DocumentView<T, G>
+) -> Step {
+    let action: InsertEdit = match move key {
+        .Escape => return finish_insert(mut session, mut state, document),
+        .Char(c) => {
+            let text = ""
+            std.text.push_char(mut text, c)
+            .Text(move text)
+        },
+        .Text(text) => .Text(move text),
+        .Enter => .Text("\n"),
+        .Tab => .Text("\t"),
+        .Backspace => .Backspace,
+        .Delete => .Delete,
+        .Left => return insert_motion(mut session, mut state, document, .Left),
+        .Right => return insert_motion(mut session, mut state, document, .Right),
+        .Up => return insert_motion(mut session, mut state, document, .Up),
+        .Down => return insert_motion(mut session, mut state, document, .Down),
+        .Home => return insert_motion(mut session, mut state, document, .LineStart),
+        .End => return insert_motion(mut session, mut state, document, .LineEnd),
+        // Nested Ctrl patterns make Blood borrow the Text payload in this match.
+        .Ctrl(c) => match c {
+            '[' => return finish_insert(mut session, mut state, document),
+            'h' => .Backspace,
+            _ => return .Unhandled,
+        },
+        .Named(_) => return .Unhandled,
+    }
+    insert_action(mut session, mut state, move action, document)
+}
+
+priv fn insert_motion<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>, motion: Motion
+) -> Step {
+    state.replace_recovery.clear()
+    let resolver = MotionResolver.from_view(document)
+    let p = document.cursor.value
+    let cursor = match motion {
+        .Right => next_on_line(resolver, p),
+        .LineEnd => document.text.line_end(p),
+        _ => {
+            if resolver.resolve(motion, 1) is .Some(target) { target.position.value } else { p }
+        },
+    }
+    request(mut session, mut state, document, move .Edit {
+        replacements: [],
+        cursor: ByteOffset { value: cursor },
+        selection: .None,
+        transaction: .BreakInsert
+    }, move .BreakInsert)
+}
+
+priv fn insert_action<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move action: InsertEdit,
+    document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let p = document.cursor.value
+    let mode = state.mode
+    let replacement = match action {
+        .Host(command) => {
+            let _ = begin_insert_edit(mut state)
+            return request(mut session, mut state, document,
+                move .Host { command, count: 1 }, move .Insert(.Host(command)))
+        },
+        .Text(text) => {
+            let end = if mode == .Replace { insert_overwrite_end(resolver, p, text) } else { p }
+            Replacement { range: TextRange.new(p, end), text: text.clone() }
+        },
+        .Backspace => {
+            if p == 0 { return .Consumed }
+            let .Some(text) = insert_backspace_text(state, document) else {
+                let cursor = ByteOffset { value: resolver.previous(p) }
+                return move_to(mut session, mut state, document, cursor, mode, .None)
+            }
+            Replacement { range: TextRange.new(resolver.previous(p), p), text: move text }
+        },
+        .Delete => {
+            if p == document.text.len_bytes() { return .Consumed }
+            Replacement { range: TextRange.new(p, resolver.next(p)), text: "" }
+        },
+    }
+    request_insert_edit(mut session, mut state, document, move action, move replacement)
+}
+
+priv fn insert_overwrite_end<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, start: u64, text: str
+) -> u64 {
+    let end = start
+    let offset: u64 = 0
+    while offset < text.len() {
+        let next = std.text.next_grapheme(text, offset)
+        let grapheme: view str = text[offset..next]
+        if grapheme == "\n" || grapheme == "\r\n" { break }
+        if !at_line_end(resolver, end) { end = resolver.next(end) }
+        offset = next
+    }
+    end
+}
+
+// A missing or stale overwrite moves the cursor without opening a transaction.
+priv fn insert_backspace_text<T: TextSource, G: Geometry>(
+    state: EditingState, document: DocumentView<T, G>
+) -> Option<str> {
+    if state.mode != .Replace { return .Some("") }
+    if state.replace_recovery.is_empty() { return .None }
+    let recovery: view ReplaceRecovery = state.replace_recovery[state.replace_recovery.len() - 1]
+    let p = document.cursor.value
+    if p != recovery.start + recovery.inserted.len() { return .None }
+    let current = document.text.slice(recovery.start, p)
+    if current.as_str() != recovery.inserted { return .None }
+    .Some(recovery.removed.clone())
+}
+
+priv fn request_insert_edit<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move action: InsertEdit,
+    move replacement: Replacement
+) -> Step {
+    let transaction = begin_insert_edit(mut state)
+    let cursor = replacement.range.start
+    if action is .Text(_) { cursor.value += replacement.text.len() }
+    let effect: Effect = if state.mode == .Replace && action is .Backspace {
+        .ReplaceBackspace
+    } else {
+        .Insert(move action)
+    }
+    request(mut session, mut state, document, move .Edit {
+        replacements: [move replacement],
+        cursor,
+        selection: .None,
+        transaction
+    }, move effect)
+}
+
+priv fn finish_insert<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let replacements: Vec<Replacement> = []
+    let cursor = document.cursor.value
+    if state.active is .Some(active) {
+        let text = inserted_text(active.recipe.tail)
+        if !text.is_empty() {
+            cursor = repeat_insert(
+                mut replacements, resolver, state.mode, active.recipe.command, text
+            )
+            insert_block_rows(mut replacements, state.block_insert, text)
+        }
+    }
+    replacements.sort_by_key { replacement => replacement.range.start }
+    cursor = finish_insert_cursor(resolver, cursor, replacements)
+    if state.block_origin is .Some(origin) { cursor = origin.value }
+    request(mut session, mut state, document, move .Edit {
+        replacements: move replacements,
+        cursor: ByteOffset { value: cursor },
+        selection: .None,
+        transaction: .End
+    }, move .EndInsert)
+}
+
+// Counted i/a/R repeat the inserted sequence. An operator count changes the
+// target instead. Backspace recipes are replayed during dot.
+priv fn repeat_insert<T: TextSource, G: Geometry>(
+    mut replacements: Vec<Replacement>,
+    resolver: MotionResolver<T, G>,
+    mode: Mode,
+    command: Command,
+    text: str
+) -> u64 {
+    let cursor = resolver.cursor
+    let .Insert(style) = command.action else { return cursor }
+    if command.count <= 1 { return cursor }
+    let repeated = if style is .OpenAbove | .OpenBelow {
+        "\n$text".repeat(command.count - 1)
+    } else {
+        text.repeat(command.count - 1)
+    }
+    let end = cursor
+    if mode == .Replace {
+        // Counted repeats include newlines in the overwrite count.
+        let offset: u64 = 0
+        while offset < repeated.len() {
+            if end >= resolver.text.line_end(end) { break }
+            end = resolver.next(end)
+            offset = std.text.next_grapheme(repeated, offset)
+        }
+    }
+    let after = cursor + repeated.len()
+    replacements.push(Replacement { range: TextRange.new(cursor, end), text: move repeated })
+    after
+}
+
+priv fn insert_block_rows(
+    mut replacements: Vec<Replacement>, positions: [BlockInsertion], text: str
+) {
+    for position in positions {
+        let start = position.offset.value
+        let end = if position.tab_tail.is_some() { start + 1 } else { start }
+        let row = " ".repeat(position.padding)
+        row.push(text)
+        row.push(" ".repeat(position.tab_tail ?? 0))
+        replacements.push(Replacement { range: TextRange.new(start, end), text: move row })
+    }
+}
+
+priv fn finish_insert_cursor<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, cursor: u64, replacements: [Replacement]
+) -> u64 {
+    if cursor == resolver.cursor {
+        if cursor > resolver.text.line_start(cursor) { return resolver.previous(cursor) }
+    } else {
+        for replacement in replacements {
+            if replacement.range.start.value == resolver.cursor {
+                let text: view str = replacement.text
+                return resolver.cursor + std.text.prev_grapheme(text, text.len())
+            }
+        }
+    }
+    cursor
+}
+
+priv fn inserted_text(tail: [InsertEdit]) -> str {
+    let text = std.text.Builder.new()
+    for edit in tail {
+        match edit {
+            .Text(s) => text.push_str(s),
+            .Backspace => {
+                let end = std.text.prev_grapheme_bytes(text.view_of(), text.len())
+                text.truncate(end)
+            },
+            .Delete | .Host(_) => (),
+        }
+    }
+    text.finish()
+}
+
+priv fn begin_insert_edit(mut state: EditingState) -> Transaction {
+    if state.active.is_some() { return .Continue }
+    let style: InsertStyle = if state.mode == .Replace { .Replace } else { .Before }
+    state.active = .Some(ActiveChange {
+        recipe: Recipe { command: Command.new(.Insert(style), 1), tail: [], visual: .None }
+    })
+    .Begin
+}
+
+/// Each Backspace unwinds one accepted grapheme, even when the host
+/// acknowledges an entire paste as a single replacement.
+priv fn remember_overwrites(mut state: EditingState, edits: [AppliedEdit]) {
+    let delta: i64 = 0
+    for edit in edits {
+        let position = edit.range.start.value
+        let start = if delta < 0 {
+            position.saturating_sub(delta.unsigned_abs())
+        } else {
+            position.saturating_add(delta.to_u64())
+        }
+        let removed: u64 = 0
+        let offset: u64 = 0
+        while offset < edit.inserted.len() {
+            let next = std.text.next_grapheme(edit.inserted, offset)
+            // An opaque host element may have expanded the deleted range.
+            // The last inserted grapheme recovers all remaining original text.
+            let end = if next == edit.inserted.len() || removed == edit.removed.len() {
+                edit.removed.len()
+            } else {
+                std.text.next_grapheme(edit.removed, removed)
+            }
+            let inserted: view str = edit.inserted[offset..next]
+            let original: view str = edit.removed[removed..end]
+            state.replace_recovery.push(ReplaceRecovery {
+                start: start + offset,
+                inserted: inserted.to_owned(),
+                removed: original.to_owned()
+            })
+            removed = end
+            offset = next
+        }
+        delta += edit.inserted.len().to_i64() - edit.removed.len().to_i64()
+    }
+}

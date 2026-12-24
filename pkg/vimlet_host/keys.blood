@@ -1,0 +1,72 @@
+// Key names from vimlet/examples/support/mod.rs and tools/recorder/vimlet.rs.
+// The recorder also names Up, Down, Home and End. Each fixture key is already separate.
+namespace vimlet_host
+
+/// Splits "cwhello<Esc>w." into keys. A '<' that starts no known name is an ordinary character.
+pub fn parse_keys(keys: str) -> Vec<vimlet.Key> {
+    let result: Vec<vimlet.Key> = []
+    let at: u64 = 0
+    while at < keys.len() {
+        let rest: view str = keys[at..]
+        if rest.starts_with("<") && support_key(rest) is .Some((key, length)) {
+            result.push(move key)
+            at += length
+        } else {
+            let decoded = rest.decode_char(0)
+            result.push(.Char(decoded.c))
+            at += decoded.len
+        }
+    }
+    move result
+}
+
+priv const SUPPORT_KEYS: [(str, vimlet.Key); 9] = [
+    ("<Esc>", .Escape), ("<CR>", .Enter), ("<BS>", .Backspace), ("<Del>", .Delete),
+    ("<Tab>", .Tab), ("<C-r>", .Ctrl(std.text.Char('r'))), ("<C-v>", .Ctrl(std.text.Char('v'))),
+    ("<Left>", .Left), ("<Right>", .Right)
+]
+
+priv const EXTRA_KEYS: [(str, vimlet.Key); 4] = [
+    ("<Up>", .Up), ("<Down>", .Down), ("<Home>", .Home), ("<End>", .End)
+]
+
+priv fn support_key(keys: str) -> Option<(vimlet.Key, u64)> {
+    for pair in SUPPORT_KEYS {
+        if keys.starts_with(pair.0) { return .Some((pair.1.clone(), pair.0.len())) }
+    }
+    .None
+}
+
+priv fn recorded_key(name: str) -> vimlet.Key {
+    for pair in SUPPORT_KEYS {
+        if pair.0 == name { return pair.1.clone() }
+    }
+    for pair in EXTRA_KEYS {
+        if pair.0 == name { return pair.1.clone() }
+    }
+    character_key(name)
+}
+
+priv fn show_key(key: vimlet.Key) -> str {
+    if key is .Char(c) { return char_text(c) }
+    for pair in SUPPORT_KEYS {
+        if pair.1 == key { return pair.0.clone() }
+    }
+    for pair in EXTRA_KEYS {
+        if pair.1 == key { return pair.0.clone() }
+    }
+    assert false
+    "no name for $key"
+}
+
+priv fn character_key(name: str) -> vimlet.Key {
+    let decoded = name.decode_char(0)
+    assert decoded.len == name.len()
+    .Char(decoded.c)
+}
+
+priv fn char_text(character: std.text.Char) -> str {
+    let text = ""
+    std.text.push_char(mut text, character)
+    text
+}

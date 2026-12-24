@@ -1,0 +1,64 @@
+/// Compares our widths with what unicode-width 0.2.1 says. `tools/recorder/widths.rs` wrote the fixtures.
+/// Run from the project's root: blood test pkg/unicode
+namespace unicode
+
+/// Each line holds the first and last character of a stretch, and the width of each one in it.
+test "every character is as wide as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let lines = std.sys.Fs.read_text("pkg/unicode/fixtures/char-widths.txt")?.lines()
+        for line in lines {
+            let fields = line.split(" ")
+            let expected: Option<u64> = if fields[2] == "-" { .None } else { .Some(std.num.parse_u64(fields[2])?) }
+            for code in hex(fields[0])?..=hex(fields[1])? {
+                let width = char_width(code)
+                if width != expected {
+                    differences.push("${std.text.show(code)} is ${std.text.show(width)}, not ${fields[2]}")
+                }
+            }
+        }
+        assert lines.len() == 1016
+        assert summary(differences) == ""
+    }
+}
+
+/// Each line holds a width and the characters of a text.
+test "every text is as wide as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let lines = std.sys.Fs.read_text("pkg/unicode/fixtures/text-widths.txt")?.lines()
+        for line in lines {
+            let fields = line.split(" ")
+            let text = ""
+            for field in fields.view_of()[1..fields.len()] {
+                std.text.push_char(mut text, std.text.Char(hex(field)?))
+            }
+            let width = text_width(text)
+            if width != std.num.parse_u64(fields[0])? {
+                differences.push("$line is ${width}")
+            }
+        }
+        assert lines.len() == 8433
+        assert summary(differences) == ""
+    }
+}
+
+test "text without special characters has one cell per character" {
+    assert text_width("") == 0
+    assert text_width("fn main() {}") == 12
+    assert text_width("héllo") == 5
+    assert text_width("中文") == 4
+}
+
+priv fn hex(digits: str) -> u32 fails { std.Malformed, std.Overflow } {
+    std.num.parse_u64_radix(digits, 16)?.to_u32()
+}
+
+/// The first few differences and how many there are.
+priv fn summary(differences: Vec<str>) -> str {
+    if differences.is_empty() {
+        return ""
+    }
+    let first = differences.slice(0, std.num.min(differences.len(), 10))
+    "${differences.len()} differ: ${std.text.join(first, "; ")}"
+}

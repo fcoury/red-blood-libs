@@ -1,0 +1,127 @@
+// Linux helper selection and arguments for red/src/clipboard.rs.
+// Unlike arboard's linux.rs, red delegates ownership to the desktop tools.
+namespace clipboard
+
+priv enum Helper {
+    Wayland { copy: str, paste: str }
+    Xclip(str)
+    Xsel(str)
+}
+
+@derive(Copy, Eq)
+priv enum Selection {
+    System
+    Primary
+}
+
+@derive(Copy)
+priv enum Operation {
+    Read
+    Write
+}
+
+priv fn connect_helper() -> Helper needs { std.sys.Env, std.sys.Fs } fails { Error } {
+    let wayland = std.sys.Env.var_non_empty("WAYLAND_DISPLAY").is_some()
+    let x11 = std.sys.Env.var_non_empty("DISPLAY").is_some()
+    if !wayland && !x11 {
+        fail Error { message: "no clipboard display (set WAYLAND_DISPLAY or DISPLAY)" }
+    }
+
+    if wayland && std.sys.which("wl-copy", .BinaryOnly) is .Some(copy)
+        && std.sys.which("wl-paste", .BinaryOnly) is .Some(paste) {
+        return .Wayland { copy: move copy, paste: move paste }
+    }
+    if x11 {
+        if std.sys.which("xclip", .BinaryOnly) is .Some(path) { return .Xclip(move path) }
+        if std.sys.which("xsel", .BinaryOnly) is .Some(path) { return .Xsel(move path) }
+    }
+    fail Error {
+        message: "no clipboard helper in PATH (wl-copy and wl-paste on Wayland, xclip or xsel on X11)"
+    }
+}
+
+priv fn helper_read(
+    helper: Helper,
+    selection: Selection
+) -> Option<str> needs { std.sys.Process } fails { Error } {
+    let reply = invoke(helper, selection, .Read, "")?
+    if reply.status is .Code(1) && reply.stdout.is_empty()
+        && no_selection(helper, reply.stderr.trim_view()) {
+        return .None
+    }
+    check_status(reply)?
+    if reply.stdout.is_empty() { return .None }
+    let text = std.bytes.Bytes.into_str(move reply.stdout) catch {
+        std.Malformed { .. } => fail Error { message: "clipboard text is not UTF-8" },
+    }
+    .Some(move text)
+}
+
+priv fn helper_write(
+    helper: Helper,
+    selection: Selection,
+    text: str
+) needs { std.sys.Process } fails { Error } {
+    let reply = invoke(helper, selection, .Write, text)?
+    check_status(reply)?
+}
+
+priv fn invoke(
+    helper: Helper,
+    selection: Selection,
+    operation: Operation,
+    text: str
+) -> Reply needs { std.sys.Process } fails { Error } {
+    let primary = selection is .Primary
+    match helper {
+        .Wayland { copy, paste } => {
+            let args: Vec<str> = []
+            if primary { args.push("--primary") }
+            if operation is .Read {
+                args.push("--no-newline")
+                args.push("--type")
+                args.push("text")
+                run_helper(paste, move args, text)?
+            } else {
+                args.push("--type")
+                args.push("text/plain;charset=utf-8")
+                run_helper(copy, move args, text)?
+            }
+        },
+        .Xclip(path) => {
+            let name = if primary { "primary" } else { "clipboard" }
+            let mode = if operation is .Read { "-out" } else { "-in" }
+            run_helper(path, ["-selection", name, mode], text)?
+        },
+        .Xsel(path) => {
+            let name = if primary { "--primary" } else { "--clipboard" }
+            let mode = if operation is .Read { "--output" } else { "--input" }
+            run_helper(path, [name, mode], text)?
+        },
+    }
+}
+
+// Exit 1 can also mean the display is inaccessible. Only recognize missing
+// content on reads, and keep other diagnostics for the caller.
+priv fn no_selection(helper: Helper, message: str) -> bool {
+    match helper {
+        .Wayland { .. } => message.starts_with("Nothing is copied")
+            || message.starts_with("No suitable type of content copied")
+            || message.starts_with("No selection"),
+        .Xclip(_) => message == "Error: target STRING not available"
+            || message == "Error: target UTF8_STRING not available",
+        .Xsel(_) => message.is_empty(),
+    }
+}
+
+priv fn check_status(reply: Reply) fails { Error } {
+    let reason = match reply.status {
+        .Code(0) => return,
+        .Code(code) => "exited with status $code",
+        .Signal(number) => "killed by signal $number",
+        .Unknown => "unknown exit status",
+    }
+    let message = "clipboard helper $reason"
+    if !reply.stderr.is_empty() { message.push(": ${reply.stderr.trim_view()}") }
+    fail Error { message }
+}

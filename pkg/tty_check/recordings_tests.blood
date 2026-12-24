@@ -1,0 +1,209 @@
+/// Compares the parser, the input buffer and the output with red's modified crossterm.
+/// `tools/recorder/record-tty` wrote the files in fixtures. Run the tests from the project's root.
+namespace tty_check
+
+/// Either single bytes with what they mean, or a stream of reads and pauses.
+@derive(std.Json)
+priv struct Recording {
+    priv bytes: Option<str>
+    priv more: Option<str>
+    priv alone: Option<str>
+    priv steps: Option<Vec<StreamStep>>
+}
+
+/// A read or a pause in milliseconds, the events after it, and how long the buffer still wants to wait.
+@derive(std.Json)
+priv struct StreamStep {
+    priv read: Option<str>
+    priv more: Option<bool>
+    priv wait: Option<u64>
+    priv events: Vec<str>
+    priv left: Option<u64>
+}
+
+@derive(std.Json)
+priv struct Written {
+    priv command: str
+    priv bytes: str
+}
+
+priv const MILLISECOND: u64 = 1_000_000
+
+test "single inputs mean the same as in crossterm" {
+    provide { std.sys.Host } {
+        let ran: u64 = 0
+        let differences: Vec<str> = []
+        for recording in recordings()? {
+            let .Some(bytes) = recording.bytes else { continue }
+            let input = from_hex(bytes)?
+            compare(mut differences, "$bytes with more to come", meaning(input, true), recording.more ?? "")
+            compare(mut differences, "$bytes alone", meaning(input, false), recording.alone ?? "")
+            ran += 1
+        }
+        assert ran == 4067
+        assert first_differences(differences) == ""
+    }
+}
+
+test "streams give the same events after every read and pause as in crossterm" {
+    provide { std.sys.Host } {
+        let ran: u64 = 0
+        let differences: Vec<str> = []
+        for recording in recordings()? {
+            let .Some(steps) = recording.steps else { continue }
+            compare_stream(mut differences, ran, steps)?
+            ran += 1
+        }
+        assert ran == 500
+        assert first_differences(differences) == ""
+    }
+}
+
+test "commands with numbers and choices write the same bytes as crossterm" {
+    provide { std.sys.Host } {
+        let recorded: Vec<Written> = []
+        for line in std.sys.Fs.read_text("pkg/tty/fixtures/output.jsonl")?.lines() {
+            recorded.push(std.json.decode<Written>(line)?)
+        }
+        let differences: Vec<str> = []
+        let written = written_commands()
+        assert written.len() == recorded.len()
+        for i in 0..written.len() {
+            assert written[i].command == recorded[i].command
+            compare(mut differences, written[i].command, written[i].bytes, recorded[i].bytes)
+        }
+        assert first_differences(differences) == ""
+    }
+}
+
+priv fn recordings() -> Vec<Recording> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let all: Vec<Recording> = []
+    for line in std.sys.Fs.read_text("pkg/tty/fixtures/events.jsonl")?.lines() {
+        all.push(std.json.decode<Recording>(line)?)
+    }
+    move all
+}
+
+/// Time is simulated and begins late, so that a deadline can't be confused with a duration.
+priv fn compare_stream(mut differences: Vec<str>, number: u64, steps: [StreamStep]) fails { std.Malformed } {
+    let parser = tty.Parser.new()
+    let now = 5000 * MILLISECOND
+    for index in 0..steps.len() {
+        let step: view StreamStep = steps[index]
+        let events: Vec<str> = []
+        if step.read is .Some(bytes) {
+            parser.advance(from_hex(bytes)?, step.more ?? false, now)
+        } else {
+            now += (step.wait ?? 0) * MILLISECOND
+            if parser.next_after_timeout(now) is .Some(event) { events.push(describe(event)) }
+        }
+        while parser.next() is .Some(event) { events.push(describe(event)) }
+
+        let place = "stream $number, step $index"
+        compare(mut differences, place, std.text.join(events, " | "), std.text.join(step.events, " | "))
+        let left = parser.poll_timeout(.None, now)
+        let recorded: Option<u64> = if step.left is .Some(wait) { .Some(wait * MILLISECOND) } else { .None }
+        compare(mut differences, "$place, time left", "$left", "$recorded")
+    }
+}
+
+priv fn meaning(input: [u8], more: bool) -> str {
+    let found = tty.parse_event(input, more) catch { tty.InvalidEvent { .. } => return "no event" }
+    if found is .Some(event) { describe(event) } else { "more" }
+}
+
+test "events are described as in the recordings" {
+    assert describe(.Event(.Key(tty.KeyEvent.new(.PageUp, tty.KeyModifiers.ALT)))) == "key PageUp 4 Press 0"
+    assert describe(.Event(.Key(tty.KeyEvent.new(.Char(std.text.Char('a')), tty.KeyModifiers.NONE)))) == "key Char 97 0 Press 0"
+    let mouse = tty.MouseEvent { kind: .Drag(.Left), column: 3, row: 4, modifiers: tty.KeyModifiers.SHIFT }
+    assert describe(.Event(.Mouse(mouse))) == "mouse Drag Left 3 4 1"
+    assert describe(.Event(.TerminalAppearance(.Dark))) == "appearance Dark"
+}
+
+/// The same commands in the same order as `output` in tools/recorder/tty.rs.
+priv fn written_commands() -> Vec<Written> {
+    let all: Vec<Written> = []
+    let places: Vec<(u16, u16)> = [(0, 0), (9, 98), (1022, 4), (65535, 65534)]
+    for (column, row) in places {
+        record(mut all, "move_to $column $row") { out => tty.move_to(mut out, column, row) }
+    }
+    let shapes: Vec<tty.CursorStyle> = [
+        .DefaultUserShape, .BlinkingBlock, .SteadyBlock, .BlinkingUnderScore, .SteadyUnderScore, .BlinkingBar, .SteadyBar
+    ]
+    for i in 0..shapes.len() {
+        record(mut all, "set_cursor_style $i") { out => tty.set_cursor_style(mut out, shapes[i]) }
+    }
+    let colors: Vec<(str, tty.Color)> = [("reset", .Reset), ("rgb", .Rgb { r: 0, g: 9, b: 255 })]
+    for disabled in [false, true] {
+        for (name, color) in colors {
+            record(mut all, "set_foreground_color $name $disabled") { out =>
+                tty.set_foreground_color(mut out, color, disabled)
+            }
+            record(mut all, "set_background_color $name $disabled") { out =>
+                tty.set_background_color(mut out, color, disabled)
+            }
+        }
+    }
+    let attributes: Vec<tty.Attribute> = [
+        .Reset, .Bold, .NormalIntensity, .Italic, .NoItalic, .Underlined, .NoUnderline
+    ]
+    for i in 0..attributes.len() {
+        record(mut all, "set_attribute $i") { out => tty.set_attribute(mut out, attributes[i]) }
+    }
+    move all
+}
+
+priv fn record(mut all: Vec<Written>, command: str, write: (mut std.bytes.Bytes) -> ()) {
+    let out = std.bytes.Bytes.new()
+    write(mut out)
+    all.push(Written { command: command.clone(), bytes: to_hex(out) })
+}
+
+test "keys are equal when they mean the same letter" {
+    let lower = tty.KeyEvent.new(.Char(std.text.Char('d')), tty.KeyModifiers.SHIFT)
+    let upper = tty.KeyEvent.new(.Char(std.text.Char('D')), tty.KeyModifiers.NONE)
+    let both = tty.KeyEvent.new(.Char(std.text.Char('D')), tty.KeyModifiers.SHIFT)
+    assert lower == both
+    assert upper == both
+    assert lower == upper
+    assert tty.KeyEvent.new(.Char(std.text.Char('d')), tty.KeyModifiers.NONE) != upper
+    let small_e_acute = tty.KeyEvent.new(.Char(std.text.Char(0xe9)), tty.KeyModifiers.SHIFT)
+    assert small_e_acute != tty.KeyEvent.new(.Char(std.text.Char(0xc9)), tty.KeyModifiers.SHIFT)
+    assert tty.KeyEvent.new_with_kind(.Enter, tty.KeyModifiers.NONE, .Release) != tty.KeyEvent.new(.Enter, tty.KeyModifiers.NONE)
+    assert tty.KeyEvent { code: .Enter, state: tty.KeyEventState.KEYPAD } != tty.KeyEvent.new(.Enter, tty.KeyModifiers.NONE)
+}
+
+priv fn compare(mut differences: Vec<str>, question: str, answer: str, recorded: str) {
+    if answer != recorded { differences.push("$question: $answer, not $recorded") }
+}
+
+/// The first few differences and how many there are.
+priv fn first_differences(differences: Vec<str>) -> str {
+    if differences.is_empty() { return "" }
+    let first = differences.slice(0, std.num.min(differences.len(), 8))
+    "${differences.len()} differ:\n${std.text.join(first, "\n")}"
+}
+
+priv fn from_hex(text: str) -> Vec<u8> fails { std.Malformed } {
+    let bytes: Vec<u8> = []
+    for i in 0..text.len() / 2 { bytes.push(hex_digit(text.byte(2 * i))? * 16 + hex_digit(text.byte(2 * i + 1))?) }
+    move bytes
+}
+
+priv fn hex_digit(c: u8) -> u8 fails { std.Malformed } {
+    if c >= '0' && c <= '9' { return c - '0' }
+    if c >= 'a' && c <= 'f' { return c - 'a' + 10 }
+    fail std.Malformed { at: 0 }
+}
+
+priv fn to_hex(bytes: std.bytes.Bytes) -> str {
+    let digits = "0123456789abcdef"
+    let text = ""
+    for byte in bytes.view_of() {
+        let high = (byte / 16).to_u64()
+        let low = (byte % 16).to_u64()
+        text.push(digits[high..high + 1])
+        text.push(digits[low..low + 1])
+    }
+    text
+}

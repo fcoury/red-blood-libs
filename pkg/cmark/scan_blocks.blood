@@ -1,0 +1,188 @@
+// Block delimiters, separators and interruption tests from pulldown-cmark/scanners.rs.
+namespace cmark
+
+// A thematic break needs three matching markers, possibly separated by spaces.
+priv const MIN_RULE_MARKERS: u64 = 3
+
+// An opening code fence needs three consecutive backticks or tildes.
+priv const MIN_FENCE_LENGTH: u64 = 3
+
+// Return the end byte before the line ending. EOF closes an open fence.
+priv fn scan_closing_code_fence(bytes: [u8], fence_char: u8, count: u64) -> Option<u64> {
+    if bytes.is_empty() { return .Some(0) }
+    let i = scan_ch_repeat(bytes, fence_char)
+    if i < count { return .None }
+    i += scan_ch_repeat(bytes[i..], ' ')
+    let _ = scan_eol(bytes[i..])?
+    .Some(i)
+}
+
+// Rust returns the last offset examined, even at the space limit or EOF.
+priv fn calc_indent(bytes: [u8], limit: u64) -> (u64, u64) {
+    let spaces: u64 = 0
+    let offset: u64 = 0
+    for i in 0..bytes.len() {
+        offset = i
+        match bytes[i] {
+            ' ' => {
+                spaces += 1
+                if spaces == limit { break }
+            }
+            '\t' => {
+                let new_spaces = spaces + TAB_WIDTH - spaces % TAB_WIDTH
+                if new_spaces > limit { break }
+                spaces = new_spaces
+            }
+            _ => break
+        }
+    }
+    (offset, spaces)
+}
+
+/// Scan a thematic break. Ok gives the line size including the trailing newline.
+/// Err gives the offset before which no thematic break can start.
+priv fn scan_hrule(bytes: [u8]) -> Result<u64, u64> {
+    if bytes.len() < MIN_RULE_MARKERS { return .Err(0) }
+    let marker = bytes[0]
+    if !(marker is '*' | '-' | '_') { return .Err(0) }
+
+    let count: u64 = 1
+    let i: u64 = 1
+    while i < bytes.len() {
+        match bytes[i] {
+            '\n' | '\r' => {
+                i += scan_eol(bytes[i..]) ?? 0
+                break
+            }
+            c if c == marker => count += 1
+            ' ' | '\t' => ()
+            _ => return .Err(i)
+        }
+        i += 1
+    }
+    if count >= MIN_RULE_MARKERS { .Ok(i) } else { .Err(i) }
+}
+
+/// Scan an ATX heading opening sequence. The level is also the prefix length.
+priv fn scan_atx_heading(data: [u8]) -> Option<HeadingLevel> {
+    let level = scan_ch_repeat(data, '#')
+    if level < data.len() && !is_ascii_whitespace(data[level]) { return .None }
+    // Check before narrowing so long runs cannot wrap to a valid level.
+    if level > std.u8.MAX { return .None }
+    HeadingLevel.check(level.to_u8())
+}
+
+/// Scan a setext heading underline. Return the byte count including the newline and the level.
+priv fn scan_setext_heading(data: [u8]) -> Option<(u64, HeadingLevel)> {
+    if data.is_empty() { return .None }
+    let c = data[0]
+    let level: HeadingLevel = match c {
+        '=' => 1
+        '-' => 2
+        _ => return .None
+    }
+    let i = 1 + scan_ch_repeat(data[1..], c)
+    i += scan_blank_line(data[i..])?
+    .Some((i, level))
+}
+
+// Return the line size including the trailing newline and the column alignments.
+priv fn scan_table_head(data: [u8]) -> (u64, Vec<Alignment>) {
+    let (i, spaces) = calc_indent(data, CODE_INDENT)
+    if spaces >= CODE_INDENT || i == data.len() { return (0, []) }
+    let columns: Vec<Alignment> = []
+    let active: Alignment = .None
+    let start_col = true
+    let found_pipe = data[i] == '|'
+    let found_hyphen = false
+    let found_hyphen_in_col = false
+    if found_pipe { i += 1 }
+
+    while i < data.len() {
+        match data[i] {
+            '\n' | '\r' => {
+                i += scan_eol(data[i..]) ?? 0
+                break
+            }
+            ' ' => ()
+            ':' => {
+                active = table_alignment_after_colon(start_col, active)
+                start_col = false
+            }
+            '-' => {
+                start_col = false
+                found_hyphen = true
+                found_hyphen_in_col = true
+            }
+            '|' => {
+                start_col = true
+                found_pipe = true
+                columns.push(active)
+                active = .None
+                if !found_hyphen_in_col { return (0, []) }
+                found_hyphen_in_col = false
+            }
+            _ => return (0, [])
+        }
+        i += 1
+    }
+
+    // Only columns ending in a pipe need their own hyphen.
+    if !start_col { columns.push(active) }
+    if !found_pipe || !found_hyphen { return (0, []) }
+    (i, move columns)
+}
+
+/// Scan a code fence. Return the run length and fence character.
+priv fn scan_code_fence(data: [u8]) -> Option<(u64, u8)> {
+    if data.is_empty() { return .None }
+    let c = data[0]
+    if !(c is '`' | '~') { return .None }
+    let i = 1 + scan_ch_repeat(data[1..], c)
+    if i < MIN_FENCE_LENGTH { return .None }
+    if c == '`' {
+        // Like scan_nextline, only LF ends the backtick search.
+        for b in data[i..] {
+            if b == '\n' { break }
+            if b == '`' { return .None }
+        }
+    }
+    .Some((i, c))
+}
+
+priv fn scan_blockquote_start(data: [u8]) -> Option<u64> {
+    if data.is_empty() || data[0] != '>' { return .None }
+    .Some(1 + scan_ch(data[1..], ' '))
+}
+
+/// Return bytes scanned, delimiter, list start and indent.
+priv fn scan_listitem(bytes: [u8]) -> Option<(u64, u8, u64, u64)> {
+    let (width, c, start) = scan_list_prefix(bytes)?
+    let rest = bytes[width..]
+    // This interruption test counts tabs from the end of the marker.
+    let (offset, spaces) = calc_indent(rest, CODE_INDENT + 1)
+    let post_bytes = offset
+    let post_indent = spaces
+    if post_indent == 0 {
+        let _ = scan_eol(rest)?
+        post_indent += 1
+    } else if post_indent > CODE_INDENT {
+        post_bytes = 1
+        post_indent = 1
+    }
+    // Everything before offset was whitespace, even if the indent was reset.
+    if scan_blank_line(rest[offset..]).is_some() {
+        post_bytes = 0
+        post_indent = 1
+    }
+    .Some((width + post_bytes, c, start, width + post_indent))
+}
+
+priv fn table_alignment_after_colon(start_col: bool, active: Alignment) -> Alignment {
+    match (start_col, active) {
+        (true, .None) => .Left
+        (false, .Left) => .Center
+        (false, .None) => .Right
+        _ => active
+    }
+}

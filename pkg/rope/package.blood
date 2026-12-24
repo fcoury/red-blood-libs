@@ -1,0 +1,7 @@
+// Local text buffer replacing Ropey in red.
+Package {
+    name: "rope"
+    deps: []
+    caps: []
+    test_caps: [.Fs]
+}

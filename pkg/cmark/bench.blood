@@ -1,0 +1,71 @@
+// Offset iterator and block pass timings from tools/recorder/cmark/speed.rs and record.rs.
+namespace cmark
+
+priv const BENCH_OPTIONS: Options = Options {
+    tables: true, strikethrough: true, tasks: true, alerts: true, math: true
+}
+
+// A test supplies file access without granting capabilities to the parser.
+// Bound both the suite and the generated inputs before repeating them.
+priv const MAX_SUITE_BYTES: u64 = 60_000
+priv const REPEATS: u64 = 20_000
+
+test "benchmark Markdown offsets" {
+    provide { std.sys.Host } {
+        let suite = benchmark_suite()?
+        assert !suite.is_empty() && suite.len() <= MAX_SUITE_BYTES
+        for scale in 1..=2 {
+            let text = suite.repeat(scale)
+            measure_markdown("suite blocks", text, true)
+            measure_markdown("suite events", text, false)
+        }
+
+        let pieces: Vec<str> = [
+            "*a_ ", "a**b", "[a](<b", "[", "![[]()", "> ", "- ", "`a``", "$", "{$",
+            "<!--", "<?", "<a ", "&", "\\", "[a]: b\n\n[a] ", "|a", "| - ", "~~~\n",
+            "1. a\n", "*a **a ", "_a __a ", "]("
+        ]
+        for piece in pieces {
+            for scale in 1..=2 {
+                let text = piece.repeat(REPEATS * scale)
+                measure_markdown(std.json.encode(piece), text, false)
+            }
+        }
+    }
+}
+
+// Like speed.rs, time five complete parses including destruction of the parser.
+priv fn measure_markdown(name: str, text: str, blocks: bool) needs { std.sys.Stdio } {
+    let config = std.perf.BenchConfig { samples: 5, warmup_batches: 0, fixed_batch_iters: .Some(1) }
+    let b = std.perf.Bencher.with_config(name, config)
+    let count: u64 = 0
+    while b.step() {
+        if blocks {
+            let (tree, _) = run_first_pass(text, BENCH_OPTIONS)
+            count += tree.nodes.len() - 1
+        } else {
+            let parser = Parser.new(text, BENCH_OPTIONS)
+            while parser.next().is_some() { count += 1 }
+        }
+    }
+    assert count > 0
+    let ns = b.finish().stats.min_ns_per_iter.to_u64()
+    std.sys.Stdio.eprintln("$name ${text.len()} bytes $ns ns")
+}
+
+priv fn benchmark_suite() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let path = "third_party/pulldown-cmark/suite"
+    let files = std.sys.Fs.list(path)?
+    files.sort_by { a, b => a.name.cmp(b.name) }
+    let texts: Vec<str> = []
+    for file in files {
+        let source = std.sys.Fs.read_text(std.path.join(path, file.name))?
+        let sections = source.split("let original = r##\"")
+        for i in 1..sections.len() {
+            let end = sections[i].find("\"##;") ?? sections[i].len()
+            let original: view str = sections[i][..end]
+            texts.push(original.to_owned())
+        }
+    }
+    std.text.join(texts, "\n\n")
+}

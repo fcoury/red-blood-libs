@@ -1,0 +1,131 @@
+// Invariants of red's weighted tree and linked leaves, replacing ropey/src/tree.
+namespace rope
+
+priv struct Slots {
+    priv blocks: Set<u64>
+    priv branches: Set<u64>
+    priv strings: Set<u64>
+    priv previous: Option<u64>
+}
+
+test "block scans agree with scalar counts" {
+    let text = "abcd\n0123456789\r\né世界👩\u{85}\u{2028}\u{2029}\u{b}\u{c}\r".repeat(3)
+    let counts = ZERO
+    while counts.bytes < text.len() {
+        assert scalar_byte(text, counts.chars) == counts.bytes
+        let part = scalar_counts(text, counts.bytes)
+        counts = plus(counts, part)
+        assert scan(text, counts.bytes, std.u64.MAX) == counts
+        if part.breaks > 0 { assert scan(text, text.len(), counts.breaks) == counts }
+    }
+    assert measure(text) == counts
+}
+
+test "splits and merges reuse slots during a long editing session" {
+    let original = "x".repeat(TARGET_BLOCK_BYTES * MAX_CHILDREN)
+    let rope = Rope.from_str(original)
+    let inserted = "a😀\r\n".repeat(TARGET_BLOCK_BYTES * 3)
+    let at = TARGET_BLOCK_BYTES * 5
+    for _ in 0..40 {
+        rope.insert(at, inserted)
+        check_tree(rope.tree)
+        assert rope.tree.height >= 2
+        rope.remove(at, at + inserted.char_count())
+        check_tree(rope.tree)
+        assert rope.eq_str(original)
+    }
+    // A slot per minimum-size live block suffices even at peak occupancy.
+    let peak = (original.len() + inserted.len()) / MIN_BLOCK_BYTES
+    assert rope.tree.blocks.len() <= peak
+    assert rope.tree.edited.len() <= peak
+    assert rope.tree.branches.len() <= peak / (MAX_CHILDREN / 2) + 1
+}
+
+test "deleting at a branch boundary joins a pair and shrinking releases storage" {
+    let at = TARGET_BLOCK_BYTES * MAX_CHILDREN
+    let left = "x".repeat(at - 1)
+    let right = "y".repeat(at - 2)
+    let rope = Rope.from_str("$left\r!\n$right")
+    rope.remove(at, at + 1)
+    check_tree(rope.tree)
+    assert rope.len_lines() == 2
+    assert rope.slice(at - 1, at).len_lines() == 1
+    assert rope.slice(at, at + 1).len_lines() == 2
+    rope.remove(1, rope.len_chars() - 1)
+    check_tree(rope.tree)
+    assert rope.eq_str("xy")
+    assert rope.tree.original.len() == 2 && rope.tree.blocks.len() == 1
+}
+
+test "a terminator between two full blocks needs a third block" {
+    let prefix = "x".repeat(TARGET_BLOCK_BYTES - 1)
+    let suffix = "y".repeat(TARGET_BLOCK_BYTES)
+    let rope = Rope.from_str("$prefix\r$suffix")
+    rope.insert(0, suffix)
+    rope.insert(rope.len_chars(), prefix)
+    rope.insert(MAX_BLOCK_BYTES, "\n")
+    check_tree(rope.tree)
+    assert rope.tree.blocks.len() - rope.tree.free_blocks.len() == 3
+    assert rope.len_lines() == 2
+    assert rope.eq_str("$suffix$prefix\r\n$suffix$prefix")
+}
+
+test "a split propagates through a full root and deletion collapses it" {
+    let size = TARGET_BLOCK_BYTES * MAX_CHILDREN * MAX_CHILDREN
+    let rope = Rope.from_str("x".repeat(size))
+    rope.insert(size / 2, "y".repeat(MAX_BLOCK_BYTES))
+    assert rope.tree.height == 3
+    check_tree(rope.tree)
+    rope.remove(size / 4, 3 * size / 4)
+    assert rope.tree.height == 2
+    check_tree(rope.tree)
+    assert rope.eq_str("x".repeat(size / 2 + MAX_BLOCK_BYTES))
+}
+
+priv fn check_tree(tree: Tree) {
+    let slots = Slots { blocks: [], branches: [], strings: [], previous: .None }
+    check_child(tree, tree.root, tree.height, mut slots)
+    let .Some(last) = slots.previous else {
+        assert false
+        return
+    }
+    assert tree.blocks[last].next.is_none()
+    check_slots(mut slots.blocks, tree.free_blocks, tree.blocks.len())
+    check_slots(mut slots.branches, tree.free_branches, tree.branches.len())
+    check_slots(mut slots.strings, tree.free_strings, tree.edited.len())
+}
+
+priv fn check_child(tree: Tree, child: Child, height: u64, mut slots: Slots) {
+    let index = child.index
+    if height > 0 {
+        assert slots.branches.insert(index)
+        let branch: view Branch = tree.branches[index]
+        let minimum = if height == tree.height { 2 } else { MAX_CHILDREN / 2 }
+        assert branch.len >= minimum && branch.len <= MAX_CHILDREN
+        assert branch_child(tree, index).counts == child.counts
+        for i in 0..branch.len { check_child(tree, branch.children[i], height - 1, mut slots) }
+        return
+    }
+
+    assert slots.blocks.insert(index)
+    let block = tree.blocks[index]
+    if block.storage is .Edited(slot) { assert slots.strings.insert(slot) }
+    let value = contents(tree, index)
+    assert block.bytes == value.len() && block.bytes <= MAX_BLOCK_BYTES
+    assert tree.height == 0 || block.bytes >= MIN_BLOCK_BYTES
+    assert measure(value) == child.counts
+    assert block.previous == slots.previous
+    if slots.previous is .Some(previous) {
+        assert tree.blocks[previous].next == .Some(index)
+        assert !joins_pair(contents(tree, previous), value)
+    }
+    slots.previous = .Some(index)
+}
+
+priv fn check_slots(mut live: Set<u64>, free: Vec<u64>, total: u64) {
+    for index in free {
+        assert index < total
+        assert live.insert(index)
+    }
+    assert live.len() == total
+}

@@ -1,0 +1,47 @@
+// Unix operations for lib.rs and freedesktop.rs. Fs.rename would overwrite a racing writer.
+namespace trash
+
+pub shareable extern service Unix {
+    fn rename_exclusive(
+        source: std.ffi.CStr,
+        destination: std.ffi.CStr
+    ) -> i32 fails { std.os.Errno } = "red_trash_move"
+    fn realpath(path: std.ffi.CStr, mut out: [u8]) -> i32 fails { std.os.Errno } = "red_trash_realpath"
+    fn message(code: i32, mut out: [u8]) -> i32 = "red_trash_message"
+}
+
+priv fn real_path(path: std.path.OsPath) -> std.path.OsPath needs { Unix } fails { std.os.Errno } {
+    provide { std.mem.Arena } {
+        let input = std.ffi.CStr.from_bytes(path.view_of()) catch {
+            std.Malformed { .. } => fail std.os.Errno { code: std.os.EINVAL }
+        }
+        // Linux PATH_MAX also covers Darwin's shorter paths.
+        let bytes: [u8; 4096] = [0; 4096]
+        let length = Unix.realpath(input, mut bytes)?
+        std.path.OsPath.from_bytes(bytes[..length.to_u64()])
+    }
+}
+
+// An EXDEV copy followed by removing the source tree can lose concurrent additions.
+priv fn move_no_replace(
+    source: std.path.OsPath,
+    destination: std.path.OsPath
+) needs { Unix } fails { std.os.Errno } {
+    provide { std.mem.Arena } {
+        let from = std.ffi.CStr.from_bytes(source.view_of()) catch {
+            std.Malformed { .. } => fail std.os.Errno { code: std.os.EINVAL }
+        }
+        let to = std.ffi.CStr.from_bytes(destination.view_of()) catch {
+            std.Malformed { .. } => fail std.os.Errno { code: std.os.EINVAL }
+        }
+        let _ = Unix.rename_exclusive(from, to)?
+    }
+}
+
+priv fn os_message(code: i32) -> str needs { Unix } {
+    // POSIX error messages are short. Reject a truncated message.
+    let bytes: [u8; 1024] = [0; 1024]
+    let length = Unix.message(code, mut bytes)
+    if length < 0 || length.to_u64() >= bytes.len() { return "Unknown error $code" }
+    std.text.from_utf8_lossy(bytes[..length.to_u64()])
+}

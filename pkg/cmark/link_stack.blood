@@ -1,0 +1,39 @@
+// Link and image openers from pulldown-cmark/parse.rs.
+namespace cmark
+
+@derive(Copy, Eq)
+priv enum LinkStackTy { Link, Image, Disabled }
+
+@derive(Copy)
+priv struct LinkStackEl {
+    priv node: u64
+    priv ty: LinkStackTy
+}
+
+priv struct LinkStack {
+    priv inner: Vec<LinkStackEl>
+    // Only elements added since the last disable need to be visited.
+    priv disabled_ix: u64
+}
+
+priv fn push_link(mut stack: LinkStack, element: LinkStackEl) {
+    stack.inner.push(element)
+}
+
+priv fn pop_link(mut stack: LinkStack) -> Option<LinkStackEl> {
+    let element = (try stack.inner.pop()).ok()
+    stack.disabled_ix = std.num.min(stack.disabled_ix, stack.inner.len())
+    element
+}
+
+priv fn clear_links(mut stack: LinkStack) {
+    stack.inner.clear()
+    stack.disabled_ix = 0
+}
+
+priv fn disable_all_links(mut stack: LinkStack) {
+    for index in stack.disabled_ix..stack.inner.len() {
+        if stack.inner[index].ty is .Link { stack.inner[index].ty = .Disabled }
+    }
+    stack.disabled_ix = stack.inner.len()
+}

@@ -1,0 +1,36 @@
+// SIGWINCH watch for vendor/crossterm/src/event/source/unix/mio.rs.
+// Blood's terminal runtime owns the nonblocking pipe, handler and saved disposition.
+namespace tty
+
+// term_enter couples the resize watch to a caller-supplied raw-mode transaction.
+// Here that transaction is empty: Reader owns mode changes and crash cleanup
+// independently. The bridge owns no descriptors for read/write interception.
+priv layer ResizeOnly: std.os.TermExitBridge {
+    fn enter_raw(input: i32, output: i32) -> i32 { 0 }
+    fn abort_enter() -> i32 { 0 }
+    fn write_owned_once(fd: i32, buf: [u8]) -> (i64, i32) { (0, 0) }
+    fn read_owned_once(fd: i32, mut buf: [u8]) -> (i64, i32) { (0, 0) }
+}
+
+// Only SIGWINCH is an input event. Keep watching even after stdin hangs up.
+priv layer ResizeWait: std.os.TermWaitBridge {
+    fn take_resumed() -> i32 { 0 }
+    fn resume_err_for(fd: i32) -> i32 { 0 }
+    fn resume_err_for_wait(fd: i32, extra_fd: i32) -> i32 { 0 }
+    fn wait_watch_tty(fd: i32, extra_fd: i32, owner_in: i32, owner_out: i32) -> i32 { 1 }
+}
+
+// TH_BIT_* in std/rt/term_exit/host.blood. Only input remains level-triggered.
+priv const INPUT_BIT: i32 = 1
+priv const RESIZE_BIT: i32 = 2
+priv const WAKE_BIT: i32 = 4
+
+priv fn watch_resize(fd: i32) needs { std.os.Libc } fails { std.sys.IoError } {
+    let status = provide { ResizeOnly } { std.os.term_enter(fd, fd) }
+    if status < 0 { fail std.sys.io_of(-status, "watch SIGWINCH") }
+}
+
+priv fn wait_terminal(fd: i32, timeout: Option<u64>) -> i32 needs { std.os.Libc } {
+    let ns = if timeout is .Some(n) { std.num.min(n, std.i64.MAX.to_u64()).to_i64() } else { -1 }
+    provide { ResizeWait } { std.os.term_wait_ex(fd, -1, ns) }
+}

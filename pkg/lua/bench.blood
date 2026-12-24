@@ -1,0 +1,112 @@
+// Timings from tools/recorder/crates/src/lua.rs, show_speed.
+// Each sample resets the instruction budget at the same points as mlua.
+namespace lua
+
+priv const LINES: str = "local t = {}; for i = 1, 2000 do t[i] = {text = 'line ' .. i, style = 'comment', column = i} end; return t"
+priv const QUESTIONS: str = "while true do ask({name = 'row', line = 1}) end"
+
+@derive(Copy)
+priv enum Work { Turn, Read, Write, Json }
+
+// blood bench cannot provide an extern service. Drive the same Bencher
+// from a test root so the library does not need clock or stdio capabilities.
+// `blood test` takes one sample, which checks the work. BENCH=1 takes ten.
+test "Lua timings" {
+    provide { Vm, std.sys.Host } {
+        measure("turn", .Turn, 100_000)?
+        measure("from Lua", .Read, 200)?
+        measure("to Lua", .Write, 200)?
+        measure("JSON", .Json, 200)?
+    }
+}
+
+priv fn measure(
+    name: str,
+    work: Work,
+    iterations: u64
+) needs { Vm, std.sys.Env, std.sys.Stdio } fails { Error, Refusal } {
+    let samples: u64 = if std.sys.Env.var("BENCH").is_some() { 10 } else { 1 }
+    let config = std.perf.BenchConfig { samples, warmup_batches: 0, fixed_batch_iters: .Some(iterations) }
+    let b = std.perf.Bencher.with_config(name, config)
+    let count = benchmark(mut b, work)?
+    assert count == iterations * samples
+    let report = b.finish()
+    std.sys.Stdio.eprintln("$name ${report.stats.min_ns_per_iter} ns")
+}
+
+priv fn benchmark(
+    mut b: std.perf.Bencher,
+    work: Work
+) -> u64 needs { Vm } fails { Error, Refusal } {
+    let state = State.open(Limits {})?
+    defer State.close(move state)
+    let globals = state.globals()?
+    let env = state.base_environment()?
+    let red = state.create_table()?
+    state.install_data(red)?
+    state.set(env, .Data(.String("red")), .Table(red), .Normal)?
+    if work is .Turn {
+        let bind = state.load("local env = ...; env.ask = coroutine.yield", "@bind", globals)?
+        let _ = state.call(bind, [.Table(env)])?
+        return questions(mut b, mut state, env)?
+    }
+    lines(mut b, mut state, env, work)?
+}
+
+priv fn lines(
+    mut b: std.perf.Bencher,
+    mut state: State,
+    env: Handle,
+    work: Work
+) -> u64 needs { Vm } fails { Error, Refusal } {
+    let chunk = state.load(LINES, "@lines", env)?
+    state.begin_turn()?
+    let values = state.call(chunk, [])?
+    let data = state.from_lua(values[0])?
+    let count: u64 = 0
+    while b.step() {
+        match work {
+            .Read => { let _ = state.from_lua(values[0])? },
+            .Write => {
+                let .Table(root) = state.to_lua(data)? else { fail Error { message: "expected lines" } }
+                state.release(root)?
+            },
+            .Json => {
+                state.begin_turn()?
+                let encode = state.load("return red.json.encode(...)", "@encode", env)?
+                let _ = state.call(encode, values)?
+                state.release(encode)?
+            },
+            .Turn => assert false,
+        }
+        count += 1
+    }
+    count
+}
+
+priv fn questions(
+    mut b: std.perf.Bencher,
+    mut state: State,
+    env: Handle
+) -> u64 needs { Vm } fails { Error, Refusal } {
+    let chunk = state.load(QUESTIONS, "@ask", env)?
+    let first = state.start(chunk, [])?
+    let thread = read_question(mut state, first)?
+    let reply: Vec<Value> = [.Data(.Int(1))]
+    let count: u64 = 0
+    while b.step() {
+        state.begin_turn()?
+        let next = state.resume(thread, reply)?
+        thread = read_question(mut state, next)?
+        count += 1
+    }
+    count
+}
+
+priv fn read_question(mut state: State, turn: Turn) -> Handle needs { Vm } fails { Error, Refusal } {
+    let .Waiting { thread, values, .. } = turn else { fail Error { message: "expected yield" } }
+    let .Table(row) = values[0] else { fail Error { message: "expected row" } }
+    let _ = state.from_lua(values[0])?
+    state.release(row)?
+    thread
+}

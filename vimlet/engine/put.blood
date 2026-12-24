@@ -1,0 +1,308 @@
+// Register puts, rectangular replacements and line joins.
+// From vimlet/src/engine/put.rs. Finish planning with a borrowed register before
+// handing the session back to edit, so the register's text and keys stay in place.
+namespace vimlet
+
+priv fn paste<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    before: bool,
+    document: DocumentView<T, G>
+) -> Step {
+    let empty = Register.from_text("", .Character)
+    let register: view Register = session.registers.get(std.text.Char('"')) ?? empty
+    if register.text.is_empty() && document.selection.is_none() {
+        return .Consumed
+    }
+    if document.selection is .Some(selection) && selection.shape is .Block(_) {
+        return resolve_request(mut session, mut state, move command, .Block(selection), document)
+    }
+    let plan = put_plan(document, register, command.count, before)
+    edit(mut session, mut state, move command, document, move plan)
+}
+
+priv fn join<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    spaces: bool,
+    document: DocumentView<T, G>
+) -> Step {
+    let first = if document.selection is .Some(selection) {
+        std.num.min(selection.anchor.value, selection.cursor.value)
+    } else {
+        document.cursor.value
+    }
+    let start = document.text.line_start(first)
+    let count = if document.selection is .Some(selection) {
+        let last = std.num.max(selection.anchor.value, selection.cursor.value)
+        document.text.line_index(last) - document.text.line_index(first) + 1
+    } else {
+        std.num.max(command.count, 2)
+    }
+    let end = document.text.line_end(start)
+    let text = document.text.slice(start, end).into_str()
+    let cursor = start + text.len()
+    let joined = false
+    for _ in 1..count {
+        let next = document.text.next_line(end)
+        if next <= end || next >= document.text.len_bytes() { break }
+        cursor = start + text.len()
+        end = document.text.line_end(next)
+        let source = document.text.slice(next, end)
+        join_append(mut text, source.as_str(), spaces)
+        joined = true
+    }
+    if !joined { return .Consumed }
+    let plan = PlannedEdit {
+        replacements: [Replacement { range: TextRange.new(start, end), text: move text }],
+        cursor: ByteOffset { value: cursor },
+        mode: .Normal,
+        register: .None
+    }
+    edit(mut session, mut state, move command, document, move plan)
+}
+
+priv fn block_replacements<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>, first: u64, ranges: [TextRange], text: str, count: u64
+) -> Vec<Replacement> {
+    let resolver = MotionResolver.from_view(document)
+    let column = resolver.column(first)
+    let line: Option<u64> = .Some(document.text.line_start(first))
+    let offset: u64 = 0
+    let replacements: Vec<Replacement> = []
+    let extra = ""
+    let index: u64 = 0
+    // An offset at the end still contributes an empty row after a trailing LF.
+    while offset <= text.len() || index < ranges.len() {
+        let selected: Option<TextRange> = if index < ranges.len() {
+            .Some(ranges[index])
+        } else {
+            .None
+        }
+        index += 1
+        let row = put_next_row(text, mut offset, count)
+        let .Some(start) = line else {
+            extra.push("\n")
+            extra.push(" ".repeat(column))
+            extra.push(row)
+            continue
+        }
+        let end = document.text.line_end(start)
+        let end_column = resolver.column(end)
+        let pos = if column >= end_column { end } else { resolver.at_column(start, column) }
+        let range = selected ?? TextRange.new(pos, pos)
+        let padding = if row.is_empty() { 0 } else { column.saturating_sub(end_column) }
+        let padded = if padding == 0 { move row } else { " ".repeat(padding).concat(row) }
+        replacements.push(Replacement { range, text: move padded })
+        line = if document.text.line_end(range.end.value) < document.text.len_bytes() {
+            .Some(document.text.next_line(range.end.value))
+        } else {
+            .None
+        }
+    }
+    if !extra.is_empty() {
+        put_extra_rows(mut replacements, document.text.len_bytes(), move extra)
+    }
+    move replacements
+}
+
+priv fn put_plan<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>, register: Register, count: u64, before: bool
+) -> PlannedEdit {
+    let resolver = MotionResolver.from_view(document)
+    let effect = put_register_effect(document.selection, before)
+    let selected: Vec<TextRange> = if document.selection is .Some(selection) {
+        selection_range(resolver, selection).ranges
+    } else {
+        []
+    }
+    let linewise = document.selection is .Some(selection) && selection.shape is .Line
+    let (replacements, cursor) = if register.shape is .Block(_) && !linewise {
+        let first = if selected.is_empty() {
+            put_position(resolver, before)
+        } else {
+            selected[0].start.value
+        }
+        let rows = block_replacements(document, first, selected, register.text, count)
+        (move rows, first)
+    } else {
+        let copies = std.num.max(count, 1)
+        let (replacement, pos) = put_single(document, register, copies, before, selected)
+        let single: Vec<Replacement> = [move replacement]
+        (move single, pos)
+    }
+    PlannedEdit {
+        replacements: move replacements,
+        cursor: ByteOffset { value: cursor },
+        mode: .Normal,
+        register: move effect
+    }
+}
+
+priv fn put_register_effect(selection: Option<Selection>, before: bool) -> Option<DeletedRegister> {
+    if before { return .None }
+    let selected = selection?
+    .Some(DeletedRegister {
+        shape: selected.shape,
+        numbered: false,
+        separator_bytes: 0,
+        ends_on_empty_line: false,
+        projected_rows: []
+    })
+}
+
+priv fn put_position<T: TextSource, G: Geometry>(resolver: MotionResolver<T, G>, before: bool) -> u64 {
+    if before { return resolver.cursor }
+    std.num.min(resolver.next(resolver.cursor), resolver.text.line_end(resolver.cursor))
+}
+
+priv fn put_single<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>,
+    register: Register,
+    count: u64,
+    before: bool,
+    selected: [TextRange]
+) -> (Replacement, u64) {
+    if document.selection is .Some(selection) {
+        let range = selected[0]
+        if selection.shape is .Line {
+            let text = put_over_lines(document.text, range, register, count)
+            let cursor = range.start.value + put_indent(text)
+            return (Replacement { range, text: move text }, cursor)
+        }
+        if register.shape is .Line {
+            let text = put_line_text("\n", register, count).finish()
+            return (Replacement { range, text: move text }, range.start.value + 1)
+        }
+        return put_characters(range, register.text, count)
+    }
+    if register.shape is .Line {
+        return put_lines(document, register, count, before)
+    }
+    let pos = put_position(MotionResolver.from_view(document), before)
+    put_characters(TextRange.new(pos, pos), register.text, count)
+}
+
+priv fn put_over_lines<T: TextSource>(
+    source: view T,
+    range: TextRange,
+    register: Register,
+    count: u64
+) -> str {
+    let text = put_line_text("", register, count)
+    let end = range.end.value
+    let terminated = source.byte_at(end.saturating_sub(1)) is .Some('\n')
+
+    // A whole-line selection can also be replaced by characters or a block.
+    let ends_with_lf = !text.is_empty() && text.byte(text.len() - 1) == '\n'
+    if !ends_with_lf && terminated {
+        text.push_byte('\n')
+    } else if end == source.len_bytes() && !terminated && ends_with_lf {
+        let len = text.len()
+        text.truncate(len - put_final_ending(source, register.text).len())
+    }
+    text.finish()
+}
+
+priv fn put_lines<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>,
+    register: Register,
+    count: u64,
+    before: bool
+) -> (Replacement, u64) {
+    let pos = if before {
+        document.text.line_start(document.cursor.value)
+    } else {
+        document.text.next_line(document.cursor.value)
+    }
+    let range = TextRange.new(pos, pos)
+    if !before && pos == document.text.len_bytes() && pos > 0
+        && document.text.byte_at(pos - 1) != .Some('\n') {
+        let (text, ending) = put_after_last_line(document.text, register, count)
+        return (Replacement { range, text: move text }, pos + ending)
+    }
+    (Replacement { range, text: put_line_text("", register, count).finish() }, pos)
+}
+
+// After an unterminated last line, move the final line ending to the front.
+// Return the text and the length of that ending.
+priv fn put_after_last_line<T: TextSource>(
+    source: view T, register: Register, count: u64
+) -> (str, u64) {
+    let ending = put_final_ending(source, register.text)
+    let text = put_line_text(ending, register, count)
+    let end = text.len() - ending.len()
+    text.truncate(end)
+    (text.finish(), ending.len())
+}
+
+// Yanking a final line that ends in a lone CR adds only a LF. In such a document
+// the CR is text and not half of a CRLF.
+priv fn put_final_ending<T: TextSource>(source: view T, register_text: str) -> str {
+    let lone_cr = source.byte_at(source.len_bytes().saturating_sub(1)) is .Some('\r')
+    if register_text.ends_with("\r\n") && !lone_cr { "\r\n" } else { "\n" }
+}
+
+// A host can omit the final LF. Complete each copy in the replacement so the
+// stored text stays intact for clipboard comparisons and macro playback.
+priv fn put_line_text(prefix: str, register: Register, count: u64) -> std.text.Builder {
+    if register.shape != .Line || register.text.is_empty() || register.text.ends_with("\n") {
+        return put_repeated_text(prefix, register.text, count)
+    }
+    let text = std.text.Builder.with_capacity(prefix.len() + (register.text.len() + 1) * count)
+    text.push_str(prefix)
+    for _ in 0..count { text.push_line(register.text) }
+    move text
+}
+
+priv fn put_repeated_text(prefix: str, value: str, count: u64) -> std.text.Builder {
+    let text = std.text.Builder.with_capacity(prefix.len() + value.len() * count)
+    text.push_str(prefix)
+    if !value.is_empty() {
+        for _ in 0..count { text.push_str(value) }
+    }
+    move text
+}
+
+priv fn put_characters(range: TextRange, value: str, count: u64) -> (Replacement, u64) {
+    let text = value.repeat(count)
+    let cursor = if text.contains("\n") {
+        range.start.value
+    } else {
+        range.start.value + TextSource.prev_grapheme(text, text.len())
+    }
+    (Replacement { range, text: move text }, cursor)
+}
+
+priv fn put_indent(text: str) -> u64 {
+    text.skip_bytes(0) { byte => byte is ' ' | '\t' }
+}
+
+priv fn join_append(mut text: str, source: str, spaces: bool) {
+    let start = if spaces { put_indent(source) } else { 0 }
+    let rest: view str = source[start..]
+    if spaces && !text.is_empty() && !text.ends_with(" ") && !text.ends_with("\t")
+        && !rest.starts_with(")") && !rest.is_empty() {
+        text.push(" ")
+    }
+    text.push(rest)
+}
+
+priv fn put_next_row(text: str, mut offset: u64, count: u64) -> str {
+    if offset > text.len() { return "" }
+    let end = text.find_byte_in(offset, text.len(), '\n')
+    let row: view str = text[offset..end]
+    offset = end + 1
+    put_repeated_text("", row, std.num.max(count, 1)).finish()
+}
+
+priv fn put_extra_rows(mut replacements: Vec<Replacement>, eof: u64, move extra: str) {
+    let len = replacements.len()
+    if len > 0 && replacements[len - 1].range.end.value == eof {
+        replacements[len - 1].text.push(extra)
+    } else {
+        replacements.push(Replacement { range: TextRange.new(eof, eof), text: move extra })
+    }
+}

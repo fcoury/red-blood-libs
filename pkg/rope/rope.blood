@@ -1,0 +1,41 @@
+// Owned UTF-8 text and content equality, replacing ropey/src/rope.rs in red.
+namespace rope
+
+/// An editable UTF-8 document. Characters are Unicode scalar values.
+/// Positions are zero-based. Conversions accept the end position, but
+/// reading a character or line requires an index strictly below its count.
+/// Invalid indices trap unless the method returns an Option.
+///
+/// Lines include their endings. Only LF ends a line, and a CR right before it
+/// belongs to the ending. An empty document has one empty line, and a final
+/// line ending is followed by an empty line.
+///
+/// Blood's built-in `clone()` makes an independent, linear-time copy.
+pub struct Rope {
+    priv tree: Tree
+}
+
+/// Copy UTF-8 text into a new rope. Pass an empty string for an empty rope.
+pub fn Rope.from_str(text: str) -> Rope {
+    Rope { tree: build_tree(text.clone()) }
+}
+
+/// Copy all text into one owned string.
+pub fn Rope.to_str(text: Rope) -> str {
+    if text.tree.edited.is_empty() && text.len_bytes() == text.tree.original.len() {
+        return text.tree.original.clone()
+    }
+    whole(text).to_str()
+}
+
+/// Compare UTF-8 contents without flattening the rope.
+pub fn Rope.eq_str(text: Rope, other: str) -> bool {
+    whole(text).eq_str(other)
+}
+
+impl Eq for Rope {
+    /// Compare text independently of block boundaries and edit history.
+    fn eq(a: Rope, b: Rope) -> bool {
+        whole(a) == whole(b)
+    }
+}

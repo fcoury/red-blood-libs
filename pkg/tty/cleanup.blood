@@ -1,0 +1,63 @@
+// Crash cleanup from red/src/main.rs and src/keyboard.rs. Traps skip defer.
+// Register a termios snapshot and inverse bytes with Blood before entering raw mode.
+namespace tty
+
+/// Only red knows which mode was enabled. None also covers an already stopped keyboard.
+@derive(Copy, Eq, Show)
+pub enum KeyboardReset {
+    None
+    Kitty
+    Xterm
+}
+
+/// OSC 112, paste off, focus off, main screen, cursor visible. The panic hook
+/// omits mouse capture and appearance subscriptions, unlike normal shutdown.
+priv const PANIC_SUFFIX: str = "\x1b]112\x1b\\\x1b[?2004l\x1b[?1004l\x1b[?1049l\x1b[?25h"
+
+/// Blood 0.0.19's inline slot can replace up to 32 inverse bytes in place.
+/// Fixed property slots keep the first inverse. A fresh registration while
+/// raw would capture the wrong termios.
+priv const CLEANUP_PREFIX_SLOT: i32 = 4
+
+/// Before enabling raw mode, claim the exclusive std.os.ExitCleanup slot with
+/// stdout, PANIC_SUFFIX and the reader's input fd. Install the None prefix
+/// with set_keyboard_reset. Roll back the registration if this fails.
+pub fn Reader.register_cleanup(
+    mut reader: Reader
+) needs { std.os.ExitCleanup, std.os.Libc } fails { std.sys.IoError } {
+    if reader.is_raw_mode_enabled() { fail std.sys.io(.Invalid, "register cleanup in raw mode") }
+    let _ = std.os.ExitCleanup.register(STDOUT, PANIC_SUFFIX, reader.source.tty_fd, 1) catch {
+        std.os.Errno { code } => fail std.sys.io_of(code, "register terminal cleanup"),
+    }
+    reader.cleanup_armed = true
+    errdefer { let _ = try reader.clear_cleanup() }
+    reader.set_keyboard_reset(.None)?
+}
+
+/// After starting a keyboard mode, install its inverse. Reset to None before
+/// stopping the mode normally to avoid a second pop. Use term_exit_set_prop_for
+/// with empty on bytes, allow_raw = 0 and the prefix as off bytes.
+pub fn Reader.set_keyboard_reset(
+    mut reader: Reader,
+    reset: KeyboardReset
+) needs { std.os.Libc } fails { std.sys.IoError } {
+    if !reader.cleanup_armed { fail std.sys.io(.Invalid, "terminal cleanup is not armed") }
+    let prefix = panic_prefix(reset)
+    let code = std.os.term_exit_set_prop_for(STDOUT, CLEANUP_PREFIX_SLOT, 0, "", prefix)
+    if code != 0 { fail std.sys.io_of(code, "set keyboard reset") }
+}
+
+/// After normal terminal restoration, use ExitCleanup.clear to disarm without
+/// emitting the panic sequence again. Only clear a slot owned by this reader.
+pub fn Reader.clear_cleanup(mut reader: Reader) needs { std.os.ExitCleanup } fails { std.sys.IoError } {
+    if !reader.cleanup_armed { return }
+    let code = std.os.ExitCleanup.clear()
+    if code != 0 { fail std.sys.io_of(code, "clear terminal cleanup") }
+    reader.cleanup_armed = false
+}
+
+/// End synchronized updates and enable wrapping before undoing the keyboard mode.
+priv fn panic_prefix(reset: KeyboardReset) -> str {
+    let stop = match reset { .None => "", .Kitty => "\x1b[<1u", .Xterm => "\x1b[>4m" }
+    "\x1b[?2026l\x1b[?7h$stop"
+}

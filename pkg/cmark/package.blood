@@ -1,0 +1,5 @@
+Package {
+    name: "cmark"
+    caps: []
+    test_caps: [.Fs, .Stdio]
+}

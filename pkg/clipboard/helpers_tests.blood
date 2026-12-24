@@ -1,0 +1,125 @@
+// Fake desktop tools for the native clipboard in red/src/clipboard.rs.
+// Only absolute paths in a private directory can pass helper discovery.
+namespace clipboard
+
+priv bundle Desktop = { std.sys.SystemFs, std.sys.Env.Test, std.sys.SystemProcess, PasteboardSys }
+
+test "display variables and executable availability select the helper" {
+    provide { Desktop } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        check_discovery(dir.path())?
+    }
+}
+
+test "each helper receives the exact selection and operation arguments" {
+    provide { Desktop } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        check_arguments(dir.path())?
+    }
+}
+
+priv fn helper_directory() -> std.r#test.TempDir needs { Desktop } fails { std.sys.IoError } {
+    let dir = std.r#test.TempDir.new_in(std.sys.Fs.resolve(".")?, "clipboard")?
+    std.sys.Env.Test.set("PATH", dir.path())
+    move dir
+}
+
+priv fn install_helper(
+    dir: str,
+    name: str,
+    script: str
+) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = std.path.join(dir, name)
+    let fd = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, "#!/bin/sh\nset -eu\n$script\n")?
+    std.sys.set_file_mode(fd, 0o700)?
+}
+
+priv fn check_discovery(dir: str) needs { Desktop } fails { std.sys.IoError, Error } {
+    assert (try connect_helper()) is .Err(e) && e.message.contains("no clipboard display")
+    std.sys.Env.Test.set("DISPLAY", "")
+    std.sys.Env.Test.set("WAYLAND_DISPLAY", "")
+    assert (try connect_helper()) is .Err(e) && e.message.contains("no clipboard display")
+    std.sys.Env.Test.set("DISPLAY", ":1")
+    std.sys.write_text(std.path.join(dir, "xclip"), "not executable")?
+    assert (try connect_helper()) is .Err(e) && e.message.contains("no clipboard helper")
+    install_helper(dir, "xsel", "exit 0")?
+    assert connect_helper()? is .Xsel(_)
+    install_helper(dir, "xclip", "exit 0")?
+    assert connect_helper()? is .Xclip(_)
+
+    std.sys.Env.Test.set("WAYLAND_DISPLAY", "wayland-1")
+    install_helper(dir, "wl-copy", "exit 0")?
+    assert connect_helper()? is .Xclip(_)
+    std.sys.Env.Test.unset("DISPLAY")
+    assert (try connect_helper()) is .Err(e) && e.message.contains("no clipboard helper")
+    install_helper(dir, "wl-paste", "exit 0")?
+    assert connect_helper()? is .Wayland { .. }
+    std.sys.Env.Test.set("DISPLAY", ":1")
+    assert connect_helper()? is .Wayland { .. }
+    std.sys.Env.Test.unset("WAYLAND_DISPLAY")
+    assert connect_helper()? is .Xclip(_)
+    std.sys.Env.Test.unset("DISPLAY")
+    assert (try connect_helper()) is .Err(e) && e.message.contains("no clipboard display")
+}
+
+priv fn check_arguments(
+    dir: str
+) needs { Desktop } fails { std.sys.IoError, Error, std.Malformed } {
+    let script = r#"/bin/cat >/dev/null
+printf '%s\n' "${0##*/}" "$@" > "${0%/*}/args"
+printf 'reply'"#
+    std.sys.Env.Test.set("DISPLAY", ":1")
+    install_helper(dir, "xsel", script)?
+    check_invocations(dir,
+        "xsel\n--clipboard\n--output\n", "xsel\n--clipboard\n--input\n",
+        "xsel\n--primary\n--output\n", "xsel\n--primary\n--input\n")?
+
+    install_helper(dir, "xclip", script)?
+    check_invocations(dir,
+        "xclip\n-selection\nclipboard\n-out\n", "xclip\n-selection\nclipboard\n-in\n",
+        "xclip\n-selection\nprimary\n-out\n", "xclip\n-selection\nprimary\n-in\n")?
+
+    std.sys.Env.Test.set("WAYLAND_DISPLAY", "wayland-1")
+    install_helper(dir, "wl-copy", script)?
+    install_helper(dir, "wl-paste", script)?
+    check_invocations(dir,
+        "wl-paste\n--no-newline\n--type\ntext\n",
+        "wl-copy\n--type\ntext/plain;charset=utf-8\n",
+        "wl-paste\n--primary\n--no-newline\n--type\ntext\n",
+        "wl-copy\n--primary\n--type\ntext/plain;charset=utf-8\n")?
+}
+
+priv fn check_invocations(
+    dir: str,
+    read: str,
+    write: str,
+    read_primary: str,
+    write_primary: str
+) needs { Desktop } fails { std.sys.IoError, Error, std.Malformed } {
+    let board = Clipboard { backend: .Linux(connect_helper()?) }
+    defer Clipboard.close(move board)
+    check_helper_args(board, std.path.join(dir, "args"), read, write, read_primary, write_primary)?
+}
+
+priv fn check_helper_args(
+    board: Clipboard,
+    args: str,
+    read: str,
+    write: str,
+    read_primary: str,
+    write_primary: str
+) needs { Desktop } fails { std.sys.IoError, Error, std.Malformed } {
+    assert board.primary_selection() == .ReadWrite
+    assert board.get_text()? == .Some("reply")
+    assert std.sys.Fs.read_text(args)? == read
+    board.set_text("text")?
+    assert std.sys.Fs.read_text(args)? == write
+    assert board.read_primary()? == .Some("reply")
+    assert std.sys.Fs.read_text(args)? == read_primary
+    board.copy_primary("text")?
+    assert std.sys.Fs.read_text(args)? == write_primary
+}

@@ -1,0 +1,78 @@
+// FreeDesktop trash selection from freedesktop.rs. The caller supplies the mount table.
+namespace trash
+
+/// Home trash path, absolute mount directories and Unix user ID for this operation.
+pub struct Folders {
+    pub home_trash: str
+    pub mount_points: Vec<str>
+    pub uid: u32
+}
+
+// Only the administrator's shared .Trash directory requires S_ISVTX (01000).
+priv const STICKY: u16 = 512
+
+priv fn canonical_home(folders: Folders) -> str needs { Unix } fails { Error } {
+    if folders.home_trash.is_empty() {
+        fail .Unknown("Neither the XDG_DATA_HOME nor the HOME environment variable was found")
+    }
+    let path = std.path.OsPath.from_str(folders.home_trash)
+    let missing: Vec<std.path.OsPath> = []
+    loop {
+        let home = real_path(path) catch {
+            std.os.Errno { code } if code == std.os.ENOENT => {
+                let .Some(name) = path.file_name() else { fail .CanonicalizePath(move path) }
+                missing.push(std.path.OsPath.from_bytes(name))
+                let .Some(parent) = path.parent() else { fail .CanonicalizePath(move path) }
+                path = std.path.OsPath.from_bytes(parent)
+                continue
+            }
+            std.os.Errno { code } => fail fs_error(path, code)
+        }
+        while (try missing.pop()) is .Ok(part) { home.push_path(part) }
+        return home.to_str() catch {
+            std.Malformed { .. } => fail Error.CanonicalizePath(path.clone())
+        }
+    }
+}
+
+// Longest component prefix wins, even for nested mounts supplied out of order.
+priv fn top_directory(path: [u8], folders: Folders) -> str {
+    let best = "/"
+    for mount in folders.mount_points {
+        let end = std.path.trim_slashes(mount)
+        if end <= best.len() || !path.starts_with(mount[..end]) { continue }
+        if path.len() == end || path[end] == '/' { best = mount[..end].clone() }
+    }
+    move best
+}
+
+priv fn shared_trash(
+    mount: str,
+    uid: u32
+) -> Option<str> needs { std.sys.Fs, Unix } fails { Error } {
+    let shared = std.path.join(mount, ".Trash")
+    let stat = std.sys.Fs.lstat(shared) catch {
+        std.sys.IoError { kind: .NotFound | .NotDir | .Denied, .. } => return .None
+        error => fail io_error(std.path.OsPath.from_str(shared), error)
+    }
+    if stat.kind != .Dir || stat.mode & STICKY == 0 { return .None }
+    let user = std.path.join(shared, "$uid")
+    if !trash_directory(user) { return .None }
+    .Some(move user)
+}
+
+priv fn user_trash(mount: str, uid: u32) -> str {
+    std.path.join(mount, ".Trash-$uid")
+}
+
+priv fn trash_directory(path: str) -> bool needs { std.sys.Fs } {
+    (try std.sys.Fs.lstat(path)) is .Ok(stat) && stat.kind == .Dir
+}
+
+priv fn ensure_trash_directory(path: str) needs { std.sys.Fs, Unix } fails { Error } {
+    // mkdir can race another trash operation. Only accept an actual directory.
+    if (try std.sys.Fs.create_dir(path)) is .Err(error) {
+        if error.kind == .Exists && trash_directory(path) { return }
+        fail io_error(std.path.OsPath.from_str(path), error)
+    }
+}

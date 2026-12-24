@@ -1,0 +1,263 @@
+/// Compares motions, operator ranges, text objects and blocks with the Rust, from every position in 19 texts.
+namespace vimlet
+
+@derive(std.Json)
+priv struct MotionCase {
+    priv text: str
+    priv opaque: Vec<Vec<u64>>
+    priv at: Vec<u64>
+    priv resolve: Map<str, str>
+    priv first_non_blank: str
+    priv normal_cursor: str
+    priv column: str
+    priv at_column_3: str
+    priv expand_opaque: str
+}
+
+@derive(std.Json)
+priv struct OperatorCase {
+    priv text: str
+    priv opaque: Vec<Vec<u64>>
+    priv at: Vec<u64>
+    priv operator_range: Map<str, str>
+    priv middle: u64
+    priv exclusive_range: str
+    priv lines: str
+}
+
+@derive(std.Json)
+priv struct ObjectCase {
+    priv text: str
+    priv opaque: Vec<Vec<u64>>
+    priv at: Vec<u64>
+    priv text_object: Map<str, str>
+}
+
+@derive(std.Json)
+priv struct BlockCase {
+    priv text: str
+    priv opaque: Vec<Vec<u64>>
+    priv at: Vec<u64>
+    priv block_columns: Map<str, str>
+    priv block_range: Map<str, str>
+}
+
+test "the resolver finds columns, lines and opaque spans as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<MotionCase>("motions.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            compare_answers(mut differences, "first_non_blank", case.at, case.first_non_blank) { p =>
+                "${resolver_at(text, opaque, p).first_non_blank(p)}"
+            }
+            compare_answers(mut differences, "normal_cursor", case.at, case.normal_cursor) { p =>
+                "${resolver_at(text, opaque, p).normal_cursor(p)}"
+            }
+            compare_answers(mut differences, "column", case.at, case.column) { p =>
+                "${resolver_at(text, opaque, p).column(p)}"
+            }
+            compare_answers(mut differences, "at_column 3", case.at, case.at_column_3) { p =>
+                "${resolver_at(text, opaque, p).at_column(text.line_start(p), 3)}"
+            }
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+test "ranges grow over opaque spans as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<MotionCase>("motions.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            compare_answers(mut differences, "expand_opaque", case.at, case.expand_opaque) { p =>
+                let end = std.num.min(p + 1, text.len())
+                let range = resolver_at(text, opaque, p).expand_opaque(TextRange.new(p, end))
+                "${range.start.value} ${range.end.value}"
+            }
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+test "every motion ends where it does in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<MotionCase>("motions.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            let compared: u64 = 0
+            for motion in all_motions() {
+                for count in [0u64, 1, 2, 5, 60] {
+                    let question = "${words_of(motion)} $count"
+                    compare_answers(mut differences, question, case.at, case.resolve.get(question)?) { p =>
+                        target_words(resolver_at(text, opaque, p).resolve(motion, count))
+                    }
+                    compared += 1
+                }
+            }
+            assert compared == case.resolve.len()
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+test "motions work on a text in chunks" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        for case in read_cases<MotionCase>("motions.jsonl")? {
+            let text = ChunkedText { text: case.text.clone() }
+            let opaque = opaque_spans(case.opaque)
+            for motion in all_motions() {
+                let question = "${words_of(motion)} 1"
+                compare_answers(mut differences, question, case.at, case.resolve.get(question)?) { p =>
+                    target_words(resolver_at(text, opaque, p).resolve(motion, 1))
+                }
+            }
+        }
+        assert first_differences(differences) == ""
+    }
+}
+
+test "every operator covers the same ranges as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<OperatorCase>("operators.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            let compared: u64 = 0
+            let operators: Vec<Operator> = [.Delete, .Change, .Yank, .Indent]
+            for operator in operators {
+                for motion in all_motions() {
+                    for count in [0u64, 1, 3] {
+                        let question = "${words_of(operator)} $count ${words_of(motion)}"
+                        compare_answers(mut differences, question, case.at, case.operator_range.get(question)?) { p =>
+                            range_words(resolver_at(text, opaque, p).operator_range(motion, count, operator))
+                        }
+                        compared += 1
+                    }
+                }
+            }
+            assert compared == case.operator_range.len()
+
+            let middle = case.middle
+            compare_answers(mut differences, "exclusive_range", case.at, case.exclusive_range) { p =>
+                range_words(resolver_at(text, opaque, p).exclusive_range(ByteOffset { value: middle }))
+            }
+            compare_answers(mut differences, "lines", case.at, case.lines) { p =>
+                plain_range_words(resolver_at(text, opaque, p).lines(p, middle))
+            }
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+test "every text object covers the same ranges as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<ObjectCase>("objects.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            let compared: u64 = 0
+            for key in "wWsp([{<\"'`".chars() {
+                let .Some(kind) = TextObjectKind.from_key(std.text.Char(key)) else {
+                    assert false
+                    return
+                }
+                let scopes: Vec<TextObjectScope> = [.Inner, .Around]
+                for scope in scopes {
+                    for count in [0u64, 1, 2, 4] {
+                        let question = "${words_of(scope)} ${char_text(std.text.Char(key))} $count"
+                        compare_answers(mut differences, question, case.at, case.text_object.get(question)?) { p =>
+                            range_words(resolver_at(text, opaque, p).text_object(scope, kind, count))
+                        }
+                        compared += 1
+                    }
+                }
+            }
+            assert compared == case.text_object.len()
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+test "every block covers the same columns and rows as in Rust" {
+    provide { std.sys.Host } {
+        let differences: Vec<str> = []
+        let cases = read_cases<BlockCase>("blocks.jsonl")?
+        for case in cases {
+            let text = case.text.clone()
+            let opaque = opaque_spans(case.opaque)
+            for other in case.block_columns.keys_view() {
+                let cursor = std.num.parse_u64(other)?
+                compare_answers(mut differences, "columns to $other", case.at, case.block_columns.get(other)?) { p =>
+                    let columns = resolver_at(text, opaque, p).block_columns(character_selection(p, cursor))
+                    "${columns.cur} ${columns.end}"
+                }
+                compare_answers(mut differences, "block to $other", case.at, case.block_range.get(other)?) { p =>
+                    plain_range_words(resolver_at(text, opaque, p).block_range(character_selection(p, cursor)))
+                }
+            }
+        }
+        assert cases.len() == 19
+        assert first_differences(differences) == ""
+    }
+}
+
+priv fn character_selection(anchor: u64, cursor: u64) -> Selection {
+    Selection { anchor: ByteOffset { value: anchor }, cursor: ByteOffset { value: cursor }, shape: .Character }
+}
+
+/// `Some 12 inclusive`
+priv fn target_words(target: Option<Target>) -> str {
+    let .Some(found) = target else { return "None" }
+    let words = "Some ${found.position.value}"
+    if found.inclusive { words.push(" inclusive") }
+    if found.linewise { words.push(" linewise") }
+    words
+}
+
+/// `Some Line 0 10 12 20`: the shape and both ends of every range
+priv fn range_words(range: Option<ResolvedRange>) -> str {
+    let .Some(found) = range else { return "None" }
+    "Some ${plain_range_words(found)}"
+}
+
+priv fn plain_range_words(range: ResolvedRange) -> str {
+    let words = words_of(range.shape)
+    for part in range.ranges { words.push(" ${part.start.value} ${part.end.value}") }
+    words
+}
+
+priv fn all_motions() -> Vec<Motion> {
+    let motions: Vec<Motion> = [
+        .Left, .Right, .Up, .Down, .NextLineFirstNonBlank, .LineStart, .FirstNonBlank, .LineEnd, .FirstLine,
+        .LastLine, .Percent, .MatchDelimiter, .Paragraph { backward: false }, .Paragraph { backward: true },
+        .Sentence { backward: false }, .Sentence { backward: true }
+    ]
+    let classes: Vec<WordClass> = [.Word, .BigWord]
+    let destinations: Vec<WordDestination> = [.NextStart, .NextEnd, .PreviousStart, .PreviousEnd]
+    for class in classes {
+        for destination in destinations { motions.push(.Word { destination, class }) }
+    }
+    let kinds: Vec<CharacterMotion> = [.Find, .Till, .FindBackward, .TillBackward]
+    for kind in kinds {
+        for letter in "oa世".chars() {
+            let character = std.text.Char(letter)
+            motions.push(.Character { kind, character })
+            motions.push(.RepeatCharacter { kind, character })
+        }
+    }
+    move motions
+}

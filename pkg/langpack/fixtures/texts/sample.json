@@ -1,0 +1,6 @@
+{
+  "name": "red",
+  "list": [1, -2.5e3, true, false, null, "a\n\u00e9 é世👩"],
+  "nested": {"empty": {}, "none": []},
+  "broken": [1, 2,, }
+}

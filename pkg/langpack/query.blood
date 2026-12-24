@@ -1,0 +1,180 @@
+// Compiled queries, diagnostics and pattern metadata from tree-sitter/reference/lib.rs.
+namespace langpack
+
+/// Categories reported by the Rust query compiler.
+@derive(Copy, Eq, Show)
+pub enum QueryErrorKind {
+    /// Malformed query syntax.
+    Syntax
+    /// Unknown node type.
+    NodeType
+    /// Unknown field name.
+    Field
+    /// Unknown capture name.
+    Capture
+    /// Impossible pattern.
+    Structure
+    /// Invalid predicate or regular expression.
+    Predicate
+    /// Incompatible grammar.
+    Language
+}
+
+/// An error that occurred when trying to create a query.
+@derive(Eq, Show)
+pub struct QueryError {
+    /// Zero-based line.
+    pub row: u64
+    /// Zero-based byte column.
+    pub column: u64
+    /// Byte offset in the source.
+    pub offset: u64
+    /// Diagnostic without the Display prefix.
+    pub message: str
+    /// Category used to choose the Display prefix.
+    pub kind: QueryErrorKind
+}
+
+/// A property set or tested by a query pattern.
+pub struct QueryProperty {
+    /// Property name.
+    pub key: str
+    /// Optional property value.
+    pub value: Option<str>
+    /// Optional capture to which this property applies.
+    pub capture_id: Option<u32>
+}
+
+/// One argument to an application-defined predicate.
+pub enum QueryPredicateArg {
+    /// Index in capture_names.
+    Capture(u32)
+    /// Literal text.
+    String(str)
+}
+
+/// A predicate for the application to interpret.
+pub struct QueryPredicate {
+    /// Predicate name without the leading #.
+    pub operator: str
+    /// Arguments in source order.
+    pub args: Vec<QueryPredicateArg>
+}
+
+/// Metadata for one pattern, in declaration order.
+pub struct Pattern {
+    /// Properties declared with #set!.
+    pub settings: Vec<QueryProperty>
+    /// Property and polarity, true for #is? and false for #is-not?.
+    pub conditions: Vec<(QueryProperty, bool)>
+    /// Predicates other than text tests and property declarations.
+    pub others: Vec<QueryPredicate>
+}
+
+// The Rust binding's any-* forms also succeed on exhaustion for string
+// and regex tests. For paired captures both iterators must be exhausted.
+priv enum TextPredicate {
+    EqCapture { left: u32, right: u32, positive: bool, all: bool }
+    EqString { capture: u32, text: str, positive: bool, all: bool }
+    MatchString { capture: u32, regex_index: u64, positive: bool, all: bool }
+    AnyString { capture: u32, choices: Vec<str>, positive: bool }
+}
+
+// Shared requires a non-linear payload. Only Query owns references to it.
+// The final release calls lp_query_delete before dropping the predicates.
+priv struct Compiled {
+    priv handle: u64
+    priv language: Language
+    priv names: Vec<str>
+    priv patterns: Vec<Pattern>
+    priv tests: Vec<Vec<TextPredicate>>
+    priv expressions: Vec<regex.Pike>
+}
+
+/// One reference to an immutable query. Share it once per worker and
+/// close each reference exactly once. Each worker uses its own cursor.
+pub linear struct Query {
+    priv data: Shared<Compiled>
+}
+
+/// Compile all patterns and validate their predicates once.
+/// On failure release any partially compiled native query.
+pub fn Query.new(language: Language, source: str) -> Query needs { Runtime } fails { QueryError } {
+    let code: u32 = 0
+    let offset: u32 = 0
+    let handle = Native.query_new(language.handle, source, mut code, mut offset)
+    if handle == 0 { fail query_error(language, source, code, offset.to_u64()) }
+    errdefer Native.query_delete(handle)
+
+    let patterns: u32 = 0
+    let captures: u32 = 0
+    let strings: u32 = 0
+    Native.query_counts(handle, mut patterns, mut captures, mut strings)
+    let data = Compiled {
+        handle, language, names: query_strings(handle, 0, captures),
+        patterns: [], tests: [], expressions: []
+    }
+    let literals = query_strings(handle, 1, strings)
+    let at: u64 = 0
+    let row: u64 = 0
+    for i in 0..patterns {
+        let start: u32 = 0
+        let steps = pattern_steps(handle, i, mut start)
+        while at < start {
+            if source.byte(at) == '\n' { row += 1 }
+            at += 1
+        }
+        compile_pattern(mut data, steps, literals, row)?
+    }
+    Query { data: Shared.new(move data) }
+}
+
+/// Give another reader a reference without recompiling or copying metadata.
+pub fn Query.share(query: Query) -> Query {
+    Query { data: query.data.share() }
+}
+
+/// Borrow the capture names and pattern metadata indexed by the numbers
+/// in each match. A visitor can keep both slices in scope during a run.
+pub fn Query.metadata<R>(query: Query, visit: ([str], [Pattern]) -> R) -> R {
+    query.data.with { data => visit(data.names, data.patterns) }
+}
+
+/// Format the error as displayed by red, including one-based positions.
+pub fn QueryError.shown(error: QueryError) -> str {
+    let prefix = match error.kind {
+        .Field => "Invalid field name ",
+        .NodeType => "Invalid node type ",
+        .Capture => "Invalid capture name ",
+        .Predicate => "Invalid predicate: ",
+        .Structure => "Impossible pattern:\n",
+        .Syntax => "Invalid syntax:\n",
+        .Language => return error.message.clone(),
+    }
+    "Query error at ${error.row + 1}:${error.column + 1}. $prefix${error.message}"
+}
+
+/// Release the query and its compiled predicates after the last reader.
+pub fn Query.close(move query: Query) needs { Runtime } {
+    let Query { data } = move query
+    Shared.release_with(move data) { move compiled => Native.query_delete(compiled.handle) }
+}
+
+priv fn query_strings(handle: u64, kind: u32, count: u32) -> Vec<str> needs { Runtime } {
+    let strings: Vec<str> = []
+    for i in 0..count {
+        let value = native_text { out => Native.query_text(handle, kind, i, mut out) }
+        strings.push(move value)
+    }
+    strings
+}
+
+priv fn pattern_steps(handle: u64, index: u32, mut start: u32) -> Vec<RawStep> needs { Runtime } {
+    let steps: Vec<RawStep> = []
+    let count = Native.query_steps(handle, index, mut start, mut steps.slice_mut(0, 0)).to_u64()
+    if count > 0 {
+        steps = Vec.filled(count, RawStep.default())
+        let _ = Native.query_steps(handle, index, mut start, mut steps.slice_mut(0, count))
+    }
+    steps
+}

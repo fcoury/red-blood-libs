@@ -1,0 +1,115 @@
+// README examples from vimlet/README.md and vimlet/src/guide/{quickstart,integration,recipes}.rs.
+namespace vimlet_host
+
+test "change a word and repeat" {
+    let host = vimlet_host.StringHost.new("one two three")
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, "cwhello<Esc>w.")
+    assert host.text == "hello hello three"
+    assert state.mode() == .Normal
+}
+
+test "finish every operation from one key" {
+    let host = vimlet_host.StringHost.new("red blue")
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, "cwgreen<Esc>w")
+
+    let input = vimlet.Input.key(.Char(std.text.Char('.')))
+    let first = session.handle(mut state, move input, host.view())
+    loop (step: vimlet.Step = move first) {
+        match move step {
+            .HostOperation(operation) => {
+                let result = host.execute(move operation)
+                continue(session.resume(mut state, move result, host.view()))
+            }
+            done => {
+                assert done == .Consumed
+                break
+            }
+        }
+    }
+    assert host.text == "green green"
+    assert host.undo_groups == 2
+}
+
+test "map L to move right even after d" {
+    let host = vimlet_host.StringHost.new("abc")
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, "d")
+
+    let input = vimlet.Input.key(.Char(std.text.Char('L')))
+    if input.key is .Char('L') && (state.binding_context() is .Normal | .OperatorPending) {
+        input.binding = .Command(vimlet.Command.new(.Move(.Right), 0))
+    }
+    let step = session.handle(mut state, move input, host.view())
+    assert host.drive(mut session, mut state, move step) == .Consumed
+    assert host.text == "bc"
+}
+
+test "undo a counted macro in one step" {
+    let host = vimlet_host.StringHost.new("one two three four")
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.default()
+    host.keys(mut session, mut state, "qadwq2@a")
+    assert host.text == "four"
+    host.keys(mut session, mut state, "u")
+    assert host.text == "two three four"
+}
+
+test "start a fresh draft in Insert mode" {
+    let session = vimlet.Session.new()
+    let state = vimlet.EditingState.new(.Insert, vimlet.Capabilities {
+        replace: false, visual: true, visual_block: false
+    })
+    let host = vimlet_host.StringHost.new("")
+    host.keys(mut session, mut state, "Hi<Esc>")
+    assert state.mode() == .Normal
+
+    host = vimlet_host.StringHost.new("")
+    host.version.id = 2
+    session.lifecycle(mut state, .NewDraft)
+    assert state.mode() == .Insert
+    assert session.has_last_change()
+    host.keys(mut session, mut state, "OK")
+    assert host.text == "OK"
+}
+
+test "find a word from the preceding space" {
+    let text = "hello world"
+    let resolver = vimlet.MotionResolver.new(text, vimlet.ByteOffset { value: 5 })
+    let .Some(object) = resolver.text_object(.Around, .Word, 1) else { fail NotFound {} }
+    let range = object.ranges[0]
+    assert text[range.start.value..range.end.value] == " world"
+}
+
+test "distinguish bytes from display columns" {
+    let text = "é\tx"
+    let version = vimlet.DocumentVersion { id: 1, revision: 0 }
+    let cursor = vimlet.ByteOffset { value: 0 }
+    let geometry = vimlet.TerminalGeometry { tabstop: 4 }
+    let document = vimlet.DocumentView.with_geometry(text, version, cursor, geometry)
+    let resolver = vimlet.MotionResolver.from_view(document)
+    let .Some(target) = resolver.resolve(.Right, 1) else { fail NotFound {} }
+    assert target.position.value == 2
+    assert resolver.column(3) == 4
+}
+
+test "every Blood example in the README matches a guide test" {
+    provide { std.sys.Host } {
+        let readme = std.sys.Fs.read_text("vimlet/README.md")?
+        let source = std.sys.Fs.read_text("pkg/vimlet_host/guide_tests.blood")?
+        let parts = readme.split("```")
+        assert parts.len() > 1 && parts.len() % 2 == 1
+        let header = "blood\n"
+        for index in 0..parts.len() / 2 {
+            let block = parts[2 * index + 1]
+            assert block.starts_with(header)
+            let example: view str = block[header.len()..]
+            assert example.starts_with("test ")
+            assert source.contains(example)
+        }
+    }
+}

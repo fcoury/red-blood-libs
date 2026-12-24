@@ -1,0 +1,129 @@
+// Contiguous words from third_party/textwrap/word_separators.rs, word_splitters.rs
+// and core.rs. Byte offsets let the algorithms share words without copying text.
+namespace wrap
+
+@derive(Copy)
+priv struct Word {
+    priv end: u64
+    priv width: u64
+    priv spaces: u64 = 0
+}
+
+priv fn find_words(line: str, options: Options, later_width: u64) -> Vec<Word> {
+    let breaks = if line.contains("\x1b") { ansi_breaks(line) } else { visible_breaks(line) }
+    if !line.is_empty() {
+        breaks.push(unicode.LineBreak { byte: line.len(), mandatory: true })
+    }
+    let words: Vec<Word> = Vec.with_capacity(breaks.len())
+    let limit = if options.break_words { later_width } else { std.u64.MAX }
+
+    // Words are broken for the second line. An empty word lets the first
+    // line carry just its indent when there's no room for the first word.
+    if options.break_words && !options.first_indent.is_empty() {
+        words.push(Word { end: 0, width: 0 })
+    }
+    let start: u64 = 0
+    for point in breaks {
+        let end = trim_spaces(line, start, point.byte)
+        if options.split_at_hyphens {
+            start = split_at_hyphens(mut words, line, start, end, limit)
+        }
+        break_word(mut words, line[start..end], start, point.byte - end, limit)
+        start = point.byte
+    }
+    move words
+}
+
+priv fn ansi_breaks(line: str) -> Vec<unicode.LineBreak> {
+    // A break at an escape belongs before it. Only escapes strictly to
+    // the left of the break contribute to its original byte offset.
+    let visible = std.text.with_capacity(line.len())
+    let escapes: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    while start < line.len() {
+        let at = line.find_byte_in(start, line.len(), 0x1b)
+        visible.push(line[start..at])
+        if at == line.len() { break }
+        start = escape_end(line, at)
+        escapes.push((visible.len(), start - at))
+    }
+    let breaks = visible_breaks(visible)
+    let index: u64 = 0
+    let skipped: u64 = 0
+    for point in mut breaks {
+        while index < escapes.len() && escapes[index].0 < point.byte {
+            skipped += escapes[index].1
+            index += 1
+        }
+        point.byte += skipped
+    }
+    move breaks
+}
+
+priv fn visible_breaks(text: str) -> Vec<unicode.LineBreak> {
+    let breaks = unicode.line_breaks(text)
+    // The splitter controls hyphens. Soft hyphens would require inserting
+    // text into a word, so textwrap ignores those breaks too.
+    breaks.retain { point =>
+        let previous = text.decode_char(text.char_start_before(point.byte)).c
+        !(previous is '-' | 0xad)
+    }
+    // Rust discards the last *remaining* opportunity, even when filtering
+    // a final hyphen already removed the end-of-text break.
+    let count = breaks.len().saturating_sub(1)
+    breaks.truncate(count)
+    move breaks
+}
+
+priv fn split_at_hyphens(
+    mut words: Vec<Word>,
+    line: str,
+    start: u64,
+    end: u64,
+    limit: u64
+) -> u64 {
+    let part = start
+    let at = line.find_byte_in(start, end, '-')
+    while at + 1 < end {
+        if at > start && unicode.is_alphanumeric(line.decode_char(line.char_start_before(at)).c)
+            && unicode.is_alphanumeric(line.decode_char(at + 1).c) {
+            break_word(mut words, line[part..at + 1], part, 0, limit)
+            part = at + 1
+        }
+        at = line.find_byte_in(at + 1, end, '-')
+    }
+    part
+}
+
+// Measure and split in the same pass. A positive-width character always
+// fits on an empty line, even if the indent consumes the entire width.
+priv fn break_word(
+    mut words: Vec<Word>,
+    text: str,
+    start: u64,
+    spaces: u64,
+    limit: u64
+) {
+    let at: u64 = 0
+    let width: u64 = 0
+    while at < text.len() {
+        let byte = text.byte(at)
+        if byte == 0x1b {
+            at = escape_end(text, at)
+            continue
+        }
+        let (cells, bytes) = if byte >= ' ' && byte < 0x7f {
+            (1u64, 1u64)
+        } else {
+            let ch = text.decode_char(at)
+            (char_width(ch.c) ?? 0, ch.len)
+        }
+        if width > 0 && width + cells > limit {
+            words.push(Word { end: start + at, width })
+            width = 0
+        }
+        width += cells
+        at += bytes
+    }
+    words.push(Word { end: start + text.len(), width, spaces })
+}

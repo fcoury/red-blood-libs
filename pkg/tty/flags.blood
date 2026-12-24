@@ -1,0 +1,98 @@
+// Keyboard bit sets from vendor/crossterm/src/event.rs.
+// These are crossterm's stored bits. Kitty's wire masks use a different order.
+namespace tty
+
+/// Modifiers held during a key or mouse event. Super, Hyper and Meta require
+/// disambiguated escape codes. Keep the bits available for the IPC codec.
+@derive(Copy, Eq, Show, Default)
+pub struct KeyModifiers {
+    pub bits: u8
+}
+
+/// Extra state reported with disambiguated keys, including the initial press
+/// of a lock key. Crossterm 0.27 gives both locks the same bit.
+@derive(Copy, Eq, Show, Default)
+pub struct KeyEventState {
+    pub bits: u8
+}
+
+/// Progressive keyboard enhancements reported by the terminal.
+@derive(Copy, Eq, Show, Default)
+pub struct KeyboardEnhancementFlags {
+    pub bits: u8
+}
+
+pub const KeyModifiers.NONE: KeyModifiers = KeyModifiers { bits: 0 }
+pub const KeyModifiers.SHIFT: KeyModifiers = KeyModifiers { bits: 1 }
+pub const KeyModifiers.CONTROL: KeyModifiers = KeyModifiers { bits: 2 }
+pub const KeyModifiers.ALT: KeyModifiers = KeyModifiers { bits: 4 }
+pub const KeyModifiers.SUPER: KeyModifiers = KeyModifiers { bits: 8 }
+pub const KeyModifiers.HYPER: KeyModifiers = KeyModifiers { bits: 16 }
+pub const KeyModifiers.META: KeyModifiers = KeyModifiers { bits: 32 }
+
+pub const KeyEventState.NONE: KeyEventState = KeyEventState { bits: 0 }
+/// The key originated on the keypad.
+pub const KeyEventState.KEYPAD: KeyEventState = KeyEventState { bits: 1 }
+pub const KeyEventState.CAPS_LOCK: KeyEventState = KeyEventState { bits: 8 }
+pub const KeyEventState.NUM_LOCK: KeyEventState = KeyEventState { bits: 8 }
+
+/// Encode Escape and modified keys unambiguously using CSI-u.
+pub const KeyboardEnhancementFlags.DISAMBIGUATE_ESCAPE_CODES: KeyboardEnhancementFlags =
+    KeyboardEnhancementFlags { bits: 1 }
+/// Report repeat and release events.
+pub const KeyboardEnhancementFlags.REPORT_EVENT_TYPES: KeyboardEnhancementFlags =
+    KeyboardEnhancementFlags { bits: 2 }
+/// Allow an alternate key code to override the base key code.
+pub const KeyboardEnhancementFlags.REPORT_ALTERNATE_KEYS: KeyboardEnhancementFlags =
+    KeyboardEnhancementFlags { bits: 4 }
+/// Use CSI-u even for plain text keys so they can report repeats and releases.
+pub const KeyboardEnhancementFlags.REPORT_ALL_KEYS_AS_ESCAPE_CODES: KeyboardEnhancementFlags =
+    KeyboardEnhancementFlags { bits: 8 }
+
+/// Whether no modifiers are held.
+pub fn KeyModifiers.is_empty(keys: KeyModifiers) -> bool {
+    keys.bits == 0
+}
+
+/// Whether every requested modifier is held.
+pub fn KeyModifiers.contains(keys: KeyModifiers, other: KeyModifiers) -> bool {
+    keys.bits & other.bits == other.bits
+}
+
+/// Whether any requested modifier is held.
+pub fn KeyModifiers.intersects(keys: KeyModifiers, other: KeyModifiers) -> bool {
+    keys.bits & other.bits != 0
+}
+
+/// Combine two sets without changing either.
+pub fn KeyModifiers.union(keys: KeyModifiers, other: KeyModifiers) -> KeyModifiers {
+    KeyModifiers { bits: keys.bits | other.bits }
+}
+
+/// Remove the requested modifiers from a copy.
+pub fn KeyModifiers.difference(keys: KeyModifiers, other: KeyModifiers) -> KeyModifiers {
+    KeyModifiers { bits: keys.bits & ~other.bits }
+}
+
+/// Set or clear the requested modifiers in place.
+pub fn KeyModifiers.set(mut keys: KeyModifiers, other: KeyModifiers, enabled: bool) {
+    keys = if enabled { keys.union(other) } else { keys.difference(other) }
+}
+
+/// Whether every requested state bit is present.
+pub fn KeyEventState.contains(state: KeyEventState, other: KeyEventState) -> bool {
+    state.bits & other.bits == other.bits
+}
+
+/// Combine state from the key code with state from the modifier mask.
+pub fn KeyEventState.union(state: KeyEventState, other: KeyEventState) -> KeyEventState {
+    KeyEventState { bits: state.bits | other.bits }
+}
+
+/// Whether the terminal reported every requested enhancement.
+pub fn KeyboardEnhancementFlags.contains(
+    flags: KeyboardEnhancementFlags,
+    other: KeyboardEnhancementFlags
+) -> bool {
+    flags.bits & other.bits == other.bits
+}

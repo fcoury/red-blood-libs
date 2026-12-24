@@ -1,0 +1,252 @@
+// Host acknowledgements and recovery of actual edits.
+// From vimlet/src/engine/mod.rs.
+namespace vimlet
+
+/// Acknowledge an operation after host-side revision checking and execution.
+/// Wrong operation IDs do not consume the outstanding operation.
+pub fn Session.resume<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move result: HostResult,
+    document: DocumentView<T, G>
+) -> Step {
+    let step = resume_operation(mut session, mut state, move result, document)
+    finish_macro_step(mut session, mut state, move step, document)
+}
+
+priv fn resume_operation<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move result: HostResult,
+    document: DocumentView<T, G>
+) -> Step {
+    let .Some(pending) = state.awaiting else { return .Error(.UnexpectedResult) }
+    if result.operation != pending.operation { return .Error(.UnexpectedResult) }
+    let .Some(awaiting) = std.mem.take(mut state.awaiting) else {
+        return .Error(.UnexpectedResult)
+    }
+    if result.before != awaiting.expected || result.after != document.version
+        || result.cursor != document.cursor || result.selection != document.selection
+        || !document.is_valid() || result.after.id != result.before.id {
+        abort_input(mut session, mut state)
+        state.active = .None
+        return .Error(.StaleResult)
+    }
+    if result.outcome is .Rejected {
+        abort_input(mut session, mut state)
+        return .Consumed
+    }
+    match move awaiting.effect {
+        .Resolve(command) => resume_target(mut session, mut state, move command, move result, document)
+        effect => {
+            let .Applied { edits, changed } = result.outcome else {
+                return .Error(.UnexpectedResult)
+            }
+            if changed && result.after.revision <= result.before.revision {
+                abort_input(mut session, mut state)
+                return .Error(.StaleResult)
+            }
+            resume_applied(mut session, mut state, move effect, edits, changed, document)
+        }
+    }
+}
+
+priv fn resume_target<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move command: Command,
+    move result: HostResult, document: DocumentView<T, G>
+) -> Step {
+    let unchanged = result.after == result.before
+    let range = match move result.outcome {
+        .Target(range) => move range
+        .RememberedTarget { range, replay } => {
+            command.action = match command.action {
+                .Operate { operator, .. } => .Operate { operator, target: .Host(replay) }
+                .Target(_) => .Target(replay)
+                .SelectTarget(_) => .SelectTarget(replay)
+                _ => return .Error(.UnexpectedResult)
+            }
+            move range
+        }
+        _ => return .Error(.UnexpectedResult)
+    }
+    if !unchanged {
+        abort_input(mut session, mut state)
+        return .Error(.StaleResult)
+    }
+    resolved_command(mut session, mut state, move command, move range, document)
+}
+
+priv fn resume_applied<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move effect: Effect,
+    edits: [AppliedEdit], changed: bool, document: DocumentView<T, G>
+) -> Step {
+    match move effect {
+        .Move(mode) => state.mode = mode
+        .BreakInsert => {
+            if std.mem.take(mut state.active) is .Some(active) {
+                session.last_change = .Some(move active.recipe)
+            }
+            state.replace_recovery.clear()
+        }
+        .History => {
+            state.replace_recovery.clear()
+            state.active = .None
+        }
+        .Command { command, mode, register, visual } => {
+            resume_command(mut session, mut state, move command, mode, register, visual, edits, changed)
+        }
+        .Insert(edit) => resume_insert(mut state, move edit, edits)
+        .ReplaceBackspace => {
+            state.replace_recovery.truncate(state.replace_recovery.len().saturating_sub(1))
+            if changed { resume_append_edit(mut state, .Backspace) }
+            transform_block_positions(mut state.block_insert, edits)
+        }
+        .EndInsert => resume_end_insert(mut session, mut state)
+        // resume_operation dispatches Resolve before accepting Applied outcomes.
+        .Resolve(_) => { assert false }
+        .FinishMacro(continuation) => {
+            let boxed = move continuation
+            return resume_macro(mut session, mut state, boxed.take(), document)
+        }
+    }
+    resume_replay(mut session, mut state, document)
+}
+
+priv fn resume_command(
+    mut session: Session, mut state: EditingState, move command: Command, mode: Mode,
+    register: Option<DeletedRegister>, visual: Option<VisualExtent>, edits: [AppliedEdit], changed: bool
+) {
+    if register is .Some(deleted) {
+        let text = resume_removed_text(deleted, visual, edits)
+        // A change to the end of an empty line still sets the characterwise register.
+        let change_to_end = command.action is .Operate { operator: .Change, target: .Motion(.LineEnd) }
+        if !text.is_empty() || (deleted.shape == .Line || change_to_end) && edits.len() > 0 {
+            let value = normalized_register(move text, deleted.shape)
+            registers_delete(mut session.registers, move value, deleted.numbered)
+        }
+    }
+    state.mode = mode
+    let recipe = Recipe { command: move command, tail: [], visual }
+    if mode is .Insert | .Replace {
+        state.active = .Some(ActiveChange { recipe: move recipe })
+        state.replace_recovery.clear()
+    } else if (changed || edits.len() > 0) && state.replay_tail.is_none() {
+        session.last_change = .Some(move recipe)
+    }
+}
+
+priv fn resume_removed_text(
+    deleted: DeletedRegister, visual: Option<VisualExtent>, edits: [AppliedEdit]
+) -> str {
+    let block = deleted.shape is .Block { .. }
+    let rows = edits.len()
+    if visual is .Some(extent) && block { rows = std.num.min(rows, extent.lines) }
+    let text = std.text.Builder.new()
+    for i in 0..rows {
+        if block && i > 0 { text.push_str("\n") }
+        if deleted.projected_rows.get_view(i) is .Some(row) && row.0 == edits[i].range {
+            text.push_str(row.1)
+        } else {
+            text.push_str(edits[i].removed)
+        }
+    }
+    let prefix = deleted.separator_bytes
+    let strip = prefix > 0 && prefix <= text.len() && text.is_char_boundary(prefix)
+    if deleted.ends_on_empty_line { text.push_str("\n") }
+    if !strip { return text.finish() }
+    // Consume the separator in place. The remaining bytes are still valid UTF-8.
+    let bytes = text.into_bytes()
+    bytes.consume(prefix)
+    bytes.into_str_lossy()
+}
+
+priv fn resume_insert(mut state: EditingState, move edit: InsertEdit, edits: [AppliedEdit]) {
+    let host_edit = edit is .Host(_)
+    if state.active.is_some() && edits.len() > 0 {
+        if edit is .Text(_) {
+            let accepted = ""
+            for applied in edits { accepted.push(applied.inserted) }
+            resume_append_edit(mut state, .Text(move accepted))
+        } else {
+            resume_append_edit(mut state, move edit)
+        }
+    }
+    if host_edit {
+        state.replace_recovery.clear()
+    } else if state.mode is .Replace {
+        remember_overwrites(mut state, edits)
+    }
+    transform_block_positions(mut state.block_insert, edits)
+}
+
+priv fn resume_append_edit(mut state: EditingState, move edit: InsertEdit) {
+    let .Some(active) = std.mem.take(mut state.active) else { return }
+    let change = move active
+    change.recipe.tail.push(move edit)
+    state.active = .Some(move change)
+}
+
+priv fn resume_end_insert(mut session: Session, mut state: EditingState) {
+    state.mode = .Normal
+    state.replace_recovery.clear()
+    state.block_insert.clear()
+    state.block_origin = .None
+    if std.mem.take(mut state.active) is .Some(active) {
+        // In Neovim even an empty i<Esc> replaces the previous dot command.
+        if state.replay_tail.is_none() { session.last_change = .Some(move active.recipe) }
+    }
+    state.replay_tail = .None
+}
+
+priv fn resume_macro<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move continuation: MacroContinuation,
+    document: DocumentView<T, G>
+) -> Step {
+    match move continuation {
+        .Input(input) => handle_input(mut session, mut state, move input, document)
+        .Step(step) => move step
+        .Request { kind, effect } => request(mut session, mut state, document, move kind, move effect)
+    }
+}
+
+priv fn resume_replay<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>
+) -> Step {
+    if state.mode is .Insert | .Replace {
+        if std.mem.take(mut state.replay_tail) is .Some(tail) {
+            let remaining = move tail
+            let next = remaining.pop_front()
+            // An empty replay must remain distinguishable from a new insertion.
+            state.replay_tail = .Some(move remaining)
+            if move next is .Some(edit) {
+                return insert_action(mut session, mut state, move edit, document)
+            }
+            return finish_insert(mut session, mut state, document)
+        }
+    }
+    state.replay_tail = .None
+    .Consumed
+}
+
+priv fn normalized_register(move text: str, shape: Shape) -> Register {
+    if shape == .Line && !text.ends_with("\n") { text.push("\n") }
+    Register.from_text(move text, shape)
+}
+
+priv fn transform_block_positions(mut positions: [BlockInsertion], edits: [AppliedEdit]) {
+    for position in mut positions {
+        let delta: i64 = 0
+        for edit in edits {
+            if edit.range.end <= position.offset {
+                let removed = edit.range.end.value - edit.range.start.value
+                delta += edit.inserted.len().to_i64() - removed.to_i64()
+            }
+        }
+        let offset = position.offset.value
+        position.offset.value = if delta < 0 {
+            offset.saturating_sub(delta.unsigned_abs())
+        } else {
+            offset.saturating_add(delta.to_u64())
+        }
+    }
+}

@@ -1,0 +1,41 @@
+// Recorded sequences and per-key observations from tools/recorder/vimlet.rs.
+// keys.jsonl also stores just the Neovim fields checked by scripts/conformance.py.
+namespace vimlet_host
+
+@derive(std.Json)
+priv struct Recording {
+    priv name: str
+    priv text: str
+    priv cursor: u64
+    priv after: Vec<After>
+    priv registers: Vec<str>
+    priv neovim: Option<Observation>
+}
+
+/// What one key did. Text is only there when the key changed it.
+@derive(std.Json)
+priv struct After {
+    priv key: str
+    priv steps: Vec<str>
+    priv text: Option<str>
+    priv state: str
+}
+
+@derive(std.Json)
+priv struct Observation {
+    priv text: Option<str>
+    priv cursor: Option<u64>
+    priv mode: Option<str>
+    priv register: Option<str>
+    priv register_type: Option<str>
+}
+
+priv fn recordings(file: str) -> Vec<Recording> needs { std.sys.Fs } fails {
+    std.sys.IoError, std.Malformed, std.json.Bad
+} {
+    let cases: Vec<Recording> = []
+    for line in std.sys.Fs.read_text("vimlet/fixtures/$file")?.lines() {
+        cases.push(std.json.decode<Recording>(line)?)
+    }
+    move cases
+}

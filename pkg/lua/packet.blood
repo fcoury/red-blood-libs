@@ -1,0 +1,172 @@
+// Wire codec for editor data and registry tokens from red/src/plugin/lua/value.rs.
+// C validates incoming packets and emits complete replies using bridge.h's tags.
+namespace lua
+
+priv const RED_NIL: u8 = 0
+priv const RED_NULL: u8 = 1
+priv const RED_FALSE: u8 = 2
+priv const RED_TRUE: u8 = 3
+priv const RED_INT: u8 = 4
+priv const RED_FLOAT: u8 = 5
+priv const RED_STRING: u8 = 6
+priv const RED_ARRAY: u8 = 7
+priv const RED_OBJECT: u8 = 8
+priv const RED_FUNCTION: u8 = 9
+priv const RED_TABLE: u8 = 10
+priv const RED_OTHER: u8 = 11
+
+priv fn put_blob(mut output: std.bytes.Bytes, bytes: [u8]) {
+    output.push_u64_le(bytes.len())
+    output.push_bytes(bytes)
+}
+
+priv fn put_arguments(mut output: std.bytes.Bytes, arguments: [Value]) {
+    output.push_u64_le(arguments.len())
+    for value in arguments { put_value(mut output, value) }
+}
+
+priv fn put_number(mut output: std.bytes.Bytes, tag: u8, bits: u64) {
+    output.push_byte(tag)
+    output.push_u64_le(bits)
+}
+
+priv fn put_value(mut output: std.bytes.Bytes, value: Value) {
+    match value {
+        .Data(data) => put_data(mut output, data),
+        .Bytes(bytes) => {
+            output.push_byte(RED_STRING)
+            put_blob(mut output, bytes)
+        },
+        .Function(handle) => put_number(mut output, RED_FUNCTION, handle.id),
+        .Table(handle) => put_number(mut output, RED_TABLE, handle.id),
+        .Other(handle) => put_number(mut output, RED_OTHER, handle.id),
+    }
+}
+
+priv fn put_data(mut output: std.bytes.Bytes, data: Data) {
+    match data {
+        .Nil => output.push_byte(RED_NIL),
+        .Null => output.push_byte(RED_NULL),
+        .Bool(flag) => output.push_byte(if flag { RED_TRUE } else { RED_FALSE }),
+        .Int(n) => put_number(mut output, RED_INT, n.to_u64()),
+        .Float(n) => put_number(mut output, RED_FLOAT, n.to_bits()),
+        .String(s) => {
+            output.push_byte(RED_STRING)
+            put_blob(mut output, s)
+        },
+        .Array(items) => {
+            put_number(mut output, RED_ARRAY, items.len())
+            for item in items { put_data(mut output, item) }
+        },
+        .Object(fields) => {
+            put_number(mut output, RED_OBJECT, fields.len())
+            for field in fields {
+                put_blob(mut output, field.name)
+                put_data(mut output, field.value)
+            }
+        },
+    }
+}
+
+priv fn read_word(bytes: [u8], mut at: u64) -> u64 {
+    let n = std.bytes.load_u64_le(bytes, at)
+    at += 8
+    n
+}
+
+priv fn read_byte(bytes: [u8], mut at: u64) -> u8 {
+    let n = bytes[at]
+    at += 1
+    n
+}
+
+priv fn read_blob(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
+    let length = read_word(bytes, mut at)
+    let start = at
+    at += length
+    bytes[start..at]
+}
+
+priv fn read_text(bytes: [u8], mut at: u64) -> str {
+    std.text.from_utf8_lossy(read_blob(bytes, mut at))
+}
+
+priv fn read_values(bytes: [u8], offset: u64) -> Vec<Value> {
+    let at = offset
+    let count = read_word(bytes, mut at)
+    let values: Vec<Value> = Vec.with_capacity(count)
+    for _ in 0..count { values.push(read_value(bytes, mut at)) }
+    values
+}
+
+priv fn read_value(bytes: [u8], mut at: u64) -> Value {
+    let tag = bytes[at]
+    if tag == RED_STRING {
+        at += 1
+        let raw = read_blob(bytes, mut at)
+        let text = std.text.from_utf8_slice(raw) catch {
+            std.Malformed { .. } => { return .Bytes([b for b in raw]) },
+        }
+        return .Data(.String(text))
+    }
+    if tag < RED_FUNCTION { return .Data(read_data(bytes, mut at)) }
+    at += 1
+    let handle = Handle { id: read_word(bytes, mut at) }
+    match tag {
+        RED_FUNCTION => .Function(handle),
+        RED_TABLE => .Table(handle),
+        _ => {
+            assert tag == RED_OTHER
+            .Other(handle)
+        },
+    }
+}
+
+priv fn read_data(bytes: [u8], mut at: u64) -> Data {
+    match read_byte(bytes, mut at) {
+        RED_NIL => .Nil,
+        RED_NULL => .Null,
+        RED_FALSE => .Bool(false),
+        RED_TRUE => .Bool(true),
+        RED_INT => .Int(read_word(bytes, mut at).to_i64()),
+        RED_FLOAT => .Float(std.f64.from_bits(read_word(bytes, mut at))),
+        RED_STRING => .String(read_text(bytes, mut at)),
+        RED_ARRAY => {
+            let count = read_word(bytes, mut at)
+            let items: Vec<Data> = Vec.with_capacity(count)
+            for _ in 0..count { items.push(read_data(bytes, mut at)) }
+            .Array(items)
+        },
+        RED_OBJECT => {
+            let count = read_word(bytes, mut at)
+            let fields: Vec<Field> = Vec.with_capacity(count)
+            for _ in 0..count {
+                let name = read_text(bytes, mut at)
+                let value = read_data(bytes, mut at)
+                fields.push(Field { name, value })
+            }
+            fields.sort_by { a, b => a.name.cmp(b.name) }
+            .Object(fields)
+        },
+        _ => {
+            assert false
+            .Nil
+        },
+    }
+}
+
+priv fn read_refusal(bytes: [u8]) -> Refusal {
+    let at: u64 = 0
+    let count = read_word(bytes, mut at)
+    let path: Vec<Step> = Vec.with_capacity(count)
+    for _ in 0..count {
+        if read_byte(bytes, mut at) == 0 {
+            path.push(.Field(read_text(bytes, mut at)))
+        } else {
+            path.push(.Item(read_word(bytes, mut at)))
+        }
+    }
+    let runtime = read_byte(bytes, mut at) != 0
+    let reason = read_text(bytes, mut at)
+    Refusal { path, runtime, reason }
+}

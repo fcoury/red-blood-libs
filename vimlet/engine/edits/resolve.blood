@@ -1,0 +1,318 @@
+// Apply resolved targets to semantic commands.
+// From vimlet/src/engine/edits.rs.
+namespace vimlet
+
+priv fn resolved_command<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    move range: ResolvedRange,
+    document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    if resolved_expand_ranges(resolver, mut range.ranges) is .Some(step) {
+        abort_input(mut session, mut state)
+        return move step
+    }
+    let columns = edit_block_columns(document, range.shape)
+    let action = command.action
+    match action {
+        .Operate { operator, .. } => {
+            edit_operator(mut session, mut state, move command, operator, move range, document)
+        }
+        .SelectTarget(_) => {
+            let selection = resolved_selection(resolver, range)
+            let mode = shape_mode(range.shape)
+            move_to(mut session, mut state, document, selection.cursor, mode, .Some(selection))
+        }
+        .Target(_) => resolved_target(mut session, mut state, range.ranges, document)
+        .ReplaceChar(character) => {
+            let plan = resolved_replace_char(
+                resolver, range.ranges, columns, character, command.count, state.mode
+            )
+            edit(mut session, mut state, move command, document, move plan)
+        }
+        .ToggleCase => {
+            edit_operator(mut session, mut state, move command, .ToggleCase, move range, document)
+        }
+        .BlockInsert(append) => {
+            resolved_block_insert(mut session, mut state, move command, range, append, document)
+        }
+        // Neovim's dot after a Visual put repeats the removal of the selected extent.
+        .Paste(_) if state.replay_tail.is_some() => {
+            edit_operator(mut session, mut state, move command, .Delete, move range, document)
+        }
+        .Paste(before) => {
+            let unnamed = std.text.Char('"')
+            let .Some(register) = session.registers.get(unnamed) else { return .Consumed }
+            let plan = resolved_paste(document, range, columns, register, command.count, before)
+            edit(mut session, mut state, move command, document, move plan)
+        }
+        _ => .Error(.UnexpectedResult)
+    }
+}
+
+// Overlap in the input is an error. Expansion can make valid rows overlap too.
+priv fn resolved_expand_ranges<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, mut ranges: Vec<TextRange>
+) -> Option<Step> {
+    if ranges.is_empty() { return .Some(.Error(.InvalidDocument)) }
+    for row in ranges {
+        if row.start > row.end || row.end.value > resolver.text.len_bytes()
+            || !resolver.text.is_char_boundary(row.start.value)
+            || !resolver.text.is_char_boundary(row.end.value) {
+            return .Some(.Error(.InvalidDocument))
+        }
+    }
+    if resolved_ranges_overlap(ranges) { return .Some(.Error(.InvalidDocument)) }
+    for row in mut ranges {
+        row = resolver.expand_opaque(row)
+    }
+    if resolved_ranges_overlap(ranges) { return .Some(.Consumed) }
+    .None
+}
+
+priv fn resolved_ranges_overlap(ranges: [TextRange]) -> bool {
+    for i in 1..ranges.len() {
+        if ranges[i - 1].end > ranges[i].start { return true }
+    }
+    false
+}
+
+priv fn resolved_selection<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, range: ResolvedRange
+) -> Selection {
+    let first = range.ranges[0].start
+    let end = range.ranges[range.ranges.len() - 1].end
+    let cursor = if first < end {
+        ByteOffset { value: resolver.normal_cursor(resolver.previous(end.value)) }
+    } else {
+        first
+    }
+    Selection { anchor: first, cursor, shape: range.shape }
+}
+
+priv fn resolved_target<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, ranges: [TextRange], document: DocumentView<T, G>
+) -> Step {
+    if ranges.is_empty() { return .Error(.InvalidDocument) }
+    let resolver = MotionResolver.from_view(document)
+    let end = ranges[ranges.len() - 1].end
+    let cursor = ByteOffset { value: resolver.normal_cursor(end.value) }
+    let selection = document.selection.map { move previous => Selection { cursor, ..previous } }
+    let mode = state.mode
+    move_to(mut session, mut state, document, cursor, mode, selection)
+}
+
+priv fn resolved_replace_char<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>,
+    ranges: [TextRange],
+    columns: Option<std.Range>,
+    character: std.text.Char,
+    count: u64,
+    mode: Mode
+) -> PlannedEdit {
+    let encoded = std.text.from_scalar(character)
+    let replacements: Vec<Replacement> = Vec.with_capacity(ranges.len())
+    for range in ranges {
+        let text = if character == '\n' && !mode.is_visual() {
+            "\n"
+        } else if columns is .Some(cols) {
+            let row = block_row(resolver, range, cols)
+            let width = std.num.max(display_width(resolver.geometry, encoded, 0), 1)
+            let text = " ".repeat(row.before)
+            text.push(encoded.repeat(row.cells / width))
+            text.push(" ".repeat(row.cells % width + row.after))
+            move text
+        } else {
+            resolved_replace_graphemes(resolver, range, character)
+        }
+        replacements.push(Replacement { range, text: move text })
+    }
+
+    let cursor = ranges[0].start
+    if !mode.is_visual() {
+        cursor.value += if character == '\n' {
+            1
+        } else {
+            encoded.len() * (std.num.max(count, 1) - 1)
+        }
+    }
+    PlannedEdit { replacements: move replacements, cursor, mode: .Normal, register: .None }
+}
+
+priv fn resolved_replace_graphemes<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, range: TextRange, character: std.text.Char
+) -> str {
+    let text = ""
+    let position = range.start.value
+    while position < range.end.value {
+        if at_visible_line_end(resolver, position) {
+            let ending = resolver.text.slice(position, resolver.next(position))
+            text.push(ending.as_str())
+        } else {
+            text.push_char(character)
+        }
+        position = resolver.next(position)
+    }
+    move text
+}
+
+priv fn resolved_block_insert<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    range: ResolvedRange,
+    append: bool,
+    document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let left = if document.selection is .Some(selection) {
+        let anchor = resolver.column(selection.anchor.value)
+        std.num.min(anchor, resolver.column(selection.cursor.value))
+    } else {
+        resolver.column(document.cursor.value)
+    }
+    let .Block(width) = range.shape else { return .Error(.UnexpectedResult) }
+    let first = range.ranges[0]
+    let cursor = if append { first.end } else { first.start }
+    state.block_origin = .Some(first.start)
+    state.block_insert = resolved_block_rows(resolver, range.ranges, append, left, width)
+    let plan = PlannedEdit { replacements: [], cursor, mode: .Insert, register: .None }
+    edit(mut session, mut state, move command, document, move plan)
+}
+
+priv fn resolved_block_rows<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, ranges: [TextRange], append: bool, left: u64, width: u64
+) -> Vec<BlockInsertion> {
+    let first = ranges[0]
+    let insertions: Vec<BlockInsertion> = []
+    for row in ranges[1..] {
+        let end = resolver.text.line_end(row.start.value)
+        let columns = resolver.column(end)
+        if !append && (columns < left || resolver.column(first.start.value) < left) {
+            continue
+        }
+        let target = if append { left + width } else { left }
+        let start = resolver.text.line_start(row.start.value)
+        let offset = at_visual_column(resolver, start, target)
+        let padding = target.saturating_sub(resolver.column(offset))
+        let tab_tail: Option<u64> = if padding > 0 && resolver.text.byte_at(offset) is .Some('\t') {
+            .Some(column_span(resolver, offset).1 + 1 - target)
+        } else {
+            .None
+        }
+        insertions.push(BlockInsertion { offset: ByteOffset { value: offset }, padding, tab_tail })
+    }
+    move insertions
+}
+
+priv fn resolved_paste<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>,
+    range: ResolvedRange,
+    columns: Option<std.Range>,
+    register: Register,
+    count: u64,
+    before: bool
+) -> PlannedEdit {
+    let ranges = range.ranges.view_of()
+    let replacements = resolved_paste_replacements(document, ranges, register, count)
+    let cursor = ranges[0].start
+    if register.shape == .Line {
+        cursor = resolved_paste_line(
+            document.text, ranges, register, std.num.max(count, 1), before, mut replacements
+        )
+    }
+    let projected_rows = if columns is .Some(cols) {
+        resolved_project_rows(MotionResolver.from_view(document), ranges, cols, mut replacements)
+    } else {
+        []
+    }
+    let deleted: Option<DeletedRegister> = if before {
+        .None
+    } else {
+        .Some(DeletedRegister {
+            shape: range.shape,
+            numbered: false,
+            separator_bytes: 0,
+            ends_on_empty_line: false,
+            projected_rows: move projected_rows
+        })
+    }
+    PlannedEdit { replacements: move replacements, cursor, mode: .Normal, register: move deleted }
+}
+
+priv fn resolved_paste_replacements<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>, ranges: [TextRange], register: Register, count: u64
+) -> Vec<Replacement> {
+    if register.shape is .Block(_) {
+        return block_replacements(document, ranges[0].start.value, ranges, register.text, count)
+    }
+    let replacements: Vec<Replacement> = Vec.with_capacity(ranges.len())
+    for range in ranges {
+        let text = if register.shape == .Line {
+            ""
+        } else {
+            register.text.repeat(std.num.max(count, 1))
+        }
+        replacements.push(Replacement { range, text: move text })
+    }
+    move replacements
+}
+
+priv fn resolved_paste_line<T: TextSource>(
+    source: view T,
+    ranges: [TextRange],
+    register: Register,
+    count: u64,
+    before: bool,
+    mut replacements: Vec<Replacement>
+) -> ByteOffset {
+    let last = ranges[ranges.len() - 1]
+    let offset = source.next_line(last.end.value)
+    let removed: u64 = 0
+    for range in ranges {
+        removed += range.end.value - range.start.value
+    }
+    let cursor = ByteOffset { value: offset - removed }
+    let text = if !before && offset == source.len_bytes()
+        && !(source.byte_at(offset.saturating_sub(1)) is .Some('\n')) {
+        let (lines, ending) = put_after_last_line(source, register, count)
+        cursor.value += ending
+        lines
+    } else {
+        put_line_text("", register, count).finish()
+    }
+    if before {
+        let start = source.line_start(ranges[0].start.value)
+        cursor = ByteOffset { value: start }
+        let insertion = Replacement { range: TextRange.new(start, start), text: move text }
+        let inserted = try replacements.insert(0, move insertion)
+        assert inserted.is_ok()
+    } else {
+        replacements.push(Replacement { range: TextRange.new(offset, offset), text: move text })
+    }
+    cursor
+}
+
+priv fn resolved_project_rows<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>,
+    ranges: [TextRange],
+    columns: std.Range,
+    mut replacements: Vec<Replacement>
+) -> Vec<(TextRange, str)> {
+    let projected_rows: Vec<(TextRange, str)> = []
+    // Pair by index even when a linewise put has prepended an insertion.
+    for i in 0..std.num.min(ranges.len(), replacements.len()) {
+        let range = ranges[i]
+        let row = block_row(resolver, range, columns)
+        if replacements[i].range == range {
+            let text = " ".repeat(row.before)
+            text.push(replacements[i].text)
+            text.push(" ".repeat(row.after))
+            replacements[i].text = move text
+        }
+        projected_rows.push((range, move row.selected))
+    }
+    move projected_rows
+}

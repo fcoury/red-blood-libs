@@ -1,0 +1,3 @@
+Grammars at the versions that red's Cargo.lock names: json 0.24.8, markdown (tree-sitter-md) 0.5.3, python 0.25.0, rust 0.24.2.
+Unchanged C code and queries, all under the MIT licence. The json and markdown crates come without a licence file, so theirs are from the same tags on GitHub.
+The other ten follow in phase 5.

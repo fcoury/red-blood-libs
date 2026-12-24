@@ -1,0 +1,117 @@
+// Visual shapes, selection extents, corner swaps and repeat.
+// From vimlet/src/engine/visual.rs.
+namespace vimlet
+
+priv fn swap_block_corners<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, document: DocumentView<T, G>
+) -> Step {
+    let .Some(selection) = document.selection else { return .Consumed }
+    let resolver = MotionResolver.from_view(document)
+    let (anchor_start, anchor_end) = column_span(resolver, selection.anchor.value)
+    let (cursor_start, cursor_end) = column_span(resolver, selection.cursor.value)
+    let left = std.num.min(anchor_start, cursor_start)
+    let right = std.num.max(anchor_end, cursor_end)
+    let anchor_line = document.text.line_start(selection.anchor.value)
+    let cursor_line = document.text.line_start(selection.cursor.value)
+    let anchor = at_visual_column(resolver, anchor_line, left)
+    let cursor = at_visual_column(resolver, cursor_line, right)
+    let column = right
+    // A corner can cover several cells in a tab or wide grapheme. Neovim tries
+    // the right edge first, then the left if it would leave the cursor in place.
+    if cursor == selection.cursor.value {
+        anchor = at_visual_column(resolver, anchor_line, right)
+        cursor = at_visual_column(resolver, cursor_line, left)
+        column = left
+    }
+    state.preferred_column = .Some(column)
+    let swapped = Selection {
+        anchor: ByteOffset { value: anchor },
+        cursor: ByteOffset { value: cursor },
+        ..selection
+    }
+    let mode = state.mode
+    move_to(mut session, mut state, document, swapped.cursor, mode, .Some(swapped))
+}
+
+priv fn repeat_visual<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    move command: Command,
+    extent: VisualExtent,
+    document: DocumentView<T, G>
+) -> Step {
+    let resolver = MotionResolver.from_view(document)
+    let line = document.text.line_index(document.cursor.value)
+    let last = document.text.line_offset(line + extent.lines.saturating_sub(1))
+    let offset = extent.columns.saturating_sub(1)
+    let end = if extent.shape is .Block(_) {
+        resolver.at_column(last, resolver.column(document.cursor.value) + offset)
+    } else if extent.lines <= 1 {
+        // Neovim's cursor sits on the final display cell of a tab.
+        let (start, finish) = column_span(resolver, document.cursor.value)
+        let column = if document.text.byte_at(document.cursor.value) is .Some('\t') {
+            finish
+        } else {
+            start
+        }
+        at_visual_column(resolver, last, column + offset)
+    } else {
+        resolver.at_column(last, offset)
+    }
+    let selection = Selection {
+        anchor: document.cursor,
+        cursor: ByteOffset { value: end },
+        shape: extent.shape
+    }
+    if extent.shape is .Block(_) {
+        return resolve_request(mut session, mut state, move command, .Block(selection), document)
+    }
+    let range = selection_range(resolver, selection)
+    resolved_command(mut session, mut state, move command, move range, document)
+}
+
+priv fn mode_shape(mode: Mode) -> Shape {
+    match mode {
+        .VisualLine => .Line,
+        .VisualBlock => .Block(1),
+        .Normal | .Insert | .Replace | .Visual => .Character,
+    }
+}
+
+priv fn shape_mode(shape: Shape) -> Mode {
+    match shape {
+        .Line => .VisualLine,
+        .Block(_) => .VisualBlock,
+        .Character => .Visual,
+    }
+}
+
+priv fn selection_range<T: TextSource, G: Geometry>(
+    resolver: MotionResolver<T, G>, selection: Selection
+) -> ResolvedRange {
+    let anchor = selection.anchor.value
+    let cursor = selection.cursor.value
+    if selection.shape is .Line {
+        return resolver.lines(anchor, cursor)
+    }
+    ResolvedRange.character(std.num.min(anchor, cursor), resolver.next(std.num.max(anchor, cursor)))
+}
+
+priv fn visual_extent<T: TextSource, G: Geometry>(
+    document: DocumentView<T, G>
+) -> Option<VisualExtent> {
+    let selection = document.selection?
+    let resolver = MotionResolver.from_view(document)
+    let first = std.num.min(selection.anchor.value, selection.cursor.value)
+    let last = std.num.max(selection.anchor.value, selection.cursor.value)
+    let lines = document.text.line_index(last) - document.text.line_index(first) + 1
+    let columns = if selection.shape is .Block(_) {
+        let span = resolver.block_columns(selection)
+        span.end - span.cur
+    } else if lines == 1 {
+        column_span(resolver, last).1 - resolver.column(first) + 1
+    } else {
+        column_span(resolver, last).1 + 1
+    }
+    .Some(VisualExtent { shape: selection.shape, lines, columns })
+}

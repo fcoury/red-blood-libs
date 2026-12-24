@@ -1,0 +1,120 @@
+// Unix readiness and byte reads from vendor/crossterm/src/event/source/unix/mio.rs.
+// Blood's terminal runtime waits for input, SIGWINCH and worker notifications together.
+namespace tty
+
+/// Handles belonging to the linear Reader. Only the /dev/tty fallback owns its input fd.
+priv struct UnixSource {
+    priv tty_fd: i32
+    priv owns_tty_fd: bool
+    priv input_ended: bool = false
+    priv wake_handle: std.os.TermWakeHandle
+    priv wake_pending: bool = false
+    priv parser: Parser
+    // Its length is crossterm's read boundary for a possibly split Escape sequence.
+    priv tty_buffer: [u8; 1024]
+}
+
+/// Acquire the exclusive wake pipe before installing the resize watch.
+priv fn open_source() -> UnixSource needs { SourceServices } fails { std.sys.IoError } {
+    let owns_tty_fd = (try get_mode(STDIN)).is_err()
+    let tty_fd = if owns_tty_fd { open_terminal(std.os.O_RDWR)? } else { STDIN }
+    errdefer { if owns_tty_fd { let _ = try close_descriptor(tty_fd) } }
+
+    let (wake_handle, status) = std.os.term_wake_open()
+    if status < 0 { fail std.sys.io_of(-status, "open wake pipe") }
+    errdefer { let _ = std.os.term_wake_close() }
+    watch_resize(tty_fd)?
+    UnixSource { tty_fd, owns_tty_fd, wake_handle, parser: Parser.new(), tty_buffer: [0; 1024] }
+}
+
+priv fn close_source(move source: UnixSource) needs { SourceServices } fails { std.sys.IoError } {
+    // A negative input discards the resize watch without flushing the tty.
+    let _ = std.os.term_leave(-1)
+    let _ = std.os.term_wake_close()
+    if source.owns_tty_fd { close_descriptor(source.tty_fd)? }
+}
+
+/// Both notification pipes are drained by the wait. Deliver resize and input first
+/// and keep the wake until a poll can report it. A blocking read must return an event.
+priv fn try_read(
+    mut source: UnixSource,
+    timeout_ns: Option<u64>
+) -> Option<InternalEvent> needs { InputServices } fails { std.sys.IoError } {
+    let parsed = source.parser.next()
+    if parsed.is_some() { return move parsed }
+    let start = std.sys.Clock.now()
+    loop {
+        let left = remaining(timeout_ns, start)
+        let wait = source.parser.poll_timeout(left, std.sys.Clock.now())
+        let fd = if source.input_ended { -1 } else { source.tty_fd }
+        let polling = timeout_ns.is_some()
+        let bits = if polling && source.wake_pending { WAKE_BIT } else { wait_terminal(fd, wait) }
+        if bits == -std.os.EINTR { continue }
+        if bits < 0 { fail std.sys.io_of(-bits, "wait for terminal") }
+        if bits == 0 { return source.parser.next_after_timeout(std.sys.Clock.now()) }
+        let ready = take_ready(mut source.wake_pending, bits, polling)
+        if ready == WAKE_BIT { fail std.sys.io_of(std.os.EINTR, "wake") }
+        if ready == RESIZE_BIT {
+            let (columns, rows) = size()?
+            return .Some(.Event(.Resize(columns, rows)))
+        }
+        if ready == INPUT_BIT {
+            read_ready(mut source)?
+            let event = source.parser.next()
+            if event.is_some() { return move event }
+        }
+        if remaining(timeout_ns, start) is .Some(0) { return .None }
+    }
+}
+
+/// Unread input stays ready in the kernel. Only a drained wake needs saving. Input goes first, so that workers
+/// that never stop waking can't hold up the keys. The saved wake is reported right after it.
+priv fn take_ready(mut wake_pending: bool, bits: i32, polling: bool) -> i32 {
+    if bits & WAKE_BIT != 0 { wake_pending = true }
+    if bits & RESIZE_BIT != 0 { return RESIZE_BIT }
+    if bits & INPUT_BIT != 0 { return INPUT_BIT }
+    if !polling || !wake_pending { return 0 }
+    wake_pending = false
+    WAKE_BIT
+}
+
+priv fn open_terminal(flags: i32) -> i32 needs { std.os.Libc } fails { std.sys.IoError } {
+    let fd = std.os.open("/dev/tty", flags, 0) catch {
+        std.os.Errno { code } => fail std.sys.io_of(code, "/dev/tty"),
+    }
+    std.os.into_raw(move fd)
+}
+
+priv fn close_descriptor(raw: i32) needs { std.os.Libc } fails { std.sys.IoError } {
+    std.os.close(move std.os.from_raw(raw)) catch {
+        std.os.Errno { code } => fail std.sys.io_of(code, "close"),
+    }
+}
+
+/// Retire EOF from future waits while keeping both notification pipes live.
+priv fn read_ready(mut source: UnixSource) needs { InputServices } fails { std.sys.IoError } {
+    let count = std.os.Libc.read(source.tty_fd, mut source.tty_buffer) catch {
+        std.os.Errno { code } => {
+            if code == std.os.EINTR { return }
+            // term_wait_ex folds hangup into input readiness. Some ttys report
+            // an error instead of EOF, so distinguish hangup on the error path.
+            let batch = std.os.poll_batch(source.tty_fd, 0)
+            let _ = std.os.Libc.poll(mut batch, std.ffi.CNfds.from_u64(1), 0) catch {
+                std.os.Errno { code: reason } => fail std.sys.io_of(reason, "check terminal hangup"),
+            }
+            if batch.items[0].revents & std.os.POLLHUP != 0 {
+                source.input_ended = true
+                return
+            }
+            if code == std.os.EAGAIN { return }
+            fail std.sys.io_of(code, "read terminal")
+        },
+    }
+    if count == 0 {
+        source.input_ended = true
+        return
+    }
+    let n = count.to_u64()
+    let more = n == source.tty_buffer.len()
+    source.parser.advance(source.tty_buffer[..n], more, std.sys.Clock.now())
+}

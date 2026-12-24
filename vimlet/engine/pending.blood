@@ -1,0 +1,130 @@
+// Pending prefixes, repeat recipes and effects awaiting host acknowledgement.
+// From vimlet/src/engine/mod.rs.
+namespace vimlet
+
+@derive(Copy, Show)
+priv enum Pending {
+    Operator {
+        op: Operator
+        count: u64
+    }
+    Bracket {
+        prefix: std.text.Char
+        op: Operator
+        count: u64
+    }
+    G {
+        op: Option<Operator>
+        count: u64
+    }
+    Character {
+        op: Option<Operator>
+        kind: CharacterMotion
+        count: u64
+    }
+    Object {
+        op: Option<Operator>
+        scope: TextObjectScope
+        count: u64
+    }
+    Replace {
+        count: u64
+    }
+    Record
+    Play {
+        count: u64
+    }
+    Mark {
+        op: Option<Operator>
+        linewise: bool
+        count: u64
+    }
+}
+
+@derive(Copy, Show)
+priv struct BlockInsertion {
+    priv offset: ByteOffset
+    priv padding: u64
+    priv tab_tail: Option<u64>
+}
+
+@derive(Show)
+priv enum InsertEdit {
+    Host(HostCommand)
+    Text(str)
+    Backspace
+    Delete
+}
+
+@derive(Show)
+priv struct Recipe {
+    priv command: Command
+    priv tail: Vec<InsertEdit>
+    priv visual: Option<VisualExtent>
+}
+
+@derive(Copy, Show)
+priv struct VisualExtent {
+    priv shape: Shape
+    priv lines: u64
+    priv columns: u64
+}
+
+@derive(Show)
+priv struct ActiveChange {
+    priv recipe: Recipe
+}
+
+@derive(Show)
+priv struct ReplaceRecovery {
+    priv start: u64
+    priv inserted: str
+    priv removed: str
+}
+
+/// Register contents come from the host's actual removal. A final-line delete
+/// also removes its preceding separator, which belongs outside the register.
+@derive(Show)
+priv struct DeletedRegister {
+    priv shape: Shape
+    priv numbered: bool
+    priv separator_bytes: u64
+    priv ends_on_empty_line: bool
+    priv projected_rows: Vec<(TextRange, str)>
+}
+
+priv struct PlannedEdit {
+    priv replacements: Vec<Replacement>
+    priv cursor: ByteOffset
+    priv mode: Mode
+    priv register: Option<DeletedRegister>
+}
+
+@derive(Show)
+priv enum Effect {
+    Command {
+        command: Command
+        mode: Mode
+        register: Option<DeletedRegister>
+        visual: Option<VisualExtent>
+    }
+    Move {
+        mode: Mode
+    }
+    Insert(InsertEdit)
+    ReplaceBackspace
+    BreakInsert
+    EndInsert
+    Resolve(Command)
+    History
+    FinishMacro(Box<MacroContinuation>)
+}
+
+@derive(Show)
+priv struct Awaiting {
+    priv operation: u64
+    priv expected: DocumentVersion
+    priv effect: Effect
+}
+
+priv const MAX_COUNT: u64 = 100_000

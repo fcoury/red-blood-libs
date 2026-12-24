@@ -1,0 +1,126 @@
+// Release signature verification from third_party/minisign-verify/{lib,base64}.rs.
+/// Checks signatures that the minisign tool makes. red signs the checksums of its releases with it.
+namespace minisign
+
+/// The key that signatures have to come from.
+@derive(Copy)
+pub struct Key {
+    priv id: [u8; 8]
+    priv key: [u8; 32]
+}
+
+/// What a `.minisig` file says. Nothing in it can be trusted before `Key.verify` accepts it.
+pub struct Signature {
+    priv key_id: [u8; 8]
+    priv signature: [u8; 64]
+    priv comment_signature: [u8; 64]
+    priv prehashed: bool
+    /// The text after "trusted comment: ". It's signed too.
+    pub trusted_comment: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum Error {
+    InvalidEncoding
+    InvalidSignature
+    UnexpectedAlgorithm
+    UnexpectedKeyId
+    UnsupportedAlgorithm
+}
+
+/// The message that minisign-verify shows.
+pub fn Error.message(error: Error) -> str {
+    match error {
+        .InvalidEncoding => "Invalid encoding in minisign data",
+        .InvalidSignature => "The signature verification failed",
+        .UnexpectedAlgorithm => "Unexpected signature algorithm",
+        .UnexpectedKeyId => "The signature was created with a different key than the one provided",
+        .UnsupportedAlgorithm => "This signature algorithm is not supported by this implementation",
+    }
+}
+
+/// Reads the second line of a `.pub` file.
+pub fn Key.from_base64(text: str) -> Key fails { Error } {
+    let packet: [u8; 42] = [0; 42]
+    decode_packet(text, mut packet)?
+    let _ = is_prehashed(packet)?
+
+    let key = Key { id: [0; 8], key: [0; 32] }
+    std.slice.copy_bytes(mut key.id, packet[2..10])
+    std.slice.copy_bytes(mut key.key, packet[10..])
+    key
+}
+
+/// Reads a whole `.minisig` file.
+pub fn Signature.parse(text: str) -> Signature fails { Error } {
+    let offset: u64 = 0
+    let _ = next_line(text, mut offset)?
+    let packet: [u8; 74] = [0; 74]
+    decode_packet(next_line(text, mut offset)?, mut packet)?
+    let comment = next_line(text, mut offset)?
+    let comment_signature: [u8; 64] = [0; 64]
+    decode_packet(next_line(text, mut offset)?, mut comment_signature)?
+
+    // Encoding errors on any line take precedence over an unknown algorithm.
+    let prefix = "trusted comment: "
+    if !comment.starts_with(prefix) { fail .InvalidEncoding }
+    let prehashed = is_prehashed(packet)?
+    let trusted: view str = comment[prefix.len()..]
+    let result = Signature {
+        key_id: [0; 8],
+        signature: [0; 64],
+        comment_signature,
+        prehashed,
+        trusted_comment: trusted.to_owned()
+    }
+    std.slice.copy_bytes(mut result.key_id, packet[2..10])
+    std.slice.copy_bytes(mut result.signature, packet[10..])
+    result
+}
+
+/// Fails unless this key signed both `data` and the trusted comment. Signatures of the old kind, without a hash of
+/// the data, are refused.
+pub fn Key.verify(key: Key, data: [u8], signature: Signature) needs { Monocypher } fails { Error } {
+    if !std.slice.eq(key.id, signature.key_id) { fail .UnexpectedKeyId }
+    if !signature.prehashed { fail .UnexpectedAlgorithm }
+
+    let digest = blake2b(data)
+    check_ed25519(signature.signature, key.key, digest)?
+
+    // The global signature binds the raw data signature to the exact UTF-8 comment.
+    let global = std.bytes.Bytes.with_capacity(signature.signature.len() + signature.trusted_comment.len())
+    global.push_bytes(signature.signature)
+    global.push_str(signature.trusted_comment)
+    check_ed25519(signature.comment_signature, key.key, global)?
+}
+
+// Rust strips CR only before LF and ignores lines after the fourth.
+priv fn next_line(text: str, mut offset: u64) -> view str from text fails { Error } {
+    let start = offset
+    if start == text.len() { fail .InvalidEncoding }
+    let end = text.find_from("\n", start) ?? text.len()
+    offset = end
+    if end < text.len() {
+        offset += 1
+        if end > start && text.byte(end - 1) == '\r' { end -= 1 }
+    }
+    text[start..end]
+}
+
+// Standard requires exact padding and zero unused bits, as in base64.rs.
+priv fn decode_packet(text: str, mut packet: [u8]) fails { Error } {
+    let size = std.enc.base64_decode_into(text, .Standard, mut packet) catch {
+        std.Malformed { .. } => fail .InvalidEncoding,
+    }
+    if size != packet.len() { fail .InvalidEncoding }
+}
+
+// Both tags are valid for a key. Only the signature's tag selects the mode.
+priv fn is_prehashed(packet: [u8]) -> bool fails { Error } {
+    if packet[0] != 'E' { fail .UnsupportedAlgorithm }
+    match packet[1] {
+        'd' => false,
+        'D' => true,
+        _ => fail .UnsupportedAlgorithm,
+    }
+}

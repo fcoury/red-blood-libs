@@ -1,0 +1,75 @@
+// Container closing and tight list paragraphs from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+/// Set the container end, marking tight paragraphs when closing a tight list.
+priv fn pop_block(mut pass: FirstPass, end: u64) {
+    let node = tree_pop(mut pass.tree)
+    assert node != 0
+    pass.tree.nodes[node].item.end = end
+    if pass.tree.nodes[node].item.body is .List(flags, _, _) && flags.is_tight {
+        surgerize_tight_list(mut pass.tree, node)
+        pass.begin_list_item = .None
+    }
+}
+
+/// Close an open list. A blank line can loosen a list or end a lone empty item.
+priv fn finish_list(mut pass: FirstPass, end: u64) {
+    finish_empty_list_item(mut pass)
+    if pass.tree.nodes[peek_up(pass.tree)].item.body is .List(_, _, _) {
+        pop_block(mut pass, end)
+    }
+    if pass.last_line_blank {
+        let parent = peek_grandparent(pass.tree)
+        loosen_list(mut pass.tree, parent)
+        pass.last_line_blank = false
+    }
+}
+
+priv fn finish_empty_list_item(mut pass: FirstPass) {
+    // A list item can begin with at most one blank line.
+    if pass.begin_list_item is .Some(begin) && pass.last_line_blank {
+        if pass.tree.nodes[peek_up(pass.tree)].item.body is .ListItem(_) {
+            pop_block(mut pass, begin)
+        }
+    }
+    pass.begin_list_item = .None
+}
+
+/// Continue the matching list or start a new one.
+priv fn continue_list(mut pass: FirstPass, start: u64, marker: u8, first: u64) {
+    finish_empty_list_item(mut pass)
+    let parent = peek_up(pass.tree)
+    if parent != 0 {
+        if pass.tree.nodes[parent].item.body is .List(_, existing, _) && existing == marker {
+            if pass.last_line_blank {
+                loosen_list(mut pass.tree, parent)
+                pass.last_line_blank = false
+            }
+            return
+        }
+        finish_list(mut pass, start)
+    }
+    let flags = ListFlags { is_tight: true, last_line_empty: false }
+    push_block(mut pass.tree, start, .List(flags, marker, first))
+    pass.last_line_blank = false
+}
+
+priv fn surgerize_tight_list(mut tree: Tree, list: u64) {
+    let item = tree.nodes[list].child
+    while item != 0 {
+        let node = tree.nodes[item].child
+        while node != 0 {
+            if tree.nodes[node].item.body is .Paragraph {
+                tree.nodes[node].item.body = .TightParagraph
+            }
+            node = tree.nodes[node].next
+        }
+        item = tree.nodes[item].next
+    }
+}
+
+priv fn loosen_list(mut tree: Tree, node: u64) {
+    if tree.nodes[node].item.body is .List(flags, marker, first) {
+        tree.nodes[node].item.body = .List(ListFlags { is_tight: false, ..flags }, marker, first)
+    }
+}

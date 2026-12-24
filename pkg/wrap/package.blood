@@ -1,0 +1,6 @@
+Package {
+    name: "wrap"
+    deps: [Dep { name: "todo" }, Dep { name: "unicode" }]
+    caps: []
+    test_caps: [.Fs]
+}

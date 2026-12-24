@@ -1,0 +1,210 @@
+// Events and tags from pulldown-cmark/lib.rs and link metadata from parse.rs.
+namespace cmark
+
+/// Alignment of a table column.
+@derive(Copy, Eq)
+pub enum Alignment {
+    /// No alignment specified.
+    None
+    /// Left aligned.
+    Left
+    /// Centered.
+    Center
+    /// Right aligned.
+    Right
+}
+
+/// GFM alert name. Ordinary block quotes have no kind.
+@derive(Copy, Eq)
+pub enum BlockQuoteKind {
+    /// `[!NOTE]`
+    Note
+    /// `[!TIP]`
+    Tip
+    /// `[!IMPORTANT]`
+    Important
+    /// `[!WARNING]`
+    Warning
+    /// `[!CAUTION]`
+    Caution
+}
+
+/// Heading rank, from 1 through 6.
+pub type HeadingLevel = u8 where self >= 1 && self <= 6
+
+/// Code blocks are indented or fenced with an info string, possibly empty.
+pub enum CodeBlockKind {
+    /// Indented source lines.
+    Indented
+    /// Backtick or tilde fence and its info string.
+    Fenced(Text)
+}
+
+/// How a link or image was written. Unknown variants were resolved by the callback.
+@derive(Copy, Eq)
+pub enum LinkType {
+    /// Inline destination, as in `[foo](bar)`.
+    Inline
+    /// Explicit reference, as in `[foo][bar]`.
+    Reference
+    /// Explicit reference resolved by the callback.
+    ReferenceUnknown
+    /// Collapsed reference, as in `[foo][]`.
+    Collapsed
+    /// Collapsed reference resolved by the callback.
+    CollapsedUnknown
+    /// Shortcut reference, as in `[foo]`.
+    Shortcut
+    /// Shortcut reference resolved by the callback.
+    ShortcutUnknown
+    /// URI enclosed in angle brackets.
+    Autolink
+    /// Email address enclosed in angle brackets.
+    Email
+}
+
+/// Destination and reference information shared by links and images.
+pub struct Link {
+    /// Syntax used at the link site.
+    pub link_type: LinkType
+    /// Destination without a synthetic mailto prefix.
+    pub dest_url: Text
+    /// Empty when no title was supplied.
+    pub title: Text
+    /// Reference label, or empty for direct links.
+    pub id: Text
+}
+
+/// First definition of a case-insensitive reference label.
+pub struct LinkDef {
+    /// Range of the definition.
+    pub span: Span
+    /// Normalized label with original capitalization.
+    pub name: Text
+    /// Unescaped destination.
+    pub dest: Text
+    /// A missing title is distinct from an empty one.
+    pub title: Option<Text>
+}
+
+/// An unresolved reference presented to the callback.
+@derive(Copy)
+pub struct BrokenLink {
+    /// Range of the link or image.
+    pub span: Span
+    /// Reference, Collapsed or Shortcut before conversion to Unknown.
+    pub link_type: LinkType
+    /// Normalized reference label, borrowed for the duration of the call.
+    pub reference: view str
+}
+
+/// Start of a container. List carries the first number of an ordered list.
+/// Table carries one alignment per column. TableHead contains cells directly.
+pub enum Tag {
+    /// Paragraph of text and inline elements.
+    Paragraph
+    /// ATX or setext heading.
+    Heading(HeadingLevel)
+    /// Block quote, optionally marked as an alert.
+    BlockQuote(Option<BlockQuoteKind>)
+    /// Fenced or indented code block.
+    CodeBlock(CodeBlockKind)
+    /// Raw HTML block. Some types continue across blank lines.
+    HtmlBlock
+    /// List containing only items. Unordered lists carry None.
+    List(Option<u64>)
+    /// One list item.
+    Item
+    /// Table with column alignments.
+    Table(Vec<Alignment>)
+    /// Header cells. Body rows follow directly without a body tag.
+    TableHead
+    /// Row of body cells.
+    TableRow
+    /// Header or body cell.
+    TableCell
+    /// Emphasized inline elements.
+    Emphasis
+    /// Strong emphasis.
+    Strong
+    /// Tilde-delimited strikethrough.
+    Strikethrough
+    /// Link enclosing its visible content.
+    Link(Link)
+    /// Image enclosing its description.
+    Image(Link)
+}
+
+/// Matching end of a container. List records whether it was ordered.
+@derive(Copy, Eq)
+pub enum TagEnd {
+    /// End of a paragraph.
+    Paragraph
+    /// Rank of the heading that ended.
+    Heading(HeadingLevel)
+    /// Alert kind of the quote that ended.
+    BlockQuote(Option<BlockQuoteKind>)
+    /// End of a fenced or indented block.
+    CodeBlock
+    /// End of an HTML block.
+    HtmlBlock
+    /// True for an ordered list.
+    List(bool)
+    /// End of a list item.
+    Item
+    /// End of the table.
+    Table
+    /// End of the header cells.
+    TableHead
+    /// End of a body row.
+    TableRow
+    /// End of a cell.
+    TableCell
+    /// End of emphasis.
+    Emphasis
+    /// End of strong emphasis.
+    Strong
+    /// End of strikethrough.
+    Strikethrough
+    /// End of link content.
+    Link
+    /// End of the image description.
+    Image
+}
+
+/// A balanced start or end tag, or a leaf. Code is inline code.
+/// TaskListMarker carries the checked state.
+pub enum Event {
+    /// Open a container. Its children follow in preorder.
+    Start(Tag)
+    /// Close the container after its last child.
+    End(TagEnd)
+    /// A text node, including text inside a code block.
+    Text(Text)
+    /// An inline code span.
+    Code(Text)
+    /// Inline math between single dollar signs.
+    InlineMath(Text)
+    /// Display math between double dollar signs.
+    DisplayMath(Text)
+    /// A line of block HTML, including its line break.
+    Html(Text)
+    /// An inline HTML tag, comment or declaration.
+    InlineHtml(Text)
+    /// An ordinary line break inside a block.
+    SoftBreak
+    /// A line break preceded by spaces or a backslash.
+    HardBreak
+    /// Thematic break.
+    Rule
+    /// Task list checkbox. True means checked.
+    TaskListMarker(bool)
+}
+
+/// An event and the source range that produced it.
+pub struct LocatedEvent {
+    /// Start and end events both cover the whole container.
+    pub span: Span
+    /// Rendered content can differ from the bytes covered by the span.
+    pub event: Event
+}

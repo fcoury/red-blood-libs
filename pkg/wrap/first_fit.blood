@@ -1,0 +1,22 @@
+// Greedy line breaks from third_party/textwrap/wrap_algorithms.rs.
+namespace wrap
+
+/// Put as many words as possible on each line. The first word always fits.
+priv fn first_fit(words: [Word], widths: LineWidths) -> Vec<u64> {
+    let ends: Vec<u64> = []
+    let start: u64 = 0
+    let width = 0.0
+    let limit = widths.first.to_f64()
+    for index in 0..words.len() {
+        let word = words[index]
+        if width + word.width.to_f64() > limit && index > start {
+            ends.push(index)
+            start = index
+            width = 0.0
+            limit = widths.later.to_f64()
+        }
+        width += word.width.to_f64() + word.spaces.to_f64()
+    }
+    ends.push(words.len())
+    move ends
+}

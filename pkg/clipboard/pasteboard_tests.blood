@@ -1,0 +1,96 @@
+// Isolated tests of the NSPasteboard behavior from arboard's osx.rs.
+namespace clipboard
+
+@target(os: "macos")
+priv extern service TestBoard {
+    fn local() -> u64 = "red_pasteboard_local"
+    fn unique() -> u64 = "red_pasteboard_unique"
+    fn release_unique(handle: u64) = "red_pasteboard_release_unique"
+    fn items(handle: u64, with_text: i32) -> i32 = "red_pasteboard_items"
+}
+
+priv struct BoardResults {
+    priv primary: PrimarySelection
+    priv primary_read_failed: bool
+    priv primary_write_failed: bool
+    priv initial: Option<str>
+    priv empty: Option<str>
+    priv unicode: Option<str>
+    priv non_text: Option<str>
+    priv multiple: Option<str>
+}
+
+test "distinguish a missing pasteboard, no text, and the first text item" {
+    provide { PasteboardSys } {
+        check_missing_pasteboard(0)
+    }
+    if std.os.target() is .MacOs {
+        provide { PasteboardSys, TestBoard, std.sys.SystemProcess } {
+            assert (try pasteboard_read(0)).is_err()
+            check_pasteboard(TestBoard.local(), false)?
+            let unique = TestBoard.unique()
+            if unique == 0 {
+                // A launch daemon may have no pasteboard server at all.
+                check_missing_pasteboard(unique)
+            } else {
+                check_pasteboard(unique, true)?
+            }
+        }
+    }
+}
+
+priv fn check_missing_pasteboard(handle: u64) needs { PasteboardSys } {
+    match move (try from_pasteboard(handle)) {
+        .Err(error) => assert error.message.contains("no NSPasteboard"),
+        .Ok(board) => {
+            Clipboard.close(move board)
+            assert false
+        },
+    }
+}
+
+priv fn check_pasteboard(
+    handle: u64,
+    unique: bool
+) needs { PasteboardSys, TestBoard, std.sys.Process } fails { Error } {
+    // A failed assertion traps without running defer. Release the board first.
+    let results = exercise_pasteboard(handle, unique)?
+    assert results.primary == .Unavailable
+    assert results.primary_read_failed
+    assert results.primary_write_failed
+    assert results.initial.is_none()
+    assert results.empty == .Some("")
+    assert results.unicode == .Some("a\0👻\n")
+    assert results.non_text.is_none()
+    assert results.multiple == .Some("first")
+}
+
+priv fn exercise_pasteboard(
+    handle: u64,
+    unique: bool
+) -> BoardResults needs { PasteboardSys, TestBoard, std.sys.Process } fails { Error } {
+    if !(std.os.target() is .MacOs) { fail Error { message: "NSPasteboard requires macOS" } }
+    let board = from_pasteboard(handle)?
+    defer {
+        if unique { TestBoard.release_unique(handle) }
+        Clipboard.close(move board)
+    }
+
+    let primary = board.primary_selection()
+    let primary_read_failed = (try board.read_primary()).is_err()
+    let primary_write_failed = (try board.copy_primary("unavailable")).is_err()
+    let initial = board.get_text()?
+    board.set_text("")?
+    let empty = board.get_text()?
+    board.set_text("a\0👻\n")?
+    let unicode = board.get_text()?
+
+    if TestBoard.items(handle, 0) == 0 { fail Error { message: "cannot seed non-text item" } }
+    let non_text = board.get_text()?
+    if TestBoard.items(handle, 1) == 0 { fail Error { message: "cannot seed multiple items" } }
+    let multiple = board.get_text()?
+    BoardResults {
+        primary, primary_read_failed, primary_write_failed,
+        initial, empty, unicode, non_text, multiple
+    }
+}

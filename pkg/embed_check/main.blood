@@ -1,0 +1,15 @@
+// Dump the linked directory from red/src/assets.rs with length-delimited contents.
+namespace embed_check
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host, embed.Data } {
+        let index = embed.Index.open()?
+        let cache = index.cache()
+        for file in index.list("") {
+            let data = cache.read(file)
+            let bytes = data.bytes()
+            std.sys.Stdio.write_out("${file.path()}\0${bytes.len()}\0")?
+            std.sys.Stdio.write_out(bytes)?
+        }
+    }
+}

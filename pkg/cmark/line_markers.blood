@@ -1,0 +1,228 @@
+// Escapes, potential inline delimiters and flanking tests from pulldown-cmark/firstpass.rs.
+namespace cmark
+
+// firstpass.rs:55. Switch to counting deeper braces. Context IDs wrap at eight bits.
+priv const MATH_BRACE_CONTEXT_MAX_NESTING: u64 = 25
+
+priv fn parse_backslash(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let bytes: [u8] = source
+    let next = index + 1
+    if next == bytes.len() || !is_ascii_punctuation(bytes[next]) { return .Skip(0) }
+    append_text(mut pass.tree, line.begin_text, index, line.backslash_escaped)
+    line.begin_text = next
+    line.backslash_escaped = false
+    if bytes[next] == '`' {
+        let count = scan_ch_repeat(bytes[next..], '`')
+        tree_append(mut pass.tree, Item {
+            start: next, end: next + count, body: .MaybeCode(count, true)
+        })
+        line.begin_text += count
+        return .Skip(count)
+    }
+    // In tables the first escape of a pipe is stripped before inline analysis.
+    if line.mode == .Active && bytes[next] == '|' { return .Skip(1) }
+    line.backslash_escaped = true
+    if line.mode == .Active && bytes[next] == '\\' && next + 1 < bytes.len()
+        && bytes[next + 1] == '|' {
+        line.begin_text += 1
+        return .Skip(2)
+    }
+    .Skip(1)
+}
+
+priv fn parse_emphasis_run(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let text: view str = source[line.start..]
+    let suffix: view str = source[index..]
+    let marker = suffix.byte(0)
+    let count = scan_ch_repeat(suffix, marker)
+    let open = delim_run_can_open(text, suffix, count, index - line.start, line.mode)
+    let close = delim_run_can_close(text, suffix, count, index - line.start, line.mode)
+    if (open || close) && (marker != '~' || count <= 2) {
+        append_text(mut pass.tree, line.begin_text, index, line.backslash_escaped)
+        line.backslash_escaped = false
+        // Emphasis resolution uses index arithmetic on these consecutive nodes.
+        for i in 0..count {
+            tree_append(mut pass.tree, Item {
+                start: index + i, end: index + i + 1, body: .MaybeEmphasis(count - i, open, close)
+            })
+        }
+        line.begin_text = index + count
+    }
+    .Skip(count - 1)
+}
+
+priv fn parse_dollar(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let open = index + 1 < source.len() && !is_ascii_whitespace(source.byte(index + 1))
+    let close = index > line.start && !is_ascii_whitespace(source.byte(index - 1))
+    let depth = pass.brace_context_stack.len()
+    let context = if depth > MATH_BRACE_CONTEXT_MAX_NESTING {
+        pass.brace_context_next.to_u8()
+    } else if depth == 0 {
+        pass.brace_context_stack.push(std.u8.MAX)
+        std.u8.MAX
+    } else {
+        pass.brace_context_stack[depth - 1]
+    }
+    // Unlike other markers a dollar carries the escape flag into the next text.
+    append_text(mut pass.tree, line.begin_text, index, line.backslash_escaped)
+    tree_append(mut pass.tree, Item {
+        start: index, end: index + 1, body: .MaybeMath(open, close, context)
+    })
+    line.begin_text = index + 1
+    .Skip(0)
+}
+
+priv fn update_brace_context(mut pass: FirstPass, brace: u8) {
+    let depth = pass.brace_context_stack.len()
+    if depth == 0 { return }
+    if brace == '{' {
+        if depth == MATH_BRACE_CONTEXT_MAX_NESTING {
+            pass.brace_context_stack.push(pass.brace_context_next.to_u8())
+            pass.brace_context_next = MATH_BRACE_CONTEXT_MAX_NESTING
+        } else if depth > MATH_BRACE_CONTEXT_MAX_NESTING {
+            pass.brace_context_next += 1
+        } else {
+            pass.brace_context_stack.push(pass.brace_context_next.to_u8())
+            pass.brace_context_next += 1
+        }
+    } else if depth == 1 {
+        // An unmatched closer must separate the math contexts on either side.
+        pass.brace_context_stack[0] = pass.brace_context_stack[0].wrapping_sub(1)
+    } else if depth > MATH_BRACE_CONTEXT_MAX_NESTING
+        && pass.brace_context_next > MATH_BRACE_CONTEXT_MAX_NESTING {
+        pass.brace_context_next -= 1
+    } else {
+        pass.brace_context_stack.truncate(depth - 1)
+    }
+}
+
+priv fn parse_code_or_html_marker(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let bytes: [u8] = source
+    if bytes[index] == '`' {
+        let count = scan_ch_repeat(bytes[index..], '`')
+        return append_line_marker(mut pass.tree, mut line, index, count, .MaybeCode(count, false))
+    }
+    if index + 1 < bytes.len() && bytes[index + 1] == '\\' { return .Skip(0) }
+    append_line_marker(mut pass.tree, mut line, index, 1, .MaybeHtml)
+}
+
+priv fn parse_link_marker(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    match source.byte(index) {
+        '[' => append_line_marker(mut pass.tree, mut line, index, 1, .MaybeLinkOpen),
+        ']' => append_line_marker(mut pass.tree, mut line, index, 1, .MaybeLinkClose(true)),
+        '!' if index + 1 < source.len() && source.byte(index + 1) == '[' =>
+            append_line_marker(mut pass.tree, mut line, index, 2, .MaybeImage),
+        _ => .Skip(0),
+    }
+}
+
+priv fn parse_entity_or_pipe(
+    mut pass: FirstPass,
+    source: str,
+    mut line: LineState,
+    index: u64
+) -> LineStep {
+    let bytes: [u8] = source
+    if bytes[index] == '&' {
+        let (size, entity) = scan_entity(bytes[index..])
+        let .Some(value) = move entity else { return .Skip(0) }
+        let cow = allocate_cow(mut pass.allocs, move .Owned(move value))
+        return append_line_marker(mut pass.tree, mut line, index, size, .SynthesizeText(cow))
+    }
+    if index != 0 && bytes[index - 1] == '\\' { return .Skip(0) }
+    if line.mode == .Active { return .Break(index, .None) }
+    line.last_pipe = index
+    line.pipes += 1
+    .Skip(0)
+}
+
+/// Check left flanking and intraword restrictions at index.
+priv fn delim_run_can_open(
+    source: str,
+    suffix: str,
+    count: u64,
+    index: u64,
+    mode: TableParseMode
+) -> bool {
+    if count == suffix.len() { return false }
+    let next = std.text.decode_char(suffix, count).c
+    if std.text.is_whitespace(next) { return false }
+    if index == 0 { return true }
+    if mode == .Active {
+        if follows_table_pipe(source, index) { return true }
+        if next == '|' { return false }
+    }
+    // Asterisks and double tildes can be intraword.
+    let delim = suffix.byte(0)
+    if delim == '*' && !is_punctuation(next) { return true }
+    if delim == '~' && count > 1 { return true }
+    let prev = std.text.decode_char(source, source.char_start_before(index)).c
+    if delim == '~' && prev == '~' && !is_punctuation(next) { return true }
+    std.text.is_whitespace(prev) || is_punctuation(prev)
+}
+
+/// Check right flanking and intraword restrictions at index.
+priv fn delim_run_can_close(
+    source: str,
+    suffix: str,
+    count: u64,
+    index: u64,
+    mode: TableParseMode
+) -> bool {
+    if index == 0 { return false }
+    let prev = std.text.decode_char(source, source.char_start_before(index)).c
+    if std.text.is_whitespace(prev) { return false }
+    if count == suffix.len() { return true }
+    let next = std.text.decode_char(suffix, count).c
+    if mode == .Active {
+        if follows_table_pipe(source, index) { return false }
+        if next == '|' { return true }
+    }
+    let delim = suffix.byte(0)
+    if (delim == '*' || (delim == '~' && count > 1)) && !is_punctuation(prev) { return true }
+    if delim == '~' && prev == '~' { return true }
+    std.text.is_whitespace(next) || is_punctuation(next)
+}
+
+priv fn follows_table_pipe(source: str, index: u64) -> bool {
+    source.byte(index - 1) == '|' && (index == 1 || source.byte(index - 2) != '\\')
+}
+
+priv fn append_line_marker(
+    mut tree: Tree,
+    mut line: LineState,
+    index: u64,
+    count: u64,
+    body: ItemBody
+) -> LineStep {
+    append_text(mut tree, line.begin_text, index, line.backslash_escaped)
+    line.backslash_escaped = false
+    tree_append(mut tree, Item { start: index, end: index + count, body })
+    line.begin_text = index + count
+    .Skip(count - 1)
+}

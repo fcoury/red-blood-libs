@@ -1,0 +1,43 @@
+/// Default cell widths, and the views that is_valid accepts. The expected values come from reading types.rs.
+namespace vimlet
+
+test "tabs reach the next stop and everything else has at least one cell" {
+    assert DEFAULT_GEOMETRY.width("\t", 0) == 8
+    assert DEFAULT_GEOMETRY.width("\t", 5) == 3
+    assert TerminalGeometry { tabstop: 0 }.width("\t", 5) == 1
+    assert DEFAULT_GEOMETRY.width("世", 0) == 2
+    assert DEFAULT_GEOMETRY.width("a", 7) == 1
+    assert DEFAULT_GEOMETRY.width("\u{200b}", 0) == 1
+}
+
+test "a view is valid when every position is on a grapheme boundary" {
+    // A family emoji of 18 bytes starts at 1. An "é" from two characters starts at 19.
+    let text = "a👨‍👩‍👧e\u{301}"
+    for cursor in 0..=text.len() {
+        let on_boundary = cursor == 0 || cursor == 1 || cursor == 19 || cursor == 22
+        assert view_at(text, cursor).is_valid() == on_boundary
+    }
+    assert !view_at(text, text.len() + 1).is_valid()
+}
+
+test "a view is valid when its selection and spans are in order" {
+    let text = "a[x][y]é"
+    assert is_valid_with(text, 1, 7, [TextRange.new(1, 4), TextRange.new(4, 7)])
+    assert !is_valid_with(text, 1, 8, [])
+    assert !is_valid_with(text, 8, 1, [])
+    assert !is_valid_with(text, 0, 0, [TextRange.new(4, 7), TextRange.new(1, 4)])
+    assert !is_valid_with(text, 0, 0, [TextRange.new(1, 5), TextRange.new(4, 7)])
+    assert !is_valid_with(text, 0, 0, [TextRange.new(4, 4)])
+    assert !is_valid_with(text, 0, 0, [TextRange.new(1, 8)])
+}
+
+priv fn view_at(text: view str, cursor: u64) -> DocumentView<str, TerminalGeometry> from { text } {
+    DocumentView.new(text, DocumentVersion.default(), ByteOffset { value: cursor })
+}
+
+priv fn is_valid_with(text: str, anchor: u64, cursor: u64, opaque: [TextRange]) -> bool {
+    let document = view_at(text, 0)
+    document.selection = .Some(character_selection(anchor, cursor))
+    document.opaque = .Some(opaque)
+    document.is_valid()
+}

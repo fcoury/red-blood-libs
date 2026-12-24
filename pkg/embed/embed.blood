@@ -1,0 +1,130 @@
+// Directory lookup for red/src/assets.rs. The generated C table replaces
+// include_dir!, and a cache lends views because Blood cannot borrow a C slice.
+namespace embed
+
+pub shareable extern service Data {
+    fn count() -> u64 = "red_embed_count"
+    fn size(index: u64, path: i32) -> u64 = "red_embed_size"
+    fn read(index: u64, path: i32, mut out: [u8]) = "red_embed_read"
+}
+
+/// Package-relative paths in UTF-8 byte order. Opening the index reads only names.
+pub struct Index {
+    priv files: Vec<File>
+}
+
+pub struct File {
+    priv path: str
+    priv index: u64
+}
+
+/// Keep one cache alongside the index to validate each file only once.
+pub struct Cache {
+    priv entries: Vec<Contents>
+}
+
+pub struct Contents {
+    priv state: State
+    priv text: str = ""
+    priv binary: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+priv enum State {
+    Unread
+    Text
+    Binary(InvalidUtf8)
+}
+
+/// The first invalid byte offset in an embedded file.
+@derive(Eq, Show)
+pub struct InvalidUtf8 {
+    pub path: str
+    pub at: u64
+}
+
+// The same FFI calls copy the name or the contents of a row.
+priv const PATH: i32 = 1
+priv const CONTENTS: i32 = 0
+
+pub fn Index.open() -> Index needs { Data } fails { std.Malformed } {
+    let count = Data.count()
+    let files: Vec<File> = Vec.with_capacity(count)
+    for index in 0..count {
+        let name = read_entry(index, PATH)
+        let path = std.bytes.Bytes.into_str(move name)?
+        files.push(File { path, index })
+    }
+    Index { files }
+}
+
+/// Find an exact path without loading the file.
+pub fn Index.find(index: Index, path: str) -> Option<view File> from { index } {
+    let files = index.files.view_of()
+    let position = files.binary_search_by { file => file.path.cmp(path) } catch {
+        NotFound { .. } => return .None
+    }
+    index.files.get_view(position)
+}
+
+/// List all descendants in path order. An empty folder names the root.
+pub fn Index.list(index: Index, folder: str) -> [File] from { index } {
+    let files = index.files.view_of()
+    if folder.is_empty() { return files }
+    let prefix = if folder.ends_with("/") { folder.clone() } else { "$folder/" }
+    let start = files.partition_point { file => file.path < prefix }
+    let count = files[start..].partition_point { file => file.path.starts_with(prefix) }
+    files[start..start + count]
+}
+
+pub fn File.path(file: File) -> view str from { file } {
+    file.path
+}
+
+pub fn Index.cache(index: Index) -> Cache {
+    let entries: Vec<Contents> = [Contents { state: .Unread } for _ in index.files]
+    Cache { entries }
+}
+
+/// Copy on first access. Subsequent reads borrow the same storage.
+pub fn Cache.read(
+    mut cache: Cache,
+    file: File
+) -> view Contents from { cache } needs { Data } {
+    if cache.entries[file.index].state is .Unread {
+        cache.entries[file.index] = load_contents(file)
+    }
+    cache.entries[file.index]
+}
+
+pub fn Contents.bytes(contents: Contents) -> [u8] from { contents } {
+    if contents.state is .Binary(_) { return contents.binary.view_of() }
+    embed_text_bytes(contents.text)
+}
+
+pub fn Contents.text(contents: Contents) -> view str from { contents } fails { InvalidUtf8 } {
+    if contents.state is .Binary(error) { fail error.clone() }
+    contents.text
+}
+
+priv fn load_contents(file: File) -> Contents needs { Data } {
+    let bytes = read_entry(file.index, CONTENTS)
+    let text = std.bytes.Bytes.into_str(move bytes) catch {
+        // into_str releases its buffer on failure. Recover the original binary data.
+        std.Malformed { at } => {
+            let error = InvalidUtf8 { path: file.path.clone(), at }
+            return Contents { state: .Binary(move error), binary: read_entry(file.index, CONTENTS) }
+        }
+    }
+    Contents { state: .Text, text }
+}
+
+priv fn read_entry(index: u64, path: i32) -> std.bytes.Bytes needs { Data } {
+    let size = Data.size(index, path)
+    let bytes = std.bytes.Bytes.zeroed(size)
+    let out = bytes.slice_mut(0, size)
+    Data.read(index, path, mut out)
+    move bytes
+}
+
+// A slice parameter borrows the UTF-8 storage of a str.
+priv fn embed_text_bytes(bytes: [u8]) -> [u8] { bytes }

@@ -1,0 +1,116 @@
+// Recorder dispatch and the extra host services in tools/recorder/vimlet.rs.
+namespace vimlet_host
+
+// A macro that calls itself can go on for 100,000 keys. Stop before
+// dispatching the next step, even when the engine is still playing.
+priv const MOST_STEPS: u64 = 300
+priv const MOST_TEXT: u64 = 3_000
+priv const TOO_LONG: str = "stopped: too long"
+
+/// The same loop as StringHost.drive, with a note of every step.
+priv fn press(
+    mut host: StringHost, mut session: vimlet.Session, mut state: vimlet.EditingState, move key: vimlet.Key
+) -> Vec<str> {
+    let steps: Vec<str> = []
+    let first = session.handle(mut state, vimlet.Input.key(move key), host.view())
+    loop (step: vimlet.Step = move first) {
+        steps.push(show_step(step))
+        if steps.len() > MOST_STEPS || host.text.len() > MOST_TEXT {
+            steps.push(TOO_LONG.clone())
+            return move steps
+        }
+        match move step {
+            .HostOperation(operation) => {
+                let result = execute_recorded(mut host, move operation)
+                continue(session.resume(mut state, move result, host.view()))
+            }
+            .Replay(input) => continue(session.handle(mut state, move input, host.view())),
+            .Consumed | .AwaitingInput if session.is_playing() => {
+                continue(session.next_macro_input(state, host.version))
+            }
+            _ => return move steps,
+        }
+    }
+}
+
+/// The plain host turns down searches, marks and indenting. Here a search
+/// looks for "o", mark a is the start of the text, and the operators add
+/// or remove one character per line.
+priv fn execute_recorded(mut host: StringHost, move operation: vimlet.HostOperation) -> vimlet.HostResult {
+    let outcome: vimlet.HostOutcome = match operation.kind {
+        .Resolve { request: .Search { backward, repeat }, count } => {
+            search_target(host, backward, repeat, count)
+        }
+        .Resolve { request: .Mark { name, linewise }, .. } if name == 'a' => {
+            if linewise {
+                let end = vimlet.TextSource.line_end(host.text, host.cursor.value)
+                .Target(vimlet.ResolvedRange { ranges: [vimlet.TextRange.new(0, end)], shape: .Line })
+            } else {
+                .Target(vimlet.ResolvedRange.character(0, host.cursor.value))
+            }
+        }
+        .Transform { operator, range, .. } if operator is .Indent | .Outdent | .Comment => {
+            let kind = transform(host.text, operator, range)
+            return host.execute(vimlet.HostOperation { id: operation.id, expected: operation.expected, kind })
+        }
+        _ => return host.execute(move operation),
+    }
+    vimlet.HostResult {
+        operation: operation.id, before: host.version, after: host.version,
+        cursor: host.cursor, selection: host.selection, outcome
+    }
+}
+
+priv fn search_target(
+    host: StringHost, backward: bool, repeat: bool, count: u64
+) -> vimlet.HostOutcome {
+    let .Some(range) = search(host, backward, count) else { return .Rejected }
+    if repeat { return .Target(move range) }
+    .RememberedTarget { range, replay: .Search { backward, repeat: true } }
+}
+
+/// From the cursor to the next "o", or from the previous one to the cursor.
+priv fn search(host: StringHost, backward: bool, count: u64) -> Option<vimlet.ResolvedRange> {
+    let cursor = host.cursor.value
+    if backward {
+        let before: Vec<u64> = []
+        for pair in host.text.char_indices() {
+            if pair.0 >= cursor { break }
+            if pair.1 == 'o' { before.push(pair.0) }
+        }
+        if before.len() < count { return .None }
+        return .Some(vimlet.ResolvedRange.character(before[before.len() - count], cursor))
+    }
+    let found: u64 = 0
+    for pair in host.text.char_indices() {
+        if pair.0 > cursor && pair.1 == 'o' {
+            found += 1
+            if found == count { return .Some(vimlet.ResolvedRange.character(cursor, pair.0)) }
+        }
+    }
+    .None
+}
+
+priv fn transform(text: str, operator: vimlet.Operator, range: vimlet.ResolvedRange) -> vimlet.OperationKind {
+    let first = vimlet.TextSource.line_start(text, range.ranges[0].start.value)
+    let end = range.ranges[range.ranges.len() - 1].end.value
+    let replacements: Vec<vimlet.Replacement> = []
+    let line = first
+    loop {
+        let empty = line == vimlet.TextSource.line_end(text, line)
+        let indented = line < text.len() && (text.byte(line) == ' ' || text.byte(line) == '\t')
+        let insertion = vimlet.TextRange.new(line, line)
+        match operator {
+            .Outdent if indented => {
+                replacements.push(vimlet.Replacement { range: vimlet.TextRange.new(line, line + 1), text: "" })
+            }
+            .Indent if !empty => replacements.push(vimlet.Replacement { range: insertion, text: "\t" }),
+            .Comment => replacements.push(vimlet.Replacement { range: insertion, text: "#" }),
+            _ => {}
+        }
+        let next = vimlet.TextSource.next_line(text, line)
+        if next <= line || next >= end { break }
+        line = next
+    }
+    .Edit { replacements, cursor: offset(first), selection: .None, transaction: .Atomic }
+}

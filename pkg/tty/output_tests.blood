@@ -1,0 +1,26 @@
+// ANSI mode transitions from vendor/crossterm/src/{terminal,event,cursor,style}.rs.
+namespace tty
+
+test "mouse tracking modes are disabled in reverse order" {
+    let out = std.bytes.Bytes.new()
+    enable_mouse_capture(mut out)
+    assert out.to_str()? == "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h"
+    out.clear()
+    disable_mouse_capture(mut out)
+    assert out.to_str()? == "\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
+}
+
+test "screen commands append without replacing queued bytes" {
+    let out = std.bytes.Bytes.new()
+    enter_alternate_screen(mut out)
+    enable_bracketed_paste(mut out)
+    enable_focus_change(mut out)
+    disable_line_wrap(mut out)
+    begin_synchronized_update(mut out)
+    hide_cursor(mut out)
+    clear(mut out, .All)
+    clear(mut out, .UntilNewLine)
+    reset_color(mut out)
+    let modes = "\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?7l\x1b[?2026h"
+    assert out.to_str()? == "$modes\x1b[?25l\x1b[2J\x1b[K\x1b[0m"
+}

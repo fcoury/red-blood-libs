@@ -1,0 +1,2 @@
+tree-sitter 0.25.10, the version that red's Cargo.lock names, without the WebAssembly part. Unchanged C code. MIT, copyright Max Brunsfeld.
+`reference/` has the Rust binding, only for reading.

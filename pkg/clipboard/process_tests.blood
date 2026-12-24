@@ -1,0 +1,153 @@
+// Exercise the helper process boundary for red/src/clipboard.rs without a display.
+namespace clipboard
+
+// A single bounded payload exceeds the capacity of a pipe on both platforms.
+priv const MEBIBYTE: u64 = 1_048_576
+
+// Outlast the helper deadline, but also exit if cleanup ever fails.
+priv const HANG: str = r#"echo "$$" > "${0%/*}/pid"
+exec /bin/sleep 5"#
+
+test "both selections preserve a MiB of UTF-8, embedded zeros and exact line endings" {
+    provide { Desktop } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        std.sys.Env.Test.set("DISPLAY", ":1")
+        install_helper(dir.path(), "xclip", r#"file="${0%/*}/$2"
+case "$3" in
+    -in) /bin/cat > "$file" ;;
+    -out) /bin/cat "$file" ;;
+    *) exit 15 ;;
+esac"#)?
+        let board = Clipboard { backend: .Linux(connect_helper()?) }
+        defer Clipboard.close(move board)
+        check_round_trip(board)?
+    }
+}
+
+test "missing selections are different from helper errors and malformed UTF-8" {
+    provide { Desktop } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        check_empty_selection(dir.path())?
+        check_helper_failures(dir.path())?
+    }
+}
+
+test "a blocked reader times out and is reaped" {
+    provide { Desktop, std.sys.Clock.Live } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        install_helper(dir.path(), "xclip", HANG)?
+        let helper = Helper.Xclip(dir.join("xclip")?)
+        let start = std.sys.Clock.now()
+        let result = try helper_read(helper, .Primary)
+        check_timeout(result.err(), start)
+        check_reaped(dir.join("pid")?)?
+    }
+}
+
+test "the same deadline covers a blocked write to stdin" {
+    provide { Desktop, std.sys.Clock.Live } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        install_helper(dir.path(), "xclip", HANG)?
+        let helper = Helper.Xclip(dir.join("xclip")?)
+        let text = "x".repeat(MEBIBYTE)
+        let start = std.sys.Clock.now()
+        let result = try helper_write(helper, .System, text)
+        check_timeout(result.err(), start)
+        check_reaped(dir.join("pid")?)?
+    }
+}
+
+test "a background owner can keep both output pipes open after the launcher exits" {
+    provide { Desktop, std.sys.Clock.Live } {
+        let dir = helper_directory()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        install_helper(dir.path(), "xclip", r#"echo "$$" > "${0%/*}/pid"
+/bin/cat > "${0%/*}/copy"
+/bin/sleep 4 &
+echo "$!" > "${0%/*}/owner"
+exit 0"#)?
+        let helper = Helper.Xclip(dir.join("xclip")?)
+        let start = std.sys.Clock.now()
+        helper_write(helper, .System, "served")?
+        check_background(start, dir.join("copy")?)?
+        check_reaped(dir.join("pid")?)?
+        let owner = std.sys.Fs.read_text(dir.join("owner")?)?
+        std.sys.Process.kill(std.num.parse_u64(owner.trim_view())?, 0)?
+    }
+}
+
+priv fn check_round_trip(board: Clipboard) needs { Desktop } fails { Error } {
+    let text = "👻\0ab!".repeat(MEBIBYTE / 8)
+    assert text.len() == MEBIBYTE
+    board.set_text(text)?
+    board.copy_primary("primary\0\n\n")?
+    assert board.get_text()? == .Some(text.clone())
+    assert board.read_primary()? == .Some("primary\0\n\n")
+    board.copy_primary(text)?
+    board.set_text("end\0")?
+    assert board.read_primary()? == .Some(move text)
+    assert board.get_text()? == .Some("end\0")
+}
+
+priv fn check_empty_selection(dir: str) needs { Desktop } fails { std.sys.IoError, Error } {
+    install_helper(dir, "xsel", "exit 1")?
+    let xsel = Helper.Xsel(std.path.join(dir, "xsel"))
+    assert helper_read(xsel, .Primary)?.is_none()
+    assert (try helper_write(xsel, .Primary, "x")).is_err()
+
+    install_helper(dir, "xsel", "printf 'partial'\nexit 1")?
+    assert (try helper_read(xsel, .Primary)).is_err()
+
+    install_helper(dir, "xclip", "echo 'Error: target STRING not available' >&2\nexit 1")?
+    let xclip = Helper.Xclip(std.path.join(dir, "xclip"))
+    assert helper_read(xclip, .System)?.is_none()
+    install_helper(dir, "xclip", "exit 0")?
+    assert helper_read(xclip, .System)?.is_none()
+
+    let wl = Helper.Wayland {
+        copy: std.path.join(dir, "wl-copy"),
+        paste: std.path.join(dir, "wl-paste")
+    }
+    install_helper(dir, "wl-paste", "echo 'Nothing is copied' >&2\nexit 1")?
+    assert helper_read(wl, .System)?.is_none()
+    install_helper(dir, "wl-paste", "echo 'No suitable type of content copied' >&2\nexit 1")?
+    assert helper_read(wl, .Primary)?.is_none()
+}
+
+priv fn check_helper_failures(dir: str) needs { Desktop } fails { std.sys.IoError } {
+    let helper = Helper.Xclip(std.path.join(dir, "xclip"))
+    install_helper(dir, "xclip", "printf 'partial'\necho 'cannot open display' >&2\nexit 1")?
+    let result = try helper_read(helper, .System)
+    assert result is .Err(e) && e.message.contains("cannot open display")
+    install_helper(dir, "xclip", "/bin/cat >/dev/null\nexit 17")?
+    assert (try helper_write(helper, .System, "a")) is .Err(e) && e.message.contains("status 17")
+    install_helper(dir, "xclip", r"printf '\377'")?
+    assert (try helper_read(helper, .Primary)) is .Err(e) && e.message.contains("UTF-8")
+}
+
+priv fn check_timeout(error: Option<Error>, start: u64) needs { std.sys.Clock } {
+    let elapsed = std.sys.Clock.now() - start
+    assert error is .Some(e) && e.message.contains("timed out")
+    // Allow poll rounding and scheduling delays, well short of the five-second sleep.
+    assert elapsed >= 1_990_000_000 && elapsed < 3_000_000_000
+}
+
+priv fn check_background(
+    start: u64,
+    path: str
+) needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    assert std.sys.Clock.now() - start < HELPER_TIMEOUT_NS
+    assert std.sys.Fs.read_text(path)? == "served"
+}
+
+// Signal zero observes existence. A zombie would still have a process ID.
+priv fn check_reaped(
+    path: str
+) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let pid = std.num.parse_u64(std.sys.Fs.read_text(path)?.trim_view())?
+    assert (try std.sys.Process.kill(pid, 0)) is .Err(e) && e.code == std.os.ESRCH
+}

@@ -1,0 +1,121 @@
+// Entity decoding and backslash escapes from pulldown-cmark/scanners.rs.
+namespace cmark
+
+// CommonMark counts digits, including leading zeros, before the required semicolon.
+priv const DECIMAL_ENTITY_DIGITS: u64 = 7
+priv const HEX_ENTITY_DIGITS: u64 = 6
+
+// Return the byte count and parsed decimal up to the first invalid or overflowing digit.
+priv fn parse_decimal(bytes: [u8], limit: u64) -> (u64, u64) {
+    let count: u64 = 0
+    let acc: u64 = 0
+    while count < limit && count < bytes.len() {
+        let c = bytes[count]
+        if !is_digit(c) { break }
+        let product = acc.checked_mul(10) ?? break
+        acc = product.checked_add((c - '0').to_u64()) ?? break
+        count += 1
+    }
+    (count, acc)
+}
+
+// Return the byte count and parsed hex up to the first invalid or overflowing digit.
+priv fn parse_hex(bytes: [u8], limit: u64) -> (u64, u64) {
+    let count: u64 = 0
+    let acc: u64 = 0
+    while count < limit && count < bytes.len() {
+        let c = bytes[count]
+        let digit = if is_digit(c) {
+            c - '0'
+        } else {
+            let lower = c | 0x20
+            if lower < 'a' || lower > 'f' { break }
+            lower - 'a' + 10
+        }
+        let product = acc.checked_mul(16) ?? break
+        acc = product.checked_add(digit.to_u64()) ?? break
+        count += 1
+    }
+    (count, acc)
+}
+
+priv fn char_from_codepoint(input: u64) -> Option<u32> {
+    if input > std.u32.MAX || input == 0 { return .None }
+    let scalar = std.text.Char.check(input.to_u32())?
+    .Some(scalar)
+}
+
+// The caller has already matched the leading ampersand.
+priv fn scan_entity(bytes: [u8]) -> (u64, Option<str>) {
+    let (end, value) = entity_candidate(bytes)
+    if value.is_none() { return (0, .None) }
+    (end, move value)
+}
+
+// Remove backslash escapes and resolve entities. Keep the original Text if no bytes change,
+// including already-owned titles.
+priv fn unescape(source: str, move input: Text, is_in_table: bool) -> Text {
+    let text = input.as_str(source)
+    let result = ""
+    let mark: u64 = 0
+    let i: u64 = 0
+    let bytes: [u8] = text
+    while i < bytes.len() {
+        match bytes[i] {
+            // Tables behave as if a separate pass removed the backslash from \|
+            // before inline parsing. Odd backslash counts use the ordinary rule.
+            '\\' if is_in_table && i + 2 < bytes.len() && bytes[i + 1] == '\\' && bytes[i + 2] == '|' => {
+                result.push(text[mark..i])
+                mark = i + 2
+                i += 3
+            },
+            '\\' if i + 1 < bytes.len() && is_ascii_punctuation(bytes[i + 1]) => {
+                result.push(text[mark..i])
+                mark = i + 1
+                i += 2
+            },
+            '&' => {
+                let (n, value) = entity_candidate(bytes[i..])
+                if value is .Some(replacement) {
+                    result.push(text[mark..i])
+                    result.push(replacement)
+                    mark = i + n
+                }
+                i += n
+            },
+            '\r' => {
+                result.push(text[mark..i])
+                i += 1
+                mark = i
+            },
+            _ => i += 1,
+        }
+    }
+    if mark == 0 { return move input }
+    result.push(text[mark..])
+    .Owned(move result)
+}
+
+// On a miss, unescape can skip the scanned prefix. Neither digits nor name bytes
+// can start another escape. Leave the first unexpected byte for the caller.
+priv fn entity_candidate(bytes: [u8]) -> (u64, Option<str>) {
+    let end: u64 = 1
+    if end < bytes.len() && bytes[end] == '#' {
+        end += 1
+        let (count, codepoint) = if end < bytes.len() && (bytes[end] | 0x20) == 'x' {
+            end += 1
+            parse_hex(bytes[end..], HEX_ENTITY_DIGITS)
+        } else {
+            parse_decimal(bytes[end..], DECIMAL_ENTITY_DIGITS)
+        }
+        end += count
+        if count == 0 || end == bytes.len() || bytes[end] != ';' { return (end, .None) }
+        return (end + 1, .Some(std.text.from_scalar(char_from_codepoint(codepoint) ?? 0xfffd)))
+    }
+
+    end += scan_while(bytes[end..]) { c => is_ascii_alphanumeric(c) }
+    if end < bytes.len() && bytes[end] == ';' {
+        return (end + 1, get_entity(bytes[1..end]))
+    }
+    (end, .None)
+}

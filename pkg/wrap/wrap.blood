@@ -1,0 +1,91 @@
+/// Breaks text into lines of a certain width, between words. From third_party/textwrap/wrap.rs.
+namespace wrap
+
+/// How to break a text. The widths are in terminal cells, and include the indents.
+pub struct Options {
+    pub width: u64
+    /// Comes before the first line, and before every later one.
+    pub first_indent: str = ""
+    pub later_indent: str = ""
+    /// Whether to break a word that's longer than a line. Otherwise the line gets too long.
+    pub break_words: bool = true
+    /// Whether a line can end after a hyphen inside a word.
+    pub split_at_hyphens: bool = true
+    pub algorithm: Algorithm = .OptimalFit
+}
+
+@derive(Copy, Eq, Show)
+pub enum Algorithm {
+    /// Puts as many words on each line as fit.
+    FirstFit
+    /// Looks at the whole paragraph, and prefers lines of about the same length.
+    OptimalFit
+}
+
+@derive(Copy)
+priv struct LineWidths {
+    priv first: u64
+    priv later: u64
+}
+
+/// The lines of `text`, without their line ends. A line feed always starts a new line.
+pub fn lines(text: str, options: Options) -> Vec<str> {
+    let result: Vec<str> = []
+    let widths = LineWidths {
+        first: options.width.saturating_sub(display_width(options.first_indent)),
+        later: options.width.saturating_sub(display_width(options.later_indent))
+    }
+    let start: u64 = 0
+    loop {
+        let end = text.find_byte_in(start, text.len(), '\n')
+        wrap_single_line(mut result, text[start..end], options, widths)
+        if end == text.len() { break }
+        start = end + 1
+    }
+    move result
+}
+
+priv fn wrap_single_line(
+    mut result: Vec<str>,
+    line: str,
+    options: Options,
+    widths: LineWidths
+) {
+    if line.len() < options.width && indent(options, result.is_empty()).is_empty() {
+        let trimmed: view str = line[..trim_spaces(line, 0, line.len())]
+        result.push(trimmed.to_owned())
+        return
+    }
+
+    // Widths restart at each input line. Only the first output line gets the first indent.
+    let words = find_words(line, options, widths.later)
+    if words.is_empty() {
+        result.push("")
+        return
+    }
+    let ends = match options.algorithm {
+        .FirstFit => first_fit(words, widths),
+        .OptimalFit => optimal_fit(words, widths)
+    }
+    let start: u64 = 0
+    for end in ends {
+        let last = words[end - 1]
+        let prefix = indent(options, result.is_empty())
+        let output = std.text.with_capacity(prefix.len() + last.end - start)
+        output.push(prefix)
+        output.push(line[start..last.end])
+        result.push(move output)
+        start = last.end + last.spaces
+    }
+}
+
+priv fn indent(options: Options, first: bool) -> view str from { options } {
+    if first { options.first_indent } else { options.later_indent }
+}
+
+// Word whitespace consists only of ASCII spaces.
+priv fn trim_spaces(line: str, start: u64, end: u64) -> u64 {
+    let at = end
+    while at > start && line.byte(at - 1) == ' ' { at -= 1 }
+    at
+}

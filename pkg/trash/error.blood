@@ -1,0 +1,142 @@
+// Error variants and Display from lib.rs. Red includes this text in file tree errors.
+namespace trash
+
+/// Provides information about an error.
+pub enum Error {
+    Unknown { description: str }
+    Os { code: i32, description: str }
+    FileSystem { path: std.path.OsPath, source: str }
+    /// None of the targets have moved.
+    TargetedRoot
+    CouldNotAccess { target: str }
+    CanonicalizePath { original: std.path.OsPath }
+    /// The first remaining item collided. Earlier items have already moved.
+    RestoreCollision { path: std.path.OsPath, remaining_items: Vec<Item> }
+    /// Two items have the same original path. None have moved.
+    RestoreTwins { path: std.path.OsPath, items: Vec<Item> }
+}
+
+impl Show for Error {
+    fn show(error: Error, mut out: str) {
+        out.push("Error during a `trash` operation: ")
+        match error {
+            .Unknown(description) => out.push("Unknown { description: ${quoted(description)} }")
+            .Os { code, description } => {
+                out.push("Os { code: $code, description: ${quoted(description)} }")
+            }
+            .FileSystem { path, source } => {
+                out.push("FileSystem { path: ${quoted(path.view_of())}, source: $source }")
+            }
+            .TargetedRoot => out.push("TargetedRoot")
+            .CouldNotAccess(target) => out.push("CouldNotAccess { target: ${quoted(target)} }")
+            .CanonicalizePath(original) => {
+                out.push("CanonicalizePath { original: ${quoted(original.view_of())} }")
+            }
+            .RestoreCollision { path, remaining_items } => {
+                out.push("RestoreCollision { path: ${quoted(path.view_of())}, remaining_items: ")
+                show_items(mut out, remaining_items)
+            }
+            .RestoreTwins { path, items } => {
+                out.push("RestoreTwins { path: ${quoted(path.view_of())}, items: ")
+                show_items(mut out, items)
+            }
+        }
+    }
+}
+
+priv fn show_items(mut out: str, items: [Item]) {
+    out.push("[")
+    for i in 0..items.len() {
+        if i > 0 { out.push(", ") }
+        let item: view Item = items[i]
+        out.push("TrashItem { id: ${quoted(item.id.view_of())}, name: ${quoted(item.name.view_of())}")
+        out.push(", original_parent: ${quoted(item.original_parent.view_of())}")
+        out.push(", time_deleted: ${item.time_deleted} }")
+    }
+    out.push("] }")
+}
+
+// Rust's Debug for OsStr keeps invalid bytes visible as hexadecimal escapes.
+priv fn quoted(bytes: [u8]) -> str {
+    let out = "\""
+    let i: u64 = 0
+    while i < bytes.len() {
+        if (try std.bytes.decode_utf8_at(bytes, i)) is .Ok(decoded) {
+            let c = decoded.c
+            match c {
+                '\n' => out.push("\\n")
+                '\t' => out.push("\\t")
+                '\r' => out.push("\\r")
+                '\0' => out.push("\\0")
+                '\\' => out.push("\\\\")
+                '"' => out.push("\\\"")
+                _ if c < 32 || (c >= 127 && c <= 160) => {
+                    out.push("\\u{")
+                    out.push_hex_u64(c.to_u64(), 1)
+                    out.push("}")
+                }
+                _ => out.push_char(c)
+            }
+            i += decoded.len
+        } else {
+            out.push("\\x")
+            out.push_hex_u64_upper(bytes[i].to_u64(), 2)
+            i += 1
+        }
+    }
+    out.push("\"")
+    move out
+}
+
+priv fn fs_error(path: std.path.OsPath, code: i32) -> Error needs { Unix } {
+    let kind = rust_kind(code)
+    let message = quoted(os_message(code))
+    .FileSystem { path: path.clone(), source: "Os { code: $code, kind: $kind, message: $message }" }
+}
+
+priv fn io_error(path: std.path.OsPath, error: std.sys.IoError) -> Error needs { Unix } {
+    fs_error(path, io_code(error.kind))
+}
+
+priv fn io_code(kind: std.sys.IoKind) -> i32 {
+    match kind {
+        .NotFound => std.os.ENOENT
+        .Denied => std.os.EACCES
+        .Exists => std.os.EEXIST
+        .NotDir => std.os.ENOTDIR
+        .IsDir => std.os.EISDIR
+        .Invalid => std.os.EINVAL
+        .NotEmpty => std.os.ENOTEMPTY
+        .TimedOut => std.os.ETIMEDOUT
+        .BrokenPipe => std.os.EPIPE
+        .WouldBlock => std.os.EAGAIN
+        .UnexpectedEof => std.os.EIO
+        .Other(code) => code
+    }
+}
+
+priv fn rust_kind(code: i32) -> str {
+    match code {
+        _ if code == std.os.ENOENT => "NotFound"
+        _ if code == std.os.EACCES || code == std.os.EPERM => "PermissionDenied"
+        _ if code == std.os.EEXIST => "AlreadyExists"
+        _ if code == std.os.ENOTDIR => "NotADirectory"
+        _ if code == std.os.EISDIR => "IsADirectory"
+        _ if code == std.os.EINVAL => "InvalidInput"
+        _ if code == std.os.ENOTEMPTY => "DirectoryNotEmpty"
+        _ if code == std.os.ETIMEDOUT => "TimedOut"
+        _ if code == std.os.EPIPE => "BrokenPipe"
+        _ if code == std.os.EAGAIN => "WouldBlock"
+        _ if code == std.os.EXDEV => "CrossesDevices"
+        _ if code == std.os.ENAMETOOLONG => "InvalidFilename"
+        _ if code == std.os.ELOOP => "FilesystemLoop"
+        _ if code == std.os.EROFS => "ReadOnlyFilesystem"
+        _ if code == std.os.ENOSPC => "StorageFull"
+        _ if code == std.os.EBUSY => "ResourceBusy"
+        _ if code == std.os.ENOSYS || code == std.os.ENOTSUP => "Unsupported"
+        _ if code == std.os.EINTR => "Interrupted"
+        _ if code == std.os.EFBIG => "FileTooLarge"
+        _ if code == std.os.ENOMEM => "OutOfMemory"
+        _ => "Uncategorized"
+    }
+}

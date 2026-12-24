@@ -1,0 +1,91 @@
+// Preorder arena and spine from pulldown-cmark/tree.rs. Zero is the dummy root and null index.
+namespace cmark
+
+@derive(Copy)
+priv struct Node {
+    priv item: Item
+    priv child: u64
+    priv next: u64
+}
+
+priv struct Tree {
+    priv nodes: Vec<Node>
+    priv spine: Vec<u64>
+    priv cur: u64
+}
+
+priv fn tree_with_capacity(capacity: u64) -> Tree {
+    let nodes: Vec<Node> = Vec.with_capacity(capacity)
+    nodes.push(Node { item: Item { start: 0, end: 0, body: .Root }, child: 0, next: 0 })
+    Tree { nodes: move nodes, spine: [], cur: 0 }
+}
+
+/// Append at the current position and focus the new node.
+priv fn tree_append(mut tree: Tree, item: Item) -> u64 {
+    let index = create_node(mut tree, item)
+    if tree.cur != 0 {
+        tree.nodes[tree.cur].next = index
+    } else if !tree.spine.is_empty() {
+        let parent = peek_up(tree)
+        tree.nodes[parent].child = index
+    }
+    tree.cur = index
+    index
+}
+
+/// Create an isolated node.
+priv fn create_node(mut tree: Tree, item: Item) -> u64 {
+    let index = tree.nodes.len()
+    tree.nodes.push(Node { item, child: 0, next: 0 })
+    index
+}
+
+/// Push the current node and focus its first child. Return the parent just pushed.
+priv fn tree_push(mut tree: Tree) -> u64 {
+    let parent = tree.cur
+    assert parent != 0
+    tree.spine.push(parent)
+    tree.cur = tree.nodes[parent].child
+    parent
+}
+
+/// Restore the parent or return zero at the top.
+priv fn tree_pop(mut tree: Tree) -> u64 {
+    let parent = tree.spine.pop() ?? 0
+    if parent != 0 { tree.cur = parent }
+    parent
+}
+
+/// Pop to the parent and remove the most recently allocated node.
+priv fn remove_node(mut tree: Tree) -> u64 {
+    let parent = tree_pop(mut tree)
+    if parent == 0 { return 0 }
+    tree.nodes.truncate(tree.nodes.len() - 1)
+    tree.nodes[parent].child = 0
+    parent
+}
+
+priv fn peek_up(tree: Tree) -> u64 {
+    if tree.spine.is_empty() { 0 } else { tree.spine[tree.spine.len() - 1] }
+}
+
+priv fn peek_grandparent(tree: Tree) -> u64 {
+    if tree.spine.len() < 2 { 0 } else { tree.spine[tree.spine.len() - 2] }
+}
+
+/// Clear the spine and focus the first real node, if any.
+priv fn tree_reset(mut tree: Tree) {
+    tree.cur = if tree.nodes.len() > 1 { 1 } else { 0 }
+    tree.spine.clear()
+}
+
+priv fn next_sibling(mut tree: Tree, current: u64) -> u64 {
+    tree.cur = tree.nodes[current].next
+    tree.cur
+}
+
+// Open containers acquire their end offset when popped.
+priv fn push_block(mut tree: Tree, start: u64, body: ItemBody) -> u64 {
+    tree_append(mut tree, Item { start, end: 0, body })
+    tree_push(mut tree)
+}

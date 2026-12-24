@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Checks pkg/tty with a real terminal: input, raw mode, window size, and the clean-up after a crash.
+
+It runs a program in a pseudo-terminal and writes down what the program reports, what it prints and which mode it
+leaves the terminal in. `check-tty` compares our pkg/tty_check with pkg/tty/fixtures/terminal.json, and measures how
+fast another thread can wake it and how often it runs while nothing happens.
+`check-tty record` runs red's crossterm instead and writes that file. That needs `tools/recorder/setup`."""
+
+import ctypes
+import fcntl
+import json
+import os
+import pty
+import select
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RECORDED = ROOT / "pkg/tty/fixtures/terminal.json"
+OURS = ROOT / ".blood/tty-check"
+CROSSTERM = ROOT / ".rust/crossterm"
+LONGEST = 15  # seconds for one scenario
+REST = 0.15  # long enough for an Escape that waits 25 ms for its next byte
+
+FLAGS, ATTRIBUTES = b"\x1b[?1u", b"\x1b[?62;22c"
+LONG_PASTE = b"\x1b[200~" + "long paste é\n".encode() * 700 + b"\x1b[201~"
+READ = ["plain", "raw", "read", "cooked"]
+
+# What the program does, then what happens to it: when it reports a certain line, send bytes or ("size", ...).
+SCENARIOS = {
+    "keys": (READ, [("reading", [b"a", b"\x1b[A", "é世".encode(), b"\x1bx", b"\x03", b"\r", b"\n", b"q"])]),
+    "escape alone": (READ, [("reading", [b"\x1b", b"[A", b"\x1b[", b"B", b"q"])]),
+    "many events in one read": (READ, [("reading", [b"abc\x1b[<0;5;6M\x1b[I\x1b[O", b"q"])]),
+    "long paste": (READ, [("reading", [LONG_PASTE + b"x", b"q"])]),
+    "resize": (READ, [("reading", [("size", 100, 30, 0, 0), b"a", ("size", 7, 3, 70, 60), b"q"])]),
+    "replies are not events": (READ, [("reading", [b"a" + FLAGS + b"b" + ATTRIBUTES + b"\x1b[3;4Rc", b"q"])]),
+    "typed before raw mode": (["plain", "pause", "raw", "read", "cooked"], [("pausing", [b"xy"]), ("reading", [b"q"])]),
+    "raw mode twice": (["plain", "raw", "raw", "cooked", "cooked"], []),
+    "poll finds nothing": (["plain", "raw", "poll", "cooked"], []),
+    "poll finds a key": (["plain", "raw", "poll", "read", "cooked"], [("polling", [b"a"]), ("reading", [b"q"])]),
+    "poll ignores replies": (["plain", "raw", "poll", "read", "cooked"], [("polling", [FLAGS]), ("reading", [b"q"])]),
+    "poll with an escape": (["plain", "raw", "poll", "read", "cooked"], [("polling", [b"\x1b"]), ("reading", [b"q"])]),
+    "woken by another thread": (["plain", "raw", "wake", "read", "cooked"], [("reading", [b"q"])]),
+    "size": (["size", "window"], []),
+    "keyboard supported": (["raw", "query", "read", "cooked"], [("querying", [FLAGS + ATTRIBUTES]), ("reading", [b"q"])]),
+    "keyboard unsupported": (["raw", "query", "read", "cooked"], [("querying", [ATTRIBUTES]), ("reading", [b"q"])]),
+    "only the first question answered": (["raw", "query", "read", "cooked"], [("querying", [FLAGS]), ("reading", [b"q"])]),
+    "no answer": (["raw", "query", "read", "cooked"], [("querying", [b"k"]), ("reading", [b"q"])]),
+    "typed during the question": (
+        ["raw", "query", "read", "cooked"],
+        [("querying", [b"ab" + FLAGS + b"c" + ATTRIBUTES + b"d"]), ("reading", [b"q"])],
+    ),
+    "question outside raw mode": (["query", "pause"], [("querying", [FLAGS + ATTRIBUTES])]),
+    "crash": (["plain", "raw", "crash"], []),
+    "crash with a kitty keyboard": (["kitty", "raw", "crash"], []),
+    "crash with an xterm keyboard": (["xterm", "raw", "crash"], []),
+    "crash before raw mode": (["plain", "crash"], []),
+    "crash after raw mode": (["plain", "raw", "cooked", "crash"], []),
+}
+
+# The editor sleeps until something happens, and a result wakes it right away.
+LONGEST_WAKE = 1000  # microseconds, for the median
+MOST_SWITCHES = 25  # times that an idle program may run in a second. Polling every 10 ms takes 100.
+
+
+class Terminal:
+    """The program under test and the far end of its terminal."""
+
+    def __init__(self, program, commands):
+        self.printed, self.reported, self.modes = b"", b"", []
+        self.near, self.far = pty.openpty()
+        self.resize(80, 24, 640, 384)
+        # A canonical terminal with every character set, so that a restored mode can be told from a default one.
+        self.modes.append(self.mode())
+        self.errors, writer = os.pipe()
+        self.pid = os.fork()
+        if self.pid == 0:
+            os.setsid()
+            fcntl.ioctl(self.far, termios.TIOCSCTTY, 0)
+            os.dup2(self.far, 0)
+            os.dup2(self.far, 1)
+            os.dup2(writer, 2)
+            os.closerange(3, 64)
+            os.execve(program, [str(program), *commands], {**os.environ, "TERM": "xterm-256color"})
+        os.close(writer)
+        self.ends = time.monotonic() + LONGEST
+
+    def mode(self):
+        """The terminal's settings. macOS sets PENDIN by itself, when input waits during a change of the mode."""
+        settings = termios.tcgetattr(self.near)  # the program's own end is gone when it has exited
+        settings[3] &= ~termios.PENDIN
+        return settings[:4] + [[c if isinstance(c, int) else c.hex() for c in settings[6]]]
+
+    def resize(self, columns, rows, width, height):
+        fcntl.ioctl(self.near, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, width, height))
+
+    def collect(self, seconds):
+        """Reads what the program prints and reports for a while. False when it has ended."""
+        until = time.monotonic() + seconds
+        while (left := until - time.monotonic()) > 0:
+            for source in select.select([self.near, self.errors], [], [], left)[0]:
+                data = os.read(source, 65536)
+                if source == self.near:
+                    self.printed += data
+                elif data:
+                    self.reported += data
+                else:
+                    return False
+        return True
+
+    def wait_for(self, line):
+        while f"> {line}\n".encode() not in self.reported:
+            if time.monotonic() > self.ends or not self.collect(0.01):
+                raise RuntimeError(f"never reported {line!r}, only {self.reported.decode(errors='replace')[-2000:]}")
+
+    def finish(self):
+        while self.collect(0.05):
+            if time.monotonic() > self.ends:
+                raise RuntimeError(f"never ended, only reported {self.reported.decode(errors='replace')[-2000:]}")
+        # On macOS a program can't exit before its terminal has taken all output, so keep reading.
+        while self.pid:
+            while select.select([self.near], [], [], 0.05)[0] and (data := os.read(self.near, 65536)):
+                self.printed += data
+            ended, _, self.usage = os.wait4(self.pid, os.WNOHANG)
+            if ended:
+                self.pid = None
+            elif time.monotonic() > self.ends:
+                raise RuntimeError("never exited")
+
+    def close(self):
+        if self.pid:
+            os.kill(self.pid, signal.SIGKILL)
+        for fd in (self.near, self.far, self.errors):
+            os.close(fd)
+        if self.pid:
+            os.waitpid(self.pid, 0)
+
+
+def run(program, name):
+    commands, happenings = SCENARIOS[name]
+    terminal = Terminal(program, commands)
+    try:
+        for line, actions in happenings:
+            terminal.wait_for(line)
+            if line == "reading":
+                terminal.modes.append(terminal.mode())
+            for action in actions:
+                if isinstance(action, bytes):
+                    send(terminal, action)
+                else:
+                    terminal.resize(*action[1:])
+                terminal.collect(REST)
+        terminal.finish()
+        terminal.modes.append(terminal.mode())
+        reports = [line[2:] for line in terminal.reported.decode().splitlines() if line.startswith("> ")]
+        return {"reports": reports, "printed": terminal.printed.hex(), "modes": terminal.modes}
+    except RuntimeError as problem:
+        return {"problem": str(problem)}
+    finally:
+        terminal.close()
+
+
+def send(terminal, data):
+    """A terminal only takes about a kilobyte at a time, until the program has read it."""
+    while data:
+        data = data[os.write(terminal.near, data[:512]):]
+        terminal.collect(0.002)
+
+
+def use(program, *commands):
+    """Runs the commands without any input. Returns what the program reports and the resources it used."""
+    terminal = Terminal(program, commands)
+    try:
+        terminal.finish()
+        return terminal.reported.decode(), terminal.usage
+    finally:
+        terminal.close()
+
+
+def too_slow(program):
+    """Measures wakes and idling, one after the other, because they depend on what else the computer does."""
+    reported, _ = use(program, "raw", "wakes", "cooked")
+    wake = int(reported.split("> woken in ")[1].split()[0])
+    # The fewer of two runs, because a busy computer adds some. macOS counts every switch as an involuntary one, Linux
+    # counts a wait as a voluntary one.
+    switches = [
+        min(usage.ru_nvcsw + usage.ru_nivcsw for _, usage in (use(program, "raw", *commands, "cooked") for _ in range(2)))
+        for commands in ([], ["idle"])
+    ]
+    idle = switches[1] - switches[0]
+    print(f"A wake takes {wake} µs. An idle second takes {idle} context switches.")
+    if wake > LONGEST_WAKE:
+        yield f"A wake may take {LONGEST_WAKE} µs"
+    if idle > MOST_SWITCHES:
+        yield f"An idle second may take {MOST_SWITCHES} context switches"
+
+
+def differences(name, ours, recorded):
+    for part in sorted({*ours, *recorded}):
+        if ours.get(part) != recorded.get(part):
+            yield f"{name}, {part}:\n  ours      {shorten(ours.get(part))}\n  crossterm {shorten(recorded.get(part))}"
+
+
+def named_modes(result, raw):
+    """The numbers in the recording are macOS's. Elsewhere, compare which modes are the first one, and which are raw."""
+    if "modes" not in result:
+        return result
+    start = result["modes"][0]
+    return {**result, "modes": ["start" if mode == start else "raw" if mode == raw else mode for mode in result["modes"]]}
+
+
+def raw_mode():
+    """What this system's cfmakeraw, which crossterm uses, makes of a new terminal."""
+    terminal, library = Terminal("/bin/sh", ["-c", ""]), ctypes.CDLL(None)
+    try:
+        terminal.finish()
+        settings = ctypes.create_string_buffer(256)  # longer than any struct termios
+        library.tcgetattr(terminal.near, settings)
+        library.cfmakeraw(settings)
+        library.tcsetattr(terminal.near, termios.TCSANOW, settings)
+        return terminal.mode()
+    finally:
+        terminal.close()
+
+
+def shorten(value):
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) < 600 else f"{text[:400]} … {text[-200:]} ({len(text)} characters)"
+
+
+def main():
+    recording = sys.argv[1:] == ["record"]
+    if recording:
+        subprocess.run(["cargo", "build", "-q", "--release", "--features", "event-stream", "--example", "probe"], check=True, cwd=CROSSTERM)
+        program = CROSSTERM / "target/release/examples/probe"
+    else:
+        subprocess.run(["blood", "build", "tty_check.main", "-o", OURS], check=True, cwd=ROOT, stdout=subprocess.DEVNULL)
+        program = OURS
+    # Few at a time, because the recordings depend on short waits.
+    with ProcessPoolExecutor(4) as pool:
+        results = dict(zip(SCENARIOS, pool.map(run, [program] * len(SCENARIOS), SCENARIOS)))
+    if recording:
+        RECORDED.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n")
+        print(f"Recorded {len(results)} scenarios")
+        return 1 if any("problem" in result for result in results.values()) else 0
+    recorded = json.loads(RECORDED.read_text())
+    if sys.platform != "darwin":
+        _, macos_raw, _ = recorded["keys"]["modes"]
+        ours_raw = raw_mode()
+        recorded = {name: named_modes(result, macos_raw) for name, result in recorded.items()}
+        results = {name: named_modes(result, ours_raw) for name, result in results.items()}
+    found = [text for name in SCENARIOS for text in differences(name, results[name], recorded[name])]
+    found += too_slow(program)
+    print("\n".join(found) or f"All {len(results)} scenarios match red's crossterm")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

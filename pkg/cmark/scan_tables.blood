@@ -1,0 +1,44 @@
+// Lookups from pulldown-cmark/entities.rs and puncttable.rs. See make-tables for the data layout.
+namespace cmark
+
+priv fn get_entity(bytes: [u8]) -> Option<str> {
+    let names: view str = ENTITY_NAMES
+    let start: u64 = 0
+    let end = ENTITY_VALUES.len()
+    while start < end {
+        let mid = (start + end) / 2
+        // Adjacent names are separated by one space or newline.
+        let left = ENTITY_OFFSETS[mid].to_u64()
+        let right = ENTITY_OFFSETS[mid + 1].to_u64() - 1
+        let name: view str = names[left..right]
+        match std.bytes.cmp(name, bytes) {
+            .Less => start = mid + 1,
+            .Greater => end = mid,
+            .Equal => return .Some(entity_text(ENTITY_VALUES[mid])),
+        }
+    }
+    .None
+}
+
+priv fn is_ascii_punctuation(c: u8) -> bool {
+    (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
+}
+
+priv fn is_punctuation(c: u32) -> bool {
+    if c < 128 { return is_ascii_punctuation(c.to_u8()) }
+    if c > PUNCT_LAST { return false }
+
+    let high = (c / 16).to_u16()
+    let index = std.slice.binary_search_by(PUNCT_TAB) { block => block.cmp(high) } catch {
+        NotFound { .. } => return false
+    }
+    (PUNCT_MASKS[index] & (1 << (c & 15).to_u16())) != 0
+}
+
+// Only pairs exceed the scalar limit. Each half then holds one BMP character.
+priv fn entity_text(value: u32) -> str {
+    if value <= 0x10ffff { return std.text.from_scalar(value) }
+    let text = std.text.from_scalar(value >> 16)
+    text.push_scalar(value & 0xffff)
+    move text
+}

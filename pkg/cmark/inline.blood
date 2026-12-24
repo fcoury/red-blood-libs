@@ -1,0 +1,128 @@
+// Inline passes from pulldown-cmark/parse.rs. A cursor carries both links across tree rewrites.
+namespace cmark
+
+priv struct InlineState {
+    priv options: Options
+    priv tree: Tree
+    priv allocs: Allocations
+    priv html_scan_guard: HtmlScanGuard
+    priv link_ref_expansion_limit: u64
+    priv inline_stack: InlineStack
+    priv link_stack: LinkStack
+    priv code_delims: CodeDelims
+    priv math_delims: MathDelims
+}
+
+@derive(Copy)
+priv struct InlineCursor {
+    priv current: u64
+    priv previous: u64
+}
+
+// parse.rs:300. Fuel starts at the greater of this number and the source byte length.
+priv const MIN_LINK_REF_EXPANSION: u64 = 100_000
+
+/// Run both passes on the rest of the chain when a possible inline appears.
+priv fn handle_inline(
+    mut state: InlineState,
+    source: str,
+    resolve: BrokenLink -> Option<(str, str)>
+) {
+    handle_inline_pass1(mut state, source, resolve)
+    handle_emphasis_and_hard_break(mut state, source)
+}
+
+/// HTML and code share precedence. Resolve links here to protect destinations.
+priv fn handle_inline_pass1(
+    mut state: InlineState,
+    source: str,
+    resolve: BrokenLink -> Option<(str, str)>
+) {
+    let cursor = InlineCursor { current: state.tree.cur, previous: 0 }
+    let block_end = state.tree.nodes[peek_up(state.tree)].item.end
+    let block: view str = source[..block_end]
+    while cursor.current != 0 {
+        match state.tree.nodes[cursor.current].item.body {
+            .MaybeHtml => resolve_html_or_autolink(mut state, block, mut cursor),
+            .MaybeMath(_, _, _) => resolve_math(mut state, block, mut cursor),
+            .MaybeCode(_, _) => resolve_code(mut state, block, mut cursor),
+            .MaybeLinkOpen | .MaybeImage => open_link_or_image(mut state, mut cursor),
+            .MaybeLinkClose(_) => close_link_or_image(mut state, source, block_end, mut cursor, resolve),
+            _ => advance_inline(state.tree, mut cursor),
+        }
+    }
+    clear_links(mut state.link_stack)
+    clear_code_delims(mut state.code_delims)
+    clear_math_delims(mut state.math_delims)
+}
+
+// block is the source prefix through the enclosing item's end. Offsets stay absolute.
+priv fn resolve_html_or_autolink(mut state: InlineState, block: str, mut cursor: InlineCursor) {
+    let node = cursor.current
+    let next = state.tree.nodes[node].next
+    if next != 0 {
+        let start = state.tree.nodes[next].item.start
+        if scan_autolink(block, start) is .Some((end, uri, kind)) {
+            let first = state.tree.nodes[node].item.start + 1
+            let child = create_node(mut state.tree, Item {
+                start: first, end: end - 1, body: .Text(false)
+            })
+            let link = Link { link_type: kind, dest_url: move uri, title: .Owned(""), id: .Owned("") }
+            state.tree.nodes[node].item.body = .Link(allocate_link(mut state.allocs, move link))
+            state.tree.nodes[node].child = child
+            finish_html(mut state.tree, mut cursor, end)
+            return
+        }
+        if scan_inline_html(mut state, block, start) is .Some((bytes, end)) {
+            state.tree.nodes[node].item.body = if bytes.is_empty() {
+                .InlineHtml
+            } else {
+                // Container prefixes are ASCII, so stripping them preserves UTF-8.
+                let .Ok(html) = try Vec.into_str(move bytes) else {
+                    assert false
+                    return
+                }
+                .OwnedInlineHtml(allocate_cow(mut state.allocs, .Owned(move html)))
+            }
+            finish_html(mut state.tree, mut cursor, end)
+            return
+        }
+    }
+    state.tree.nodes[node].item.body = .Text(false)
+    advance_inline(state.tree, mut cursor)
+}
+
+/// Return replacement bytes and the end offset. An empty buffer means unchanged.
+priv fn scan_inline_html(
+    mut state: InlineState,
+    bytes: [u8],
+    start: u64
+) -> Option<(Vec<u8>, u64)> {
+    if start >= bytes.len() { return .None }
+    if bytes[start] == '!' {
+        let end = scan_inline_html_comment(bytes, start + 1, mut state.html_scan_guard)?
+        return .Some(([], end))
+    }
+    if bytes[start] == '?' {
+        let end = scan_inline_html_processing(bytes, start + 1, mut state.html_scan_guard)?
+        return .Some(([], end))
+    }
+    let (span, length) = scan_html_block_inner(bytes[start - 1..], { tail =>
+        .Some(skip_container_prefixes(mut state.tree, tail))
+    })?
+    .Some((move span, start - 1 + length))
+}
+
+priv fn finish_html(mut tree: Tree, mut cursor: InlineCursor, end: u64) {
+    let node = cursor.current
+    let next = scan_nodes_to_ix(tree, tree.nodes[node].next, end)
+    tree.nodes[node].item.end = end
+    tree.nodes[node].next = next
+    if next != 0 { tree.nodes[next].item.start = std.num.max(tree.nodes[next].item.start, end) }
+    advance_inline(tree, mut cursor)
+}
+
+priv fn advance_inline(tree: Tree, mut cursor: InlineCursor) {
+    cursor.previous = cursor.current
+    cursor.current = tree.nodes[cursor.current].next
+}

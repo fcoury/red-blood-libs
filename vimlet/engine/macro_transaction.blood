@@ -1,0 +1,57 @@
+// Keep counted and nested macro edits in one host undo transaction.
+// From vimlet/src/engine/macro_transaction.rs.
+// Command interpretation and dot recipes retain their usual boundaries. Only the host's
+// transaction markers are joined, with an empty End operation after playback finishes.
+namespace vimlet
+
+@derive(Show)
+priv enum MacroContinuation {
+    Input(Input)
+    Step(Step)
+    Request { kind: OperationKind, effect: Effect }
+}
+
+priv fn finish_macro_step<T: TextSource, G: Geometry>(
+    mut session: Session, mut state: EditingState, move step: Step, document: DocumentView<T, G>
+) -> Step {
+    if state.macro_transaction
+        && state.mode == .Normal
+        && step is .Consumed
+        && state.awaiting.is_none()
+        && document.selection.is_none()
+    {
+        // Joining an Atomic/End marker must not leave its insertion-point cursor in Normal.
+        let resolver = MotionResolver.from_view(document)
+        let cursor = ByteOffset { value: resolver.normal_cursor(document.cursor.value) }
+        if cursor != document.cursor {
+            return move_to(mut session, mut state, document, cursor, .Normal, .None)
+        }
+    }
+    if state.macro_transaction
+        && !has_remaining_keys(session.playback)
+        && state.awaiting.is_none()
+        && !(state.mode is .Insert | .Replace)
+        && !(step is .Replay(_))
+        && document.is_valid()
+        && state.document == .Some(document.version.id)
+    {
+        return finish_macro_transaction(mut session, mut state, document, move .Step(move step))
+    }
+    move step
+}
+
+priv fn finish_macro_transaction<T: TextSource, G: Geometry>(
+    mut session: Session,
+    mut state: EditingState,
+    document: DocumentView<T, G>,
+    move continuation: MacroContinuation
+) -> Step {
+    state.macro_transaction = false
+    let kind = OperationKind.Edit {
+        replacements: [],
+        cursor: document.cursor,
+        selection: document.selection,
+        transaction: .End,
+    }
+    request(mut session, mut state, document, move kind, move .FinishMacro(Box.new(move continuation)))
+}

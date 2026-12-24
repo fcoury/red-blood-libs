@@ -1,0 +1,258 @@
+// Picker fuzzy matching from fuzzy-matcher 0.3.7, src/skim.rs and src/util.rs.
+// The matcher owns Rust's thread-local scratch buffers and uses the default scores.
+namespace skim
+
+/// Reuses its memory between rows, so make one for each search and ask it about every row.
+/// A pattern with an ASCII capital respects case. Any other pattern ignores ASCII case.
+pub struct Matcher {
+    priv cells: Vec<MatrixCell>
+    priv choice: Vec<u32>
+    priv pattern: Vec<PatternChar>
+}
+
+/// The score, and the positions of the matched characters.
+pub struct Found {
+    pub score: i64
+    pub positions: Vec<u64>
+}
+
+@derive(Copy)
+priv struct PatternChar {
+    priv exact: u32
+    priv alternate: u32
+    priv first_match: u64
+}
+
+/// M ends in a match. P ends in a gap. Each move tells us which score to follow back.
+@derive(Copy)
+priv struct MatrixCell {
+    priv m_score: i32 = NEG_INFINITY
+    priv p_score: i32 = NEG_INFINITY
+    priv bonus: i32 = 0
+    priv m_move: Movement = .Skip
+    priv p_move: Movement = .Skip
+}
+
+@derive(Copy)
+priv enum Movement { Match, Skip }
+
+@derive(Copy)
+priv struct BestMatch {
+    priv score: i32
+    priv col: u64
+}
+
+// Rust uses the lowest signed 16-bit value so a gap can still subtract from it.
+priv const NEG_INFINITY: i32 = -32768
+priv const SCORE_MATCH: i32 = 16
+priv const GAP_START: i32 = -3
+priv const GAP_EXTENSION: i32 = -1
+priv const PENALTY_CASE_MISMATCH: i32 = GAP_EXTENSION * 2
+priv const BONUS_CONSECUTIVE: i32 = -(GAP_START + GAP_EXTENSION)
+priv const BONUS_HEAD: i32 = SCORE_MATCH / 2
+priv const BONUS_BREAK: i32 = BONUS_HEAD + GAP_EXTENSION
+priv const BONUS_CAMEL: i32 = BONUS_HEAD + 2 * GAP_EXTENSION
+priv const BONUS_FIRST_CHAR_MULTIPLIER: i32 = 2
+
+// Reserve both scoring rows for typical picker paths. Longer inputs grow on demand.
+priv const INITIAL_CHARS: u64 = 128
+
+pub fn Matcher.new() -> Matcher {
+    Matcher {
+        cells: Vec.with_capacity(2 * (INITIAL_CHARS + 1)),
+        choice: Vec.filled(INITIAL_CHARS, 0),
+        pattern: Vec.with_capacity(INITIAL_CHARS)
+    }
+}
+
+/// How well `text` contains the characters of `pattern` in order. None if it doesn't. An empty pattern scores 0.
+pub fn Matcher.score(mut matcher: Matcher, text: str, pattern: str) -> Option<i64> {
+    if pattern.is_empty() { return .Some(0) }
+    let best = matcher.fuzzy(text, pattern, true)?
+    .Some(best.score.to_i64())
+}
+
+/// Like `score`, with the positions that got it. They count characters, not bytes.
+pub fn Matcher.find(mut matcher: Matcher, text: str, pattern: str) -> Option<Found> {
+    if pattern.is_empty() { return .Some(Found { score: 0, positions: [] }) }
+    let best = matcher.fuzzy(text, pattern, false)?
+    let cols = matcher.cells.len() / (matcher.pattern.len() + 1)
+    let positions = backtrack(matcher.cells, matcher.pattern, cols, best.col)
+    .Some(Found { score: best.score.to_i64(), positions: move positions })
+}
+
+priv fn Matcher.fuzzy(
+    mut matcher: Matcher,
+    text: str,
+    pattern: str,
+    compressed: bool
+) -> Option<BestMatch> {
+    let len = choice_chars(mut matcher.choice, text)
+    let choice = matcher.choice.view_of()[..len]
+    // A miss must leave the matrix untouched, including its length.
+    if !cheap_matches(mut matcher.pattern, choice, pattern) { return .None }
+
+    let cols = len + 1
+    let rows = if compressed { 2 } else { matcher.pattern.len() + 1 }
+    resize(mut matcher.cells, rows * cols, MatrixCell {})
+    let cells = matcher.cells.slice_mut(0, rows * cols)
+    .Some(build_score_matrix(mut cells, choice, matcher.pattern, compressed))
+}
+
+priv fn choice_chars(mut choice: Vec<u32>, text: str) -> u64 {
+    let bytes: [u8] = text
+    if bytes.len() > choice.len() { resize(mut choice, bytes.len(), 0) }
+    let chars = choice.slice_mut(0, bytes.len())
+    if bytes.is_ascii() {
+        for i in 0..bytes.len() { chars[i] = bytes[i].to_u32() }
+        return bytes.len()
+    }
+    let len: u64 = 0
+    for character in text.chars() {
+        let c: u32 = character
+        chars[len] = c
+        len += 1
+    }
+    len
+}
+
+// Only an ASCII capital changes smart case. UTF-8 continuation bytes cannot be capitals.
+priv fn contains_upper(bytes: [u8]) -> bool {
+    for b in bytes {
+        if std.text.is_ascii_upper(b) { return true }
+    }
+    false
+}
+
+/// Greedily find the earliest possible column for each pattern character.
+priv fn cheap_matches(mut matches: Vec<PatternChar>, choice: [u32], pattern: str) -> bool {
+    matches.clear()
+    let sensitive = contains_upper(pattern)
+    let at: u64 = 0
+    for character in pattern.chars() {
+        let c: u32 = character
+        let alternate = if sensitive || c > 127 { c } else { std.text.ascii_upper(c.to_u8()).to_u32() }
+        while at < choice.len() && choice[at] != c && choice[at] != alternate {
+            at += 1
+        }
+        if at == choice.len() { return false }
+        matches.push(PatternChar { exact: c, alternate, first_match: at })
+        at += 1
+    }
+    true
+}
+
+// Vec::resize preserves the common prefix even when the row stride changes.
+priv fn resize<T: Copy>(mut values: Vec<T>, size: u64, fill: T) {
+    if size <= values.len() {
+        values.truncate(size)
+        return
+    }
+    let extra = size - values.len()
+    values.reserve(extra)
+    for _ in 0..extra { values.push(move fill) }
+}
+
+/// Align the pattern with the choice using an affine gap penalty. Starting a gap
+/// costs more than extending one. Without backtracking, two rotating rows suffice.
+priv fn build_score_matrix(
+    mut cells: [MatrixCell],
+    choice: [u32],
+    pattern: [PatternChar],
+    compressed: bool
+) -> BestMatch {
+    let cols = choice.len() + 1
+    for j in 0..cols { cells[j] = MatrixCell { p_score: GAP_EXTENSION } }
+    let rows = cells.len() / cols
+    for i in 1..rows { cells[i * cols + pattern[i - 1].first_match] = MatrixCell {} }
+
+    let previous: u64 = 0
+    for i in 0..pattern.len() {
+        let row = if compressed { (i + 1) & 1 } else { i + 1 }
+        score_row(mut cells, choice, pattern[i], row * cols, previous)
+        previous = row * cols
+    }
+    // Rust includes the cell just before the first match and takes the last tie.
+    let first = pattern[pattern.len() - 1].first_match
+    let best = BestMatch { score: cells[previous + first].m_score, col: first }
+    for j in first + 1..cols {
+        let score = cells[previous + j].m_score
+        if score >= best.score { best = BestMatch { score, col: j } }
+    }
+    best
+}
+
+priv fn score_row(
+    mut cells: [MatrixCell],
+    choice: [u32],
+    pattern: PatternChar,
+    row: u64,
+    previous: u64
+) {
+    for j in pattern.first_match..choice.len() {
+        let left = row + j
+        let current = left + 1
+        let c = choice[j]
+        if c == pattern.exact || c == pattern.alternate {
+            let bonus = in_place_bonus(choice, j)
+            // Skim writes the bonus to the left and leaves the current bonus
+            // intact. Doubled letters can pick up bonuses from earlier rows.
+            let consecutive = std.num.max(cells[left].bonus, std.num.max(bonus, BONUS_CONSECUTIVE))
+            cells[left].bonus = consecutive
+            let matched = cells[previous + j].m_score + consecutive
+            let skipped = cells[previous + j].p_score + bonus
+            let penalty = if c == pattern.exact { 0 } else { PENALTY_CASE_MISMATCH }
+            cells[current].m_score = std.num.max(matched, skipped) + (SCORE_MATCH + penalty)
+            cells[current].m_move = if matched >= skipped { .Match } else { .Skip }
+        } else {
+            cells[current].m_score = NEG_INFINITY
+            cells[current].m_move = .Skip
+            cells[current].bonus = 0
+        }
+
+        let opened = GAP_START + GAP_EXTENSION + cells[left].m_score
+        let extended = GAP_EXTENSION + cells[left].p_score
+        cells[current].p_score = std.num.max(opened, extended)
+        cells[current].p_move = if opened >= extended { .Match } else { .Skip }
+    }
+}
+
+// Head after a hard separator, break after other punctuation, camel after
+// a lowercase letter or digit. Skim treats all non-ASCII characters as lowercase.
+priv fn in_place_bonus(choice: [u32], j: u64) -> i32 {
+    if j == 0 { return BONUS_HEAD * BONUS_FIRST_CHAR_MULTIPLIER }
+    let prev = choice[j - 1]
+    match prev {
+        '\0' | ' ' | '/' | '\\' | '|' | '(' | ')' | '[' | ']' | '{' | '}' => BONUS_HEAD,
+        '!' | '"' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | ',' | '-' | '.'
+            | ':' | ';' | '<' | '=' | '>' | '?' | '@' | '^' | '_' | '`' | '~' => BONUS_BREAK,
+        _ if prev >= 'A' && prev <= 'Z' => 0,
+        _ if choice[j] >= 'A' && choice[j] <= 'Z' => BONUS_CAMEL,
+        _ => 0,
+    }
+}
+
+priv fn backtrack(
+    cells: [MatrixCell],
+    pattern: [PatternChar],
+    cols: u64,
+    end: u64
+) -> Vec<u64> {
+    let positions: Vec<u64> = Vec.with_capacity(pattern.len())
+    let i = pattern.len()
+    let j = end
+    let movement = Movement.Match
+    while i > 0 && j > pattern[0].first_match {
+        let cell = cells[i * cols + j]
+        if movement is .Match {
+            positions.push(j - 1)
+            movement = cell.m_move
+            i -= 1
+        } else {
+            movement = cell.p_move
+        }
+        j -= 1
+    }
+    positions.reverse()
+    move positions
+}

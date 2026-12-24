@@ -1,0 +1,127 @@
+// FreeDesktop round trips and partial failures from tests.rs and freedesktop.rs.
+namespace trash
+
+test "directories, links to directories and dangling links are restored as themselves" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        let folder = temp.join("tree")?
+        std.sys.Fs.create_dir(folder)?
+        let child = temp.join("tree/inner")?
+        std.sys.write_text(child, "inside")?
+        let target = temp.join("target")?
+        std.sys.Fs.create_dir(target)?
+        let link = temp.join("link")?
+        let broken = temp.join("broken")?
+        std.sys.Fs.symlink(target, link)?
+        std.sys.Fs.symlink("absent", broken)?
+        let paths = [std.path.OsPath.from_str(folder), std.path.OsPath.from_str(link),
+            std.path.OsPath.from_str(broken)]
+        delete_all(.Freedesktop(folders.clone()), paths)?
+        assert !std.sys.Fs.exists(folder)?
+        assert !std.sys.Fs.exists(link)?
+        assert !std.sys.Fs.exists(broken)?
+        assert std.sys.Fs.stat(target)?.kind == .Dir
+
+        let items = list(folders)?
+        assert items.len() == 3
+        restore_all(items)?
+        assert std.sys.Fs.read_text(child)? == "inside"
+        assert std.sys.Fs.read_link(link)? == target
+        assert std.sys.Fs.read_link(broken)? == "absent"
+        assert list(folders)?.is_empty()
+        restore_all([])?
+    }
+}
+
+test "restore reports the collision and remaining items in input order" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        let paths = [test_file(temp, "a", "one")?, test_file(temp, "b", "two")?,
+            test_file(temp, "c", "three")?]
+        delete_all(.Freedesktop(folders.clone()), paths)?
+        let items = list(folders)?
+        items.sort_by { a, b => a.name.cmp(b.name) }
+        assert items.len() == 3
+        let blocked = test_file(temp, "b", "keep")?
+        let result = try restore_all(items)
+        let .Err(.RestoreCollision { path, remaining_items }) = result else { assert false; return }
+        assert path == blocked
+        assert remaining_items == [items[1].clone(), items[2].clone()]
+        assert std.sys.Fs.read_text(temp.join("a")?)? == "one"
+        assert std.sys.Fs.read_text(temp.join("b")?)? == "keep"
+        assert !std.sys.Fs.exists(temp.join("c")?)?
+        assert list(folders)?.len() == 2
+
+        std.sys.Fs.remove_os(blocked)?
+        restore_all(remaining_items)?
+        assert std.sys.Fs.read_text(temp.join("b")?)? == "two"
+        assert std.sys.Fs.read_text(temp.join("c")?)? == "three"
+    }
+}
+
+test "twins reject the whole batch and each suffix restores its own version" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        let context = Context.Freedesktop(folders.clone())
+        delete_all(context, [test_file(temp, "a", "unique")?, test_file(temp, "b", "old")?])?
+        delete_all(context, [test_file(temp, "b", "new")?])?
+        let listed = list(folders)?
+        listed.sort_by { a, b => a.id.cmp(b.id) }
+        assert listed.len() == 3
+        let result = try restore_all(listed)
+        let .Err(.RestoreTwins { path, items }) = result else { assert false; return }
+        assert path.eq_bytes(temp.join("b")?)
+        assert items == listed
+        assert !std.sys.Fs.exists(temp.join("a")?)?
+        assert !std.sys.Fs.exists(temp.join("b")?)?
+        assert items[1].id.ends_with_bytes("b.2.trashinfo")
+        restore_all(items[..2])?
+        assert std.sys.Fs.read_text(temp.join("b")?)? == "new"
+        std.sys.Fs.remove_os(path)?
+        restore_all(items[2..])?
+        assert std.sys.Fs.read_text(temp.join("b")?)? == "old"
+    }
+}
+
+test "missing trash payload leaves the info file and reports the crate's custom error" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        delete_all(.Freedesktop(folders.clone()), [test_file(temp, "gone", "one")?])?
+        let payload = temp.join("data/Trash/files/gone")?
+        std.sys.Fs.remove(payload)?
+        let items = list(folders)?
+        assert items.len() == 1
+        let .Err(error) = try restore_all(items) else { assert false; return }
+        assert "$error" == "Error during a `trash` operation: FileSystem { path: \"$payload\", source: Custom { kind: NotFound, error: \"trash item referenced by .trashinfo is missing from trash/files\" } }"
+        assert std.sys.Fs.exists_os(items[0].id)?
+    }
+}
+
+test "a dangling link blocks restoration and the error names the outstanding item" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Process.Test, std.sys.Clock.Fixed, Unix } {
+        let temp = std.r#test.TempDir.with_prefix("trash")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let folders = test_folders(temp)?
+        delete_all(.Freedesktop(folders.clone()), [test_file(temp, "file", "safe")?])?
+        let path = temp.join("file")?
+        std.sys.Fs.symlink("absent", path)?
+        let items = list(folders)?
+        let .Err(error) = try restore_all(items) else { assert false; return }
+        let id = temp.join("data/Trash/info/file.trashinfo")?
+        let root = temp.path()
+        let item = "TrashItem { id: \"$id\", name: \"file\", original_parent: \"$root\", time_deleted: 0 }"
+        let prefix = "Error during a `trash` operation: RestoreCollision"
+        assert "$error" == "$prefix { path: \"$path\", remaining_items: [$item] }"
+        assert std.sys.Fs.read_link(path)? == "absent"
+        assert std.sys.Fs.read_text(temp.join("data/Trash/files/file")?)? == "safe"
+        assert std.sys.Fs.exists(id)?
+    }
+}

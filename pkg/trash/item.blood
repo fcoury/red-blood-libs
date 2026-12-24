@@ -1,0 +1,25 @@
+// FreeDesktop trash item identity and original location from lib.rs.
+namespace trash
+
+/// A file, folder or other object in the trash.
+pub struct Item {
+    /// Absolute path to the associated .trashinfo file.
+    pub id: std.path.OsPath
+    /// The original leaf name, before collision suffixes.
+    pub name: std.path.OsPath
+    /// The parent folder before deletion.
+    pub original_parent: std.path.OsPath
+    /// Seconds since the Unix epoch, or -1 when DeletionDate was absent.
+    pub time_deleted: i64
+    // A name can be reused between list and restore.
+    priv info_stat: std.sys.Stat
+}
+
+impl Eq for Item {
+    fn eq(a: Item, b: Item) -> bool { a.id == b.id }
+}
+
+/// Join the original parent and name to obtain the full original path.
+pub fn Item.original_path(item: Item) -> std.path.OsPath {
+    item.original_parent.join_path(item.name)
+}

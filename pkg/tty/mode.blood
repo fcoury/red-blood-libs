@@ -1,0 +1,184 @@
+// Unix terminal state and Kitty capability query from vendor/crossterm/src/terminal/sys/unix.rs.
+// The Reader owns the saved mode and shares its input queue with the query.
+namespace tty
+
+/// Cell dimensions and, where available, pixel dimensions from TIOCGWINSZ.
+@derive(Copy, Eq, Show)
+pub struct WindowSize {
+    pub columns: u16
+    pub rows: u16
+    pub width: u16
+    pub height: u16
+}
+
+/// If the ioctl fails, size runs tput for the cell dimensions.
+pub bundle SizeServices = { std.os.Libc, std.sys.SystemProcess }
+
+// POSIX unistd.h defines these descriptor numbers.
+priv const STDIN: i32 = 0
+priv const STDOUT: i32 = 1
+
+// Darwin sys/ttycom.h: _IOR('t',19,termios) and _IOW('t',20,termios), 72 bytes.
+// Linux asm-generic/ioctls.h: TCGETS and TCSETS (x86-64 and arm64).
+// Both setters are immediate, equivalent to tcsetattr(TCSANOW).
+priv const GET_MODE: u64 = if std.os.linux() { 0x5401 } else { 0x40487413 }
+priv const SET_MODE: u64 = if std.os.linux() { 0x5402 } else { 0x80487414 }
+
+/// Ask for keyboard flags followed by primary device attributes.
+priv const KEYBOARD_QUERY: str = "\x1b[?u\x1b[c"
+/// Wait at most two seconds for either reply.
+priv const KEYBOARD_QUERY_TIMEOUT_NS: u64 = 2_000_000_000
+/// A terminal answering only the first query must not stall startup.
+priv const DEVICE_ATTRIBUTES_TIMEOUT_NS: u64 = 100_000_000
+
+/// Query /dev/tty or, if it cannot be opened, stdout.
+pub fn window_size() -> WindowSize needs { std.os.Libc } fails { std.sys.IoError } {
+    let fd = open_terminal(std.os.O_RDONLY) ?? -1
+    defer { if fd >= 0 { let _ = try close_descriptor(fd) } }
+    let dimensions = std.os.term_winsize(if fd >= 0 { fd } else { STDOUT }) catch {
+        std.os.Errno { code } => fail std.sys.io_of(code, "TIOCGWINSZ"),
+    }
+    WindowSize {
+        columns: dimensions.cols, rows: dimensions.rows,
+        width: dimensions.x_pixels, height: dimensions.y_pixels,
+    }
+}
+
+/// Return (columns, rows), falling back to tput if the ioctl fails.
+pub fn size() -> (u16, u16) needs { SizeServices } fails { std.sys.IoError } {
+    match move (try window_size()) {
+        .Ok(dimensions) => (dimensions.columns, dimensions.rows),
+        .Err(error) => {
+            let columns = tput_value("cols")
+            let rows = tput_value("lines")
+            if columns == 0 || rows == 0 { fail error }
+            (columns, rows)
+        },
+    }
+}
+
+/// Whether this owner has enabled raw mode.
+pub fn Reader.is_raw_mode_enabled(reader: Reader) -> bool {
+    reader.prior_mode.is_some()
+}
+
+/// Save the original mode only on the first successful entry. Use TCSANOW
+/// to preserve unread input. std.sys.Tty.raw_mode uses TCSAFLUSH.
+pub fn Reader.enable_raw_mode(mut reader: Reader) needs { std.os.Libc } fails { std.sys.IoError } {
+    if reader.is_raw_mode_enabled() { return }
+    let fd = reader.source.tty_fd
+    let original = get_mode(fd)?
+    let raw = original
+    if std.os.linux() { linux_raw(mut raw) } else { darwin_raw(mut raw) }
+    mode_ioctl(fd, SET_MODE, mut raw)?
+    reader.prior_mode = .Some(original)
+}
+
+/// Restore the complete pre-entry termios. Keep the saved mode if restoration fails.
+pub fn Reader.disable_raw_mode(mut reader: Reader) needs { std.os.Libc } fails { std.sys.IoError } {
+    if reader.prior_mode is .Some(original) {
+        let mode = original
+        mode_ioctl(reader.source.tty_fd, SET_MODE, mut mode)?
+        reader.prior_mode = .None
+    }
+}
+
+/// Query progressive keyboard enhancement through the ordinary input reader.
+/// Temporarily enter raw mode if necessary, restoring it even on query failure.
+pub fn Reader.supports_keyboard_enhancement(
+    mut reader: Reader
+) -> bool needs { InputServices } fails { std.sys.IoError } {
+    if reader.is_raw_mode_enabled() { return read_supports_keyboard_enhancement_raw(mut reader)? }
+    reader.enable_raw_mode()?
+    let result = try read_supports_keyboard_enhancement_raw(mut reader)
+    reader.disable_raw_mode()?
+    (move result)?
+}
+
+/// A flags reply means support even if no bits are set. DA first means unsupported.
+/// The initial poll can fail or time out. The subsequent DA drain is best effort.
+priv fn read_supports_keyboard_enhancement_raw(
+    mut reader: Reader
+) -> bool needs { InputServices } fails { std.sys.IoError } {
+    // File::open in crossterm is read-only, so writing the query always falls back to stdout.
+    std.os.write_raw_all(STDOUT, KEYBOARD_QUERY) catch {
+        std.os.Errno { code } => fail std.sys.io_of(code, "keyboard query"),
+    }
+    if !poll_internal(mut reader, .Some(KEYBOARD_QUERY_TIMEOUT_NS), .KeyboardEnhancementFlags)? {
+        fail std.sys.io(.TimedOut, "keyboard enhancement status")
+    }
+    let reply = try read_internal(mut reader, .KeyboardEnhancementFlags)
+    if !(reply is .Ok(.KeyboardEnhancementFlags(_))) { return false }
+
+    if poll_internal(mut reader, .Some(DEVICE_ATTRIBUTES_TIMEOUT_NS), .PrimaryDeviceAttributes) ?? false {
+        let _ = (try read_internal(mut reader, .PrimaryDeviceAttributes)).ok()
+    }
+    true
+}
+
+/// Like crossterm, ignore exit status and fold only ASCII digits into a u16.
+priv fn tput_value(arg: str) -> u16 needs { std.sys.Process } {
+    let command = std.sys.command("tput")
+    command.args.push(arg.clone())
+    let .Ok(output) = try std.sys.run_bytes(command, std.u64.MAX) else { return 0 }
+    let value: u16 = 0
+    for byte in output.stdout {
+        if byte >= '0' && byte <= '9' {
+            value = value.wrapping_mul(10).wrapping_add((byte - '0').to_u16())
+        }
+    }
+    value
+}
+
+priv fn get_mode(fd: i32) -> std.os.SockValue needs { std.os.Libc } fails { std.sys.IoError } {
+    let mode = std.os.SockValue { bytes: [0; 128] }
+    mode_ioctl(fd, GET_MODE, mut mode)?
+    mode
+}
+
+priv fn mode_ioctl(
+    fd: i32,
+    request: u64,
+    mut mode: std.os.SockValue
+) needs { std.os.Libc } fails { std.sys.IoError } {
+    loop {
+        match (try std.os.Libc.ioctl(fd, request, mut mode)) {
+            .Ok(_) => return,
+            .Err(e) => if e.code != std.os.EINTR { fail std.sys.io_of(e.code, "termios") },
+        }
+    }
+}
+
+// Darwin libc cfmakeraw, sys/termios.h. Four unsigned longs precede c_cc.
+// Clear input processing through IXOFF and IMAXBEL, then set IGNBRK.
+// Clear OPOST and PARENB, set CS8 and CREAD. The local mask clears ECHO,
+// ECHOE, ECHOK, ECHONL, ISIG, ICANON, IEXTEN, TOSTOP, PENDIN and NOFLSH.
+priv fn darwin_raw(mut mode: std.os.SockValue) {
+    let input = (mode.load_u64_le(0) & ~0x27ffu64) | 1
+    let output = mode.load_u64_le(8) & ~1u64
+    let control = (mode.load_u64_le(16) & ~0x1000u64) | 0xb00
+    let local = mode.load_u64_le(24) & 0x5fbffa61
+    mode.put_u64_le(0, input)
+    mode.put_u64_le(8, output)
+    mode.put_u64_le(16, control)
+    mode.put_u64_le(24, local)
+    mode.bytes[32 + 16] = 1 // VMIN
+    mode.bytes[32 + 17] = 0 // VTIME
+}
+
+// glibc termios/cfmakeraw.c and Linux asm-generic/termbits{,-common}.h.
+// Four u32 flags and c_line precede c_cc in the 36-byte kernel termios.
+// Clear IGNBRK, BRKINT, PARMRK, ISTRIP, INLCR, IGNCR, ICRNL, IXON,
+// OPOST, PARENB, ECHO, ECHONL, ICANON, ISIG and IEXTEN. Set CS8.
+priv fn linux_raw(mut mode: std.os.SockValue) {
+    let input = mode.load_u32_le(0) & ~0x5ebu32
+    let output = mode.load_u32_le(4) & ~1u32
+    let control = (mode.load_u32_le(8) & ~0x100u32) | 0x30
+    let local = mode.load_u32_le(12) & ~0x804bu32
+    mode.put_u32_le(0, input)
+    mode.put_u32_le(4, output)
+    mode.put_u32_le(8, control)
+    mode.put_u32_le(12, local)
+    mode.bytes[17 + 6] = 1 // VMIN
+    mode.bytes[17 + 5] = 0 // VTIME
+}

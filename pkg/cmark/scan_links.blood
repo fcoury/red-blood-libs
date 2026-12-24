@@ -1,0 +1,121 @@
+// Link destinations and autolinks from pulldown-cmark/scanners.rs.
+// A failed URI scheme can double as the start of an email local part.
+namespace cmark
+
+// parse.rs:47. The Rust tests nest > limit before incrementing.
+priv const LINK_MAX_NESTED_PARENS: u64 = 32
+
+// CommonMark limits the scheme before ':' and each domain label between dots.
+priv const URI_MIN_SCHEME: u64 = 2
+priv const URI_MAX_SCHEME: u64 = 32
+priv const EMAIL_MAX_LABEL: u64 = 63
+
+// The count is relative to start. The raw destination excludes angle brackets.
+priv fn scan_link_dest(source: str, start: u64, limit: u64) -> Option<(u64, Span)> {
+    let bytes: [u8] = source
+    let pointy = scan_ch(bytes[start..], '<')
+    let i = start + pointy
+    let nest: u64 = 0
+    while i < bytes.len() {
+        match bytes[i] {
+            '\n' | '\r' | '<' if pointy != 0 => return .None,
+            '>' if pointy != 0 => {
+                return .Some((i + 1 - start, Span { start: start + 1, end: i }))
+            },
+            '\\' if i + 1 < bytes.len() && is_ascii_punctuation(bytes[i + 1]) => i += 1,
+            _ if pointy != 0 => (),
+            c if c <= ' ' => break,
+            '(' => {
+                if nest > limit { return .None }
+                nest += 1
+            },
+            ')' => {
+                if nest == 0 { break }
+                nest -= 1
+            },
+            _ => (),
+        }
+        i += 1
+    }
+    if pointy != 0 || nest != 0 { return .None }
+    .Some((i - start, Span { start, end: i }))
+}
+
+/// Return the absolute offset after '>', the URI and the link type.
+priv fn scan_autolink(source: str, start: u64) -> Option<(u64, Text, LinkType)> {
+    let bytes: [u8] = source
+    let i = scan_scheme(bytes, start)
+    if i < bytes.len() && bytes[i] == ':' {
+        // A colon cannot occur in the local part of an email address.
+        let (end, uri) = scan_uri_body(bytes, start, i)?
+        return .Some((end, move uri, .Autolink))
+    }
+    let (end, address) = scan_email_rest(bytes, start, i)?
+    .Some((end, move address, .Email))
+}
+
+/// Return the next byte offset and URI.
+priv fn scan_uri(source: str, start: u64) -> Option<(u64, Text)> {
+    let bytes: [u8] = source
+    let i = scan_scheme(bytes, start)
+    if i == bytes.len() || bytes[i] != ':' { return .None }
+    scan_uri_body(bytes, start, i)
+}
+
+/// Return the next byte offset and email address.
+priv fn scan_email(source: str, start: u64) -> Option<(u64, Text)> {
+    scan_email_rest(source, start, start)
+}
+
+priv fn scan_scheme(bytes: [u8], start: u64) -> u64 {
+    if start == bytes.len() || !is_ascii_alpha(bytes[start]) { return start }
+    let i = start + 1
+    while i < bytes.len() && (is_ascii_alphanumeric(bytes[i]) || bytes[i] is '.' | '-' | '+') {
+        i += 1
+    }
+    i
+}
+
+priv fn scan_uri_body(bytes: [u8], start: u64, colon: u64) -> Option<(u64, Text)> {
+    let length = colon - start
+    if length < URI_MIN_SCHEME || length > URI_MAX_SCHEME { return .None }
+    for i in colon + 1..bytes.len() {
+        match bytes[i] {
+            '>' => return .Some((i + 1, .Source(Span { start, end: i }))),
+            c if c <= ' ' || c == '<' => return .None,
+            _ => (),
+        }
+    }
+    .None
+}
+
+priv fn scan_email_rest(bytes: [u8], start: u64, index: u64) -> Option<(u64, Text)> {
+    let i = index
+    while i < bytes.len() {
+        let c = bytes[i]
+        i += 1
+        match c {
+            c if is_ascii_alphanumeric(c) => (),
+            '.' | '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '/' | '=' | '?'
+                | '^' | '_' | '`' | '{' | '|' | '}' | '~' | '-' => (),
+            '@' if i > start + 1 => break,
+            _ => return .None,
+        }
+    }
+
+    loop {
+        let label_start = i
+        while i < bytes.len() && is_ascii_letterdigitdash(bytes[i]) {
+            if i == label_start && bytes[i] == '-' { return .None }
+            i += 1
+        }
+        if i == label_start || i - label_start > EMAIL_MAX_LABEL || bytes[i - 1] == '-' {
+            return .None
+        }
+        if i == bytes.len() || bytes[i] != '.' { break }
+        i += 1
+    }
+
+    if i == bytes.len() || bytes[i] != '>' { return .None }
+    .Some((i + 1, .Source(Span { start, end: i })))
+}

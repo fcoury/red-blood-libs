@@ -1,0 +1,298 @@
+// Interpret Normal and Visual key prefixes, counts and suffixes.
+// From vimlet/src/engine/parser.rs.
+namespace vimlet
+
+priv enum Parsed {
+    Command(Command)
+    Pending
+    Consumed
+    Unhandled
+    Record(std.text.Char)
+    Play(std.text.Char, u64)
+    Escape
+}
+
+priv fn parse(mut state: EditingState, key: Key) -> Parsed {
+    if key is .Escape {
+        // Session.handle clears the count when it receives Escape.
+        state.pending = .None
+        return .Escape
+    }
+    if parser_take_digit(mut state, key) { return .Pending }
+
+    let explicit_count = std.mem.take(mut state.count) ?? 0
+    if std.mem.take(mut state.pending) is .Some(pending) {
+        return parse_suffix(mut state, key, pending, explicit_count)
+    }
+    if parse_target(mut state, key, .None, explicit_count) is .Some(parsed) {
+        return move parsed
+    }
+    let count = std.num.max(explicit_count, 1)
+    if parser_operator_key(key) is .Some(op) {
+        // Only single-key Visual operators default to one here. The g prefix keeps zero.
+        let operator_count = if state.mode.is_visual() { count } else { explicit_count }
+        return parser_operator(mut state, op, operator_count)
+    }
+    if parser_mode_action(state.mode, key) is .Some(action) {
+        return parser_command(action, count)
+    }
+    parser_standalone_command(mut state, key, explicit_count)
+}
+
+priv fn parser_take_digit(mut state: EditingState, key: Key) -> bool {
+    let .Char(c) = key else { return false }
+    if c < '0' || c > '9' { return false }
+    if !(state.pending is .None | .Some(.Operator { .. })) { return false }
+    // A leading zero is a motion, even after an operator.
+    if c == '0' && state.count.is_none() { return false }
+    let digit = c.to_u64() - '0'
+    let count = (state.count ?? 0).saturating_mul(10) + digit
+    state.count = .Some(std.num.min(count, MAX_COUNT))
+    true
+}
+
+priv fn parser_command(action: Action, count: u64) -> Parsed {
+    .Command(Command.new(action, count))
+}
+
+priv fn parser_target(op: Option<Operator>, target: EditTarget, count: u64) -> Parsed {
+    if op is .Some(operator) {
+        return parser_command(.Operate { operator, target }, count)
+    }
+    match target {
+        .Motion(motion) => parser_command(.Move(motion), count),
+        .Host(request) => parser_command(.Target(request), count),
+        .Object(scope, kind) => parser_command(.SelectObject { scope, kind }, count),
+        .Lines | .Selection => .Consumed,
+    }
+}
+
+priv fn parser_operator_key(key: Key) -> Option<Operator> {
+    match key {
+        .Char('d') => .Some(.Delete),
+        .Char('c') => .Some(.Change),
+        .Char('y') => .Some(.Yank),
+        .Char('>') => .Some(.Indent),
+        .Char('<') => .Some(.Outdent),
+        _ => .None,
+    }
+}
+
+priv fn parser_operator(mut state: EditingState, op: Operator, count: u64) -> Parsed {
+    if state.mode.is_visual() { return parser_target(.Some(op), .Selection, count) }
+    state.begin_operator(op, count)
+    .Pending
+}
+
+priv fn parser_mode_action(mode: Mode, key: Key) -> Option<Action> {
+    match key {
+        .Char('O') if mode == .VisualBlock => .Some(.SwapVisualHorizontal),
+        .Char('o') | .Char('O') if mode.is_visual() => .Some(.SwapVisual),
+        .Char('I') | .Char('A') if mode == .VisualBlock => .Some(.BlockInsert(key is .Char('A'))),
+        .Char('i') => .Some(.Insert(.Before)),
+        .Char('a') => .Some(.Insert(.After)),
+        .Char('I') => .Some(.Insert(.FirstNonBlank)),
+        .Char('A') => .Some(.Insert(.LineEnd)),
+        .Char('o') => .Some(.Insert(.OpenBelow)),
+        .Char('O') => .Some(.Insert(.OpenAbove)),
+        .Char('R') => .Some(.Insert(.Replace)),
+        .Char('v') => .Some(.Visual(.Character)),
+        .Char('V') => .Some(.Visual(.Line)),
+        .Ctrl('v') => .Some(.Visual(.Block(1))),
+        _ => .None,
+    }
+}
+
+priv fn parser_standalone_command(mut state: EditingState, key: Key, explicit_count: u64) -> Parsed {
+    let count = std.num.max(explicit_count, 1)
+    match key {
+        .Char('x') | .Char('X') | .Delete if state.mode.is_visual() =>
+            parser_target(.Some(.Delete), .Selection, count),
+        .Char('x') | .Char('X') | .Delete => parser_command(.DeleteChars(key is .Char('X')), count),
+        .Char('s') => {
+            let target: EditTarget = if state.mode.is_visual() { .Selection } else { .Motion(.Right) }
+            parser_target(.Some(.Change), target, count)
+        },
+        .Char('S') => parser_target(.Some(.Change), .Lines, count),
+        .Char('D') => parser_target(.Some(.Delete), .Motion(.LineEnd), count),
+        .Char('C') => parser_target(.Some(.Change), .Motion(.LineEnd), count),
+        .Char('Y') => parser_target(.Some(.Yank), .Motion(.LineEnd), count),
+        .Char('r') => parser_wait(mut state, .Replace(count)),
+        .Char('p') | .Char('P') => parser_command(.Paste(key is .Char('P')), count),
+        .Char('~') => parser_command(.ToggleCase, count),
+        .Char('J') => parser_command(.Join(true), count),
+        .Char('u') if state.mode.is_visual() => parser_target(.Some(.Lowercase), .Selection, count),
+        .Char('U') if state.mode.is_visual() => parser_target(.Some(.Uppercase), .Selection, count),
+        .Char('u') => parser_command(.History(.Undo), count),
+        .Char('U') => parser_command(.History(.UndoLine), count),
+        .Ctrl('r') => parser_command(.History(.Redo), count),
+        .Char('.') => parser_command(.Repeat, explicit_count),
+        .Char('q') => parser_wait(mut state, .Record),
+        .Char('@') => parser_wait(mut state, .Play(count)),
+        _ => .Unhandled,
+    }
+}
+
+priv fn parser_wait(mut state: EditingState, pending: Pending) -> Parsed {
+    state.pending = .Some(pending)
+    .Pending
+}
+
+priv fn parse_target(
+    mut state: EditingState, key: Key, op: Option<Operator>, count: u64
+) -> Option<Parsed> {
+    if parser_motion(key, state.mode, count) is .Some(motion) {
+        return .Some(parser_target(op, .Motion(motion), count))
+    }
+    let .Char(c) = key else { return .None }
+    let n = std.num.max(count, 1)
+    if parser_character_motion(c) is .Some(kind) {
+        return .Some(parser_wait(mut state, .Character { op, kind, count: n }))
+    }
+    match c {
+        ';' | ',' => .Some(parser_repeat_character(state, c, op, count)),
+        '[' | ']' => .Some(parser_wait(mut state, .Bracket { prefix: c, op: op?, count: n })),
+        'g' => .Some(parser_wait(mut state, .G { op, count })),
+        'i' | 'a' if op.is_some() || state.mode.is_visual() => {
+            let scope: TextObjectScope = if c == 'i' { .Inner } else { .Around }
+            .Some(parser_wait(mut state, .Object { op, scope, count: n }))
+        },
+        '/' | '?' | 'n' | 'N' => {
+            let search = TargetRequest.Search { backward: c is '?' | 'N', repeat: c is 'n' | 'N' }
+            .Some(parser_target(op, .Host(search), n))
+        },
+        '\'' | '`' => .Some(parser_wait(mut state, .Mark { op, linewise: c == '\'', count: n })),
+        _ => .None,
+    }
+}
+
+priv fn parser_motion(key: Key, mode: Mode, count: u64) -> Option<Motion> {
+    match key {
+        .Char('h') | .Left | .Backspace => .Some(.Left),
+        .Char('l') | .Right | .Char(' ') => .Some(.Right),
+        .Char('j') | .Down => .Some(.Down),
+        .Char('k') | .Up => .Some(.Up),
+        .Enter if mode.is_visual() => .Some(.NextLineFirstNonBlank),
+        .Char('0') | .Home => .Some(.LineStart),
+        .Char('^') => .Some(.FirstNonBlank),
+        .Char('$') | .End => .Some(.LineEnd),
+        .Char('w') => .Some(.Word { destination: .NextStart, class: .Word }),
+        .Char('W') => .Some(.Word { destination: .NextStart, class: .BigWord }),
+        .Char('b') => .Some(.Word { destination: .PreviousStart, class: .Word }),
+        .Char('B') => .Some(.Word { destination: .PreviousStart, class: .BigWord }),
+        .Char('e') => .Some(.Word { destination: .NextEnd, class: .Word }),
+        .Char('E') => .Some(.Word { destination: .NextEnd, class: .BigWord }),
+        .Char('G') => .Some(.LastLine),
+        .Char('%') if count > 0 => .Some(.Percent),
+        .Char('%') => .Some(.MatchDelimiter),
+        .Char('{') | .Char('}') => .Some(.Paragraph(key is .Char('{'))),
+        .Char('(') | .Char(')') => .Some(.Sentence(key is .Char('('))),
+        _ => .None,
+    }
+}
+
+priv fn parser_character_motion(c: std.text.Char) -> Option<CharacterMotion> {
+    match c {
+        'f' => .Some(.Find),
+        'F' => .Some(.FindBackward),
+        't' => .Some(.Till),
+        'T' => .Some(.TillBackward),
+        _ => .None,
+    }
+}
+
+priv fn parser_repeat_character(
+    state: EditingState, c: std.text.Char, op: Option<Operator>, count: u64
+) -> Parsed {
+    let .Some(last) = state.last_character else { return .Consumed }
+    let kind = last.0
+    if c == ',' {
+        kind = match kind {
+            .Find => .FindBackward,
+            .FindBackward => .Find,
+            .Till => .TillBackward,
+            .TillBackward => .Till,
+        }
+    }
+    parser_target(op, .Motion(.RepeatCharacter { kind, character: last.1 }), count)
+}
+
+priv fn parse_suffix(
+    mut state: EditingState, key: Key, pending: Pending, explicit_count: u64
+) -> Parsed {
+    match pending {
+        .Bracket { .. } => .Consumed,
+        .Record => if key is .Char(c) { .Record(c) } else { .Consumed },
+        .Play(count) => if key is .Char(c) { .Play(c, count) } else { .Consumed },
+        .Replace(count) => match key {
+            .Char(c) => parser_command(.ReplaceChar(c), count),
+            .Enter => parser_command(.ReplaceChar(std.text.Char('\n')), count),
+            _ => .Consumed,
+        },
+        .Character { op, kind, count } => {
+            let .Char(character) = key else { return .Consumed }
+            state.last_character = .Some((kind, character))
+            parser_target(op, .Motion(.Character { kind, character }), count)
+        },
+        .Object { op, scope, count } => {
+            let .Char(c) = key else { return .Consumed }
+            let .Some(kind) = TextObjectKind.from_key(c) else { return .Consumed }
+            parser_target(op, .Object(scope, kind), count)
+        },
+        .Mark { op, linewise, count } => {
+            let .Char(name) = key else { return .Consumed }
+            parser_target(op, .Host(.Mark { name, linewise }), count)
+        },
+        .G { op, count } => parser_g_suffix(mut state, key, op, count),
+        .Operator { op, count } => parser_operator_suffix(mut state, key, op, count, explicit_count),
+    }
+}
+
+priv fn parser_g_suffix(
+    mut state: EditingState, key: Key, op: Option<Operator>, count: u64
+) -> Parsed {
+    match key {
+        .Char('q') if op is .Some(.Format) => parser_target(op, .Lines, count),
+        .Char('g') => parser_target(op, .Motion(.FirstLine), count),
+        .Char('e') | .Char('E') => {
+            let class: WordClass = if key is .Char('E') { .BigWord } else { .Word }
+            parser_target(op, .Motion(.Word { destination: .PreviousEnd, class }), count)
+        },
+        .Char('u') if op.is_none() => parser_operator(mut state, .Lowercase, count),
+        .Char('U') if op.is_none() => parser_operator(mut state, .Uppercase, count),
+        .Char('~') if op.is_none() => parser_operator(mut state, .ToggleCase, count),
+        .Char('J') if op.is_none() => parser_command(.Join(false), count),
+        .Char('v') if op.is_none() => parser_command(.Reselect, count),
+        .Char('q') if op.is_none() => parser_operator(mut state, .Format, count),
+        _ => .Consumed,
+    }
+}
+
+priv fn parser_operator_suffix(
+    mut state: EditingState, key: Key, op: Operator, operator_count: u64, explicit_count: u64
+) -> Parsed {
+    let product = std.num.max(explicit_count, 1).saturating_mul(std.num.max(operator_count, 1))
+    let count = std.num.min(product, MAX_COUNT)
+    if parser_doubled_operator(op, key) {
+        return parser_target(.Some(op), .Lines, count)
+    }
+    // G and % distinguish an omitted count from an explicit one.
+    if operator_count == 0 && explicit_count == 0 && key is .Char('G') | .Char('%') {
+        count = 0
+    }
+    parse_target(mut state, key, .Some(op), count) ?? .Consumed
+}
+
+priv fn parser_doubled_operator(op: Operator, key: Key) -> bool {
+    match op {
+        .Delete => key is .Char('d'),
+        .Change | .Comment => key is .Char('c'),
+        .Yank => key is .Char('y'),
+        .Lowercase => key is .Char('u'),
+        .Uppercase => key is .Char('U'),
+        .ToggleCase => key is .Char('~'),
+        .Indent => key is .Char('>'),
+        .Outdent => key is .Char('<'),
+        .Format => key is .Char('q'),
+    }
+}

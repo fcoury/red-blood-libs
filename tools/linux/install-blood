@@ -1,0 +1,16 @@
+#!/bin/sh
+# Installs the pinned Blood for this processor into the folder given. The checksums are those of the release.
+set -eu
+version=0.0.20
+case $(uname -m) in
+    aarch64) name=linux-arm64 sum=0a743a752bc9577bb88f3b4a73ca159025f5397d893754c868adaec1799b280c ;;
+    x86_64) name=linux-x86_64 sum=84c56ebaf9043debfb346ecb1e1463bfe58f95ad533884f2b26b890d7d7d91c7 ;;
+    *) echo "no Blood for $(uname -m)" >&2; exit 1 ;;
+esac
+work=$(mktemp -d)
+curl -fsSL "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$name.tar.gz" -o "$work/blood.tar.gz"
+echo "$sum  $work/blood.tar.gz" | sha256sum -c -
+mkdir -p "$1"
+tar -xzf "$work/blood.tar.gz" -C "$1"
+rm -r "$work"
+"$1/blood" --version
